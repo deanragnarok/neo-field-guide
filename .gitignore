@@ -1,0 +1,9 @@
+bin/
+obj/
+node_modules/
+out/
+cache/
+.env
+*.wallet.json
+__pycache__/
+.DS_Store

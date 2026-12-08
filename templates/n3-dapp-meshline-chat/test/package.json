@@ -1,0 +1,16 @@
+{
+  "name": "n3-dapp-meshline-chat-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "vendor": "esbuild meshline-entry.mjs --bundle --format=esm --minify --platform=browser --target=es2022 --outfile=../web/vendor/meshline.js",
+    "e2e": "node e2e.mjs"
+  },
+  "devDependencies": {
+    "@meshline/sdk": "0.1.0-alpha.8",
+    "@meshline/storage-browser": "0.1.0-alpha.8",
+    "@meshline/storage-node": "0.1.0-alpha.8",
+    "esbuild": "0.28.2",
+    "playwright": "1.65.2"
+  }
+}

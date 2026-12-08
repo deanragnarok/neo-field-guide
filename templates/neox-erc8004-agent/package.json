@@ -1,0 +1,8 @@
+{
+  "name": "neox-erc8004-agent",
+  "private": true,
+  "type": "module",
+  "scripts": { "agent": "tsx agent.ts" },
+  "dependencies": { "viem": "2.58.8" },
+  "devDependencies": { "tsx": "4.23.15", "typescript": "7.0.2" }
+}

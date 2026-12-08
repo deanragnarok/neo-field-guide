@@ -1,0 +1,14 @@
+[profile.default]
+src = "src"
+test = "test"
+out = "out"
+solc_version = "0.8.38"     # >= 0.8.31 defaults evm_version to "osaka": live on Neo X MainNet + T4 (G6)
+optimizer = true
+optimizer_runs = 200
+
+[rpc_endpoints]
+neox    = "https://mainnet-1.rpc.banelabs.org"
+neox_t4 = "https://neoxt4seed1.ngd.network"
+
+# No dependencies: the tests use a minimal cheatcode interface, so there's no `forge install` step.
+# Neo X fees (G7): forge create / cast send: --priority-gas-price 20gwei --gas-price 40gwei (G59).

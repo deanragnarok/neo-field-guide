@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""Security pattern checks for Solidity contracts on Neo X (knowledge/security-review.md §7).
+
+  python3 scripts/review_neox.py <Foundry/Hardhat project or .sol file>...   [--json] [--all]
+
+Only `.sol` files outside lib/ and node_modules/ are read, plus foundry.toml / hardhat config for the EVM
+version. Rules (SWC ids where there is one):
+  SOL-TX-ORIGIN          high    authorisation with tx.origin (SWC-115)
+  SOL-UNCHECKED-CALL     high    low-level call whose success flag is ignored (SWC-104)
+  SOL-REENTRANCY         medium  state written after an external call with value, in the same function (SWC-107)
+  SOL-TRANSFER-SEND      medium  .transfer()/.send() forward 2300 gas: payouts to contract wallets fail (§7.3)
+  SOL-WEAK-RANDOM        high    randomness from block values (SWC-120); on Neo X the primary proposes the block
+  SOL-SELFDESTRUCT       medium  selfdestruct (only clears code in the creating tx since Cancun, EIP-6780)
+  SOL-DELEGATECALL       medium  delegatecall: the target runs with this contract's storage and balance (SWC-112)
+  SOL-ECRECOVER          medium  raw ecrecover: check chain ID, nonce, contract address and high-s (SWC-117/121)
+  SOL-OLD-PRAGMA         high    pragma allows < 0.8.0 (no overflow checks)
+  SOL-EVM-VERSION        high    evm_version newer than Neo X runs (Osaka is the newest, G6)
+  SOL-TIMESTAMP          info    block.timestamp: dBFT primary sets it; fine for minutes, not seconds (SWC-116)
+  SOL-OWNER-POWERS       info    owner-only functions: list them for users (what can the owner change or take?)
+"""
+from __future__ import annotations
+
+import re
+
+from review_lib import Finding, iter_files, line_of, main_for, match_brace, read, strip_comments
+
+NEOX_FORKS = ["homestead", "byzantium", "constantinople", "petersburg", "istanbul", "berlin", "london", "paris",
+              "shanghai", "cancun", "prague", "osaka"]
+
+
+def functions(src: str):
+    for m in re.finditer(r"\b(function\s+(\w+)|constructor|receive|fallback)\s*\([^)]*\)[^{;]*\{", src):
+        end = match_brace(src, m.end() - 1)
+        yield (m.group(2) or m.group(1)), m.group(0), src[m.end():end - 1], m.start()
+
+
+def check_sol(path, text: str):
+    p = str(path)
+    src = strip_comments(text, "sol")
+    for m in re.finditer(r"pragma\s+solidity\s+([^;]+);", src):
+        spec = m.group(1)
+        vers = re.findall(r"0\.(\d+)\.(\d+)", spec)
+        if vers and int(vers[0][0]) < 8 and not re.search(r">=\s*0\.8", spec):
+            yield Finding("SOL-OLD-PRAGMA", "high", p, line_of(src, m.start()),
+                          f"pragma solidity {spec}: before 0.8 arithmetic wraps silently. Use ^0.8.31 (targets osaka, G6).")
+    for m in re.finditer(r"tx\.origin", src):
+        yield Finding("SOL-TX-ORIGIN", "high", p, line_of(src, m.start()),
+                      "tx.origin: any contract the user calls can act as them. Use msg.sender.")
+    for m in re.finditer(r"\bselfdestruct\s*\(", src):
+        yield Finding("SOL-SELFDESTRUCT", "medium", p, line_of(src, m.start()),
+                      "selfdestruct only removes code in the creating transaction since Cancun (EIP-6780): don't rely on it.")
+    for m in re.finditer(r"\.delegatecall\s*\(", src):
+        yield Finding("SOL-DELEGATECALL", "medium", p, line_of(src, m.start()),
+                      "delegatecall runs the target with this contract's storage and balance: only to fixed, trusted code.")
+    for m in re.finditer(r"\becrecover\s*\(", src):
+        yield Finding("SOL-ECRECOVER", "medium", p, line_of(src, m.start()),
+                      "raw ecrecover: sign over chain ID (47763 / 12227332), this contract's address and a nonce (EIP-712), "
+                      "and reject high-s signatures (OpenZeppelin ECDSA does).")
+    for m in re.finditer(r"keccak256\s*\([^;]*\bblock\.(?:timestamp|number|prevrandao|difficulty|coinbase)|blockhash\s*\(|block\.prevrandao|block\.difficulty", src):
+        yield Finding("SOL-WEAK-RANDOM", "high", p, line_of(src, m.start()),
+                      "randomness from block values: the block's proposer knows or chooses them. Use commit-reveal or a VRF.")
+    for m in re.finditer(r"\b(?:payable\s*\([^)]*\)|\w+)\s*\.\s*(transfer|send)\s*\(\s*[^,()]*\)", src):
+        before = src[max(0, m.start() - 40):m.start()]
+        if re.search(r"\b(?:token|erc20|IERC20|SafeERC20)\b", before + m.group(0), re.I):
+            continue
+        if m.group(1) == "transfer" and re.search(r"\.transfer\s*\(\s*\w+\s*,", m.group(0)):
+            continue
+        yield Finding("SOL-TRANSFER-SEND", "medium", p, line_of(src, m.start()),
+                      f".{m.group(1)}() forwards only 2300 gas: a payout to a smart-contract wallet fails. Use call{{value:}} "
+                      "and check the result, after updating state.")
+    owner_fns = []
+    for name, header, body, start in functions(src):
+        if re.search(r"\bonlyOwner\b|\bonlyRole\b", header) or re.search(r"msg\.sender\s*!=\s*owner|require\s*\(\s*msg\.sender\s*==\s*owner", body):
+            owner_fns.append(name)
+        calls = list(re.finditer(r"\.call\s*\{[^}]*value\s*:|\.call\s*\(|\.call\{", body))
+        for c in calls:
+            stmt_start = max(body.rfind(";", 0, c.start()), body.rfind("{", 0, c.start()), body.rfind("}", 0, c.start())) + 1
+            stmt = body[stmt_start:body.find(";", c.end()) + 1]
+            if not re.search(r"\(\s*bool\s+\w+|\bbool\s+\w+\s*,|\w+\s*=\s*[^=]|require\s*\(|if\s*\(\s*!?|return\b|assert", stmt):
+                yield Finding("SOL-UNCHECKED-CALL", "high", p, line_of(src, src.find(body) + c.start()),
+                              f"`{name}`: low-level call whose success flag is ignored: a failed payment goes unnoticed.")
+            after = body[body.find(";", c.end()) + 1:]
+            for a in re.finditer(r"(?m)^\s*(?!emit\b|if\b|require\b|revert\b|return\b|bool\b|uint\w*\s|int\w*\s|address\s|bytes\w*\s|string\s|\()"
+                                 r"(\w+(?:\[[^\]]*\])*)\s*(?:[+\-*/]?=)(?!=)", after):
+                yield Finding("SOL-REENTRANCY", "medium", p, line_of(src, src.find(body) + body.find(";", c.end()) + 1 + a.start()),
+                              f"`{name}` writes `{a.group(1)}` after an external call: a re-entering callee sees the old value. "
+                              "Update state first (checks-effects-interactions) or use ReentrancyGuard.")
+                break
+    for m in re.finditer(r"block\.timestamp", src):
+        yield Finding("SOL-TIMESTAMP", "info", p, line_of(src, m.start()),
+                      "block.timestamp: set by the dBFT primary (Neo X blocks ≈ 9 s on MainNet, G37); fine for minutes.")
+        break
+    if owner_fns or re.search(r"\bOwnable\b", src):
+        names = ", ".join(owner_fns) or "(inherited from Ownable: transferOwnership, renounceOwnership)"
+        yield Finding("SOL-OWNER-POWERS", "info", p, 1,
+                      f"owner-only: {names}. Write down what each lets the owner change or take, show it to users, and "
+                      "use a multisig owner for MainNet. renounceOwnership locks owner-only withdrawals forever.")
+
+
+def check_config(path, text: str):
+    for m in re.finditer(r"evm_?[vV]ersion\s*[=:]\s*[\"']?(\w+)", text):
+        v = m.group(1).lower()
+        if v not in NEOX_FORKS:
+            yield Finding("SOL-EVM-VERSION", "high", str(path), line_of(text, m.start()),
+                          f"evm_version {v}: Neo X runs up to osaka (G6). Opcodes from later forks revert on chain.")
+
+
+def check(paths):
+    for f in iter_files(paths, {".sol", "foundry.toml", "hardhat.config.js", "hardhat.config.ts"}):
+        text = read(f)
+        if f.suffix == ".sol":
+            if f.name.endswith(".t.sol") or f.name.endswith(".s.sol") or "/test/" in str(f) or "/script/" in str(f):
+                continue   # tests and deploy scripts don't ship on chain
+            yield from check_sol(f, text)
+        else:
+            yield from check_config(f, text)
+
+
+if __name__ == "__main__":
+    main_for(check, "Security pattern checks for Solidity on Neo X (knowledge/security-review.md §7)")

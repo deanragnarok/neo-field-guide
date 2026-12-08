@@ -1,0 +1,10 @@
+; Godot 4.7 .NET project (C#). Run headless: godot --headless --path game -- --test <config.json>
+config_version=5
+
+[application]
+config/name="Neo Item Shop (neo-field-guide template)"
+run/main_scene="res://main.tscn"
+config/features=PackedStringArray("4.7", "C#")
+
+[dotnet]
+project/assembly_name="NeoGame"

@@ -1,0 +1,24 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DemoToken", "DemoToken\DemoToken.csproj", "{D0B73140-3CE7-4F85-AD5C-34E110AEC34B}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DemoToken.UnitTests", "DemoToken.UnitTests\DemoToken.UnitTests.csproj", "{B9B4B0B0-CD9B-4A8A-8B9A-F9E13253BB61}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{D0B73140-3CE7-4F85-AD5C-34E110AEC34B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{D0B73140-3CE7-4F85-AD5C-34E110AEC34B}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{D0B73140-3CE7-4F85-AD5C-34E110AEC34B}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{D0B73140-3CE7-4F85-AD5C-34E110AEC34B}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B9B4B0B0-CD9B-4A8A-8B9A-F9E13253BB61}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B9B4B0B0-CD9B-4A8A-8B9A-F9E13253BB61}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B9B4B0B0-CD9B-4A8A-8B9A-F9E13253BB61}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B9B4B0B0-CD9B-4A8A-8B9A-F9E13253BB61}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal

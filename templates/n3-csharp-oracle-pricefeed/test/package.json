@@ -1,0 +1,13 @@
+{
+  "name": "n3-oracle-pricefeed-page-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test pricefeed.test.mjs",
+    "e2e": "node e2e.mjs"
+  },
+  "devDependencies": {
+    "@cityofzion/neon-dappkit": "1.0.0",
+    "playwright": "1.65.2"
+  }
+}

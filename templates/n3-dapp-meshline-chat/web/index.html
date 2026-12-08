@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Private chat (Meshline)</title>
+<style>
+  body { font: 15px/1.45 system-ui, sans-serif; max-width: 760px; margin: 2em auto; padding: 0 1em; }
+  #status { padding: .6em .8em; border-radius: 6px; background: #f2f2f2; }
+  #status[data-state=ok] { background: #e6f6ea; } #status[data-state=error] { background: #fde8e8; } #status[data-state=pending] { background: #fff6dd; }
+  section { margin: 1.2em 0; } textarea, input[type=text] { width: 100%; box-sizing: border-box; }
+  #messages { list-style: none; padding: 0; } #messages li { margin: .3em 0; padding: .4em .6em; border-radius: 6px; }
+  li.mine { background: #e8f0fe; text-align: right; } li.theirs { background: #f4f4f4; }
+  .note { color: #555; font-size: 13px; }
+</style>
+</head>
+<body>
+<h1>Private chat between N3 addresses</h1>
+<p class="note">End-to-end encrypted with <a href="https://github.com/meshline-network/protocol">Meshline</a>. Messages pass through a public relay run by a third party and are <b>not</b> stored on chain; chatting costs nothing. Your wallet signs a few times when you set up chat in this browser (no fee), not for each message. The other person must accept your contact request before messages flow. Meshline runs on N3 MainNet's registry, whatever network the rest of this dApp uses.</p>
+<p><button id="connect">Connect wallet</button> <span id="me"></span> <button id="setup" disabled>Set up private chat</button></p>
+<p id="status" data-state="idle">Connect a NEP-21 wallet (NeoLine) to start.</p>
+<div id="chat" hidden>
+  <section>
+    <h3>Invite someone</h3>
+    <button id="invite">Create invite link</button>
+    <textarea id="inviteOut" rows="3" readonly placeholder="Your invite link appears here. Send it to the other person."></textarea>
+  </section>
+  <section>
+    <h3>Add someone from their invite</h3>
+    <textarea id="inviteIn" rows="3" placeholder="Paste their invite link"></textarea>
+    <button id="addContact">Send contact request</button>
+  </section>
+  <section>
+    <h3>Contact requests</h3>
+    <ul id="requests"></ul>
+  </section>
+  <section>
+    <h3>Messages</h3>
+    <label>With <select id="peer"></select></label>
+    <ul id="messages"></ul>
+    <input type="text" id="msg" placeholder="Message"> <button id="send" disabled>Send</button>
+  </section>
+</div>
+<script type="module" src="chat.js"></script>
+</body>
+</html>

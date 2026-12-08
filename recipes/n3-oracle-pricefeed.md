@@ -1,0 +1,69 @@
+# Recipe: oracle price feed with pending state and retries (C#, Neo-Express)
+
+**Status:** ✅ Tested end to end, 2026-12-02, devpack 3.11.3 (`verify_oracle_pricefeed.sh`: 25 unit tests, then the chain checks; the G58 fallback is needed).
+**Tested on:** macOS arm64 · .NET SDK 11.0.100 + `DOTNET_ROLL_FORWARD=Major` (G24) · devpack + nccs **3.11.3** · Neo.Express **3.10.1**.
+**Web page ✅ 2026-12-07**: `bash scripts/verify_oracle_page.sh`, NeoGo v0.124.0 privnet with its oracle fetching from the test's HTTPS server, headless Chromium (Playwright 1.65.2) + mock NEP-21 wallet (neon-dappkit 1.0.0), .NET SDK 11.0.100, devpack 3.11.3, Node 24.22.3.
+**Automated check:** `bash scripts/verify_oracle_pricefeed.sh` (~2 min after NuGet; no internet needed for the oracle).
+**Template:** `templates/n3-csharp-oracle-pricefeed/`. Chain + `oracle enable` + `oracle response` mechanics: `recipes/n3-oracle-neoexpress.md` §2–§4 (same commands; contract name `PriceFeed`, method `requestPrice` with no arguments).
+
+## Design (why each part is there)
+| Problem | What the contract does | Gotcha |
+|---|---|---|
+| Answers can be lost (callback FAULT, out of gas, oracle never answers) | One pending request (nonce + block); retry allowed after `RetryAfterBlocks` | G72, G77 |
+| A late answer to an old request arrives after a retry | Nonce in `userData`; callback ignores any nonce that isn't pending (`StaleResponse`) | — |
+| Prices come as JSON numbers | Parse the `result` text; never `StdLib.JsonDeserialize` a decimal | G77, G55 |
+| Bad data must not FAULT the callback | Unparseable → `lastCode 256` (outside 0–255, so not confused with `Error` 0xff), `RequestFailed`, pending cleared | — |
+| Who may request | `CheckWitness(owner)` in `requestPrice`, not in the callback | G74 |
+| Callback spoofing | `Runtime.CallingScriptHash == Oracle.Hash` | — |
+| Callback gas | `gasForResponse` 1 GAS (netfee comes out of it) | G72 |
+
+## Unit tests (no chain)
+```bash
+cd PriceFeed.UnitTests
+```
+```bash
+dotnet test -m:1
+```
+25 tests, ~0.4 s once built: `parsePrice` (14 cases), owner-only request and update, pending + retry after 5 persisted blocks, callback only from the Oracle, price stored, late answer after a retry ignored, duplicate answer ignored, oracle error code recorded, unusable result → 256, and G77 itself (`StdLib.JsonDeserialize("[12.34]")` throws). The test engine has no oracle node, so tests call `OnOracleResponse` directly with `Engine.OnGetCallingScriptHash` set to return `Oracle.Hash` (see `csharp-contracts.md` §6). Two deliberate bugs (retry window 4, nonce check removed) each made a test fail. Needs `--generate-artifacts source` in the contract's `nccs` line, and `<Compile Remove="PriceFeed.UnitTests/**" />` so the contract build skips the tests. The response tx, its gas and witness scopes are only covered by the Neo-Express run below.
+
+## Deploy
+`neoxp contract deploy` FAULTed for this contract (G58, `_deploy` writes the owner) while printing "submitted". Check `contract list`; if missing, deploy through ContractManagement with a **small** pad (`--gas 1`; the pad is added to the estimate, and over 20 GAS total the node refuses it):
+```bash
+dotnet neoxp contract run 0xfffdc93764dbaddd97c48f252a53ea4643faa3fd deploy "file://$PWD/bin/sc/PriceFeed.nef" "$MANIFEST_PARAM" -a alice --gas 1 -i chain.neo-express
+```
+(`MANIFEST_PARAM` as in `recipes/n3-neoexpress-deploy.md`.) Deploy HALT, 10.0456 GAS.
+
+## Measured (genesis fees, 2026-11-23)
+| Step | Result |
+|---|---|
+| `requestPrice` (owner) | HALT, 1.653 GAS total (incl. 0.5 oracle price + 1 GAS gasForResponse) |
+| `requestPrice` (bob) | FAULT `not owner` |
+| `requestPrice` while pending | FAULT `request pending` |
+| Response `{"price":"12.34500000"}` | callback HALT, 0.148 GAS, price 1234500000 |
+| `{"price":12.34}` / `{"price":12}` | HALT, 1234000000 / 1200000000 |
+| `{"price":"-1"}` | HALT, `RequestFailed(nonce,256)`, pending cleared |
+| `{"symbol":"NEOUSDT"}` (filter matches nothing) | **Neo-Express sends no response** (`Property 'price' does not exist on JObject`); request stays pending until retry |
+| Retry after 6 blocks, then one answer file | 2 response txs: old nonce → `StaleResponse`, new nonce → `PriceUpdated` (7.5 → 750000000) |
+| `onOracleResponse` called by a user | FAULT `only oracle` |
+| Same contract with `JsonDeserialize(result)[0]` (first version) | `{"price":12.34}` → callback FAULT `Decimal value is not allowed`, answer lost, pending stuck (G77) |
+
+## Web page (`web/`)
+What it does and why: template README "Web page". Measured on the NeoGo privnet (2026-12-07):
+
+| Step | Result |
+|---|---|
+| `requestPrice` from the page (NEP-21, `CalledByEntry`, no `abortOnFail`) | HALT, sysfee 1.58602539 + netfee 0.00270911 GAS |
+| Server answers `{"price":"12.34500000"}` | oracle fetched once, price 12.345 on screen within ~2 blocks |
+| Server answers `{"price":"-1"}` | `RequestFailed(n, 256)`, page: "unusable result (256)", 12.345 kept |
+| Server answers 404 | `NotFound (20)` |
+| Server never answers (NeoGo `RequestTimeout` 5 s) | page shows "Waiting for the oracle … retry from block b+6", then `Error (255)` (G132) |
+| `{"price":12.5}` (JSON number) | 12.5 (text parser, G77) |
+| Contract built with `http://127.0.0.1…` | `ProtocolNotSupported (16)`, no fetch (G139) |
+| Node started with only `SSL_CERT_FILE` (macOS) | `Error (255)`, `x509: certificate signed by unknown authority` (G140) |
+
+To test your own oracle contract the same way: copy `scripts/verify_oracle_page.sh` §1 and §3 (self-signed cert with `subjectAltName=IP:127.0.0.1`, `Oracle.Enabled: true` + `AllowPrivateHost: true`, `designateAsRole(8, [node key])` signed by the committee multisig).
+
+## Not verified
+- ~~What a real C# OracleService node sends when the filter matches nothing~~: **`[]` with code Success**, confirmed 2026-11-30 on neo-cli 3.10.2 and 3.11.3 with the real plugin (`scripts/verify_oracle_csharp.sh`, G55); this contract records it as 256. Neo-Express refuses to answer instead. Not re-run with this contract itself.
+- Multi-node oracle response netfee (MainNet), see G72.
+- The page with a real wallet (NeoLine/OneGate) and the real Binance URL on TestNet: only the mock wallet and a local HTTPS server were used (each TestNet request costs ~1.6 GAS).

@@ -1,0 +1,12 @@
+; Web build of the Godot template: GDScript, because Godot 4.7 can't export C# projects to the web (G162).
+; Wallets: NeoLine (NEP-21) and MetaMask (EIP-1193) through neo_bridge.js and JavaScriptBridge.
+config_version=5
+
+[application]
+config/name="Neo Item Shop (web)"
+run/main_scene="res://main.tscn"
+config/features=PackedStringArray("4.7", "GL Compatibility")
+
+[rendering]
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"

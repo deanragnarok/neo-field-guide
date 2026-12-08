@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+"""Security pattern checks for dApp pages, clients and scripts on both chains (
+knowledge/security-review.md §5 and §6).
+
+  python3 scripts/review_web.py <project folder or file>...   [--json] [--all]
+
+Rules:
+  KEY-IN-PAGE        high    a private key (WIF, 0x + 64 hex next to "key", or a seed phrase) in files that ship
+                             to users (anything outside test/, tests/, scripts/ and probes/) (§5.1)
+  KEY-IN-REPO        medium  the same in a test or script file: only a published test key belongs there (§5.1)
+  N3-GLOBAL-SCOPE    high    a Global witness scope: any contract the tx calls can spend as the signer (§5.2)
+  N3-ABORTONFAIL     medium  a NEP-21/WalletConnect `transfer` invocation without abortOnFail (G30, G129) (§5.3)
+  NEOX-NO-CHAINID    medium  a Neo X page sends transactions but never checks the chain ID (§6.1)
+  NEOX-FEES          medium  a Neo X sender sets no tip, or `forge script --broadcast` without
+                             --priority-gas-price (G7, G66) (§6.2)
+"""
+from __future__ import annotations
+
+import re
+
+from review_lib import Finding, iter_files, line_of, main_for, match_brace, read
+
+EXTS = {".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".html", ".vue", ".svelte", ".json", ".py", ".sh", ".cs",
+        ".go", ".java", ".env", ".yml", ".yaml", ".toml", ".md"}
+NOT_SHIPPED = re.compile(r"(^|/)(test|tests|__tests__|e2e|scripts|probes|spec)(/|$)|\.test\.|\.spec\.")
+
+WIF = re.compile(r"(?<![1-9A-HJ-NP-Za-km-z])[KL5][1-9A-HJ-NP-Za-km-z]{50,51}(?![1-9A-HJ-NP-Za-km-z])")
+HEXKEY = re.compile(r"(?i)(priv(?:ate)?[_ -]?key|secret|signer[_ ]?key|wif|pk)\W{0,6}[\"'`=: ]+\s*[\"'`]?(0x)?[0-9a-f]{64}\b")
+MNEMONIC = re.compile(r"(?i)(mnemonic|seed[_ ]?phrase|recovery[_ ]?phrase)\W{0,6}[\"'`=: ]+\s*[\"'`]((?:[a-z]{3,8} ){11,23}[a-z]{3,8})[\"'`]")
+GLOBAL = re.compile(r"WitnessScope\s*\.\s*(?:Global|GLOBAL)\b|scopes?\s*[\"']?\s*[:=]\s*[\"'`]Global[\"'`]|"
+                    r"[\"']scopes[\"']\s*:\s*(?:128|\"Global\")|--witness-scope\s+Global|AccountSigner\s*\.\s*global\w*\(|"
+                    r"(?:\bN[1-9A-HJ-NP-Za-km-z]{33}|\b0x[0-9a-fA-F]{40}|\$\{?\w+\}?):Global\b")
+
+
+def _b58check_ok(s: str) -> bool:
+    """WIF candidates must pass the Base58Check checksum (cuts false positives on random-looking ids)."""
+    import hashlib
+    alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+    n = 0
+    for ch in s:
+        n = n * 58 + alphabet.index(ch)
+    raw = n.to_bytes((n.bit_length() + 7) // 8, "big")
+    if len(raw) < 5:
+        return False
+    body, chk = raw[:-4], raw[-4:]
+    ok = hashlib.sha256(hashlib.sha256(body).digest()).digest()[:4] == chk
+    return ok and body[:1] in (b"\x80", b"\xef") and len(body) in (33, 34)
+
+
+def check_keys(path, rel: str, text: str):
+    sev, rule = ("medium", "KEY-IN-REPO") if NOT_SHIPPED.search(rel) else ("high", "KEY-IN-PAGE")
+    where = "a test/script file (only a published test key may be here)" if rule == "KEY-IN-REPO" else \
+        "a file that ships to users: anyone who opens the page has the key"
+    for rx, what in ((WIF, "WIF private key"), (HEXKEY, "hex private key"), (MNEMONIC, "seed phrase")):
+        for m in rx.finditer(text):
+            if rx is WIF and not _b58check_ok(m.group(0)):
+                continue
+            yield Finding(rule, sev, str(path), line_of(text, m.start()), f"{what} in {where}. Never put keys in code; "
+                          "pages sign through the user's wallet (NEP-21, WalletConnect, EIP-1193).")
+
+
+def check_global(path, text: str):
+    for m in GLOBAL.finditer(text):
+        yield Finding("N3-GLOBAL-SCOPE", "high", str(path), line_of(text, m.start()),
+                      "Global witness scope: every contract this transaction calls can use the signer's witness "
+                      "(and spend their tokens). Use CalledByEntry, or CustomContracts with the exact contracts (G42).")
+
+
+def check_abort_on_fail(path, text: str):
+    # Objects like { …, operation: "transfer", … } in page code: look at the surrounding object literal.
+    for m in re.finditer(r"operation\s*:\s*[\"'`]transfer[\"'`]", text):
+        a, depth = m.start(), 0
+        while a > 0:
+            a -= 1
+            if text[a] == "}":
+                depth += 1
+            elif text[a] == "{":
+                if depth == 0:
+                    break
+                depth -= 1
+        obj = text[a:match_brace(text, a)]
+        if "abortOnFail" not in obj:
+            yield Finding("N3-ABORTONFAIL", "medium", str(path), line_of(text, m.start()),
+                          "NEP-17 transfer invocation without abortOnFail: a failed transfer returns false and the tx "
+                          "still HALTs, fees spent (G30). Add abortOnFail: true (boolean-returning methods only, G129).")
+
+
+NEOX_HINT = re.compile(r"12227332|47763|neoxT4|neoxMainnet|neox|Neo X", re.I)
+SENDS = re.compile(r"eth_sendTransaction|sendTransaction\s*\(|writeContract\s*\(|\.send\s*\(\s*\{|deployContract\s*\(")
+CHAIN_CHECK = re.compile(r"eth_chainId|getChainId\s*\(|chainId\s*[!=]==?|wallet_switchEthereumChain|switchChain\s*\(|chainChanged")
+TIP = re.compile(r"maxPriorityFeePerGas|gasPrice|priority-gas-price|--gas-price|eth_maxPriorityFeePerGas")
+
+
+def check_neox(path, rel: str, text: str, project_text: str):
+    if not NEOX_HINT.search(project_text):
+        return
+    if path.suffix in (".js", ".mjs", ".ts", ".tsx", ".jsx", ".html") and not NOT_SHIPPED.search(rel):
+        m = SENDS.search(text)
+        if m and not CHAIN_CHECK.search(project_text):
+            yield Finding("NEOX-NO-CHAINID", "medium", str(path), line_of(text, m.start()),
+                          "sends Neo X transactions but the page never checks the wallet's chain ID: check 12227332 (T4) "
+                          "or 47763 (MainNet) and offer to switch before every send.")
+        if m and not TIP.search(project_text):
+            yield Finding("NEOX-FEES", "medium", str(path), line_of(text, m.start()),
+                          "no tip set anywhere: Neo X refuses tips under 20 gwei, and fee-history estimates give 1 wei "
+                          "(G7, G66). Set maxPriorityFeePerGas ≥ 20 gwei and maxFeePerGas ≥ 40 gwei.")
+    if path.suffix in (".sh", ".md"):
+        for m in re.finditer(r"(?m)^[ \t]*(?:\$ )?forge script[^\n]*--broadcast[^\n]*", text):
+            cmd = m.group(0)
+            j = m.end()
+            while cmd.rstrip().endswith("\\"):   # continued lines
+                k = text.find("\n", j + 1); k = len(text) if k < 0 else k
+                cmd += text[j:k]; j = k
+            if "--priority-gas-price" not in cmd and "anvil" not in cmd.lower() and "localhost" not in cmd and "127.0.0.1" not in cmd:
+                yield Finding("NEOX-FEES", "medium", str(path), line_of(text, m.start()),
+                              "`forge script --broadcast` without --priority-gas-price 20gwei --with-gas-price 40gwei: "
+                              "Foundry picks a 1 wei tip on Neo X and the send is refused (G66).")
+
+
+def check(paths):
+    import pathlib
+    for root in paths:
+        root = pathlib.Path(root)
+        files = list(iter_files([root], EXTS))
+        project_text = "\n".join(read(f) for f in files if f.suffix in (".js", ".mjs", ".ts", ".html", ".json", ".sh", ".toml"))
+        for f in files:
+            text = read(f)
+            rel = str(f.relative_to(root)) if root.is_dir() else f.name
+            yield from check_keys(f, rel, text)
+            if f.suffix != ".md":
+                yield from check_global(f, text)
+            if f.suffix in (".js", ".mjs", ".ts", ".tsx", ".jsx", ".html"):
+                yield from check_abort_on_fail(f, text)
+            yield from check_neox(f, rel, text, project_text)
+
+
+if __name__ == "__main__":
+    main_for(check, "Security pattern checks for dApp pages, clients and scripts (knowledge/security-review.md)")

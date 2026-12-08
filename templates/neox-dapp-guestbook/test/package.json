@@ -1,0 +1,24 @@
+{
+  "name": "neox-dapp-guestbook-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "vendor": "esbuild viem-entry.mjs --bundle --format=esm --minify --target=es2022 --outfile=../web/vendor/viem.js && esbuild wc-entry.mjs --bundle --format=esm --minify --platform=browser --target=es2022 --external:@reown/appkit/core --outfile=../web/vendor/walletconnect.js",
+    "test": "node --test neox.test.mjs",
+    "e2e": "node e2e.mjs",
+    "wc-config": "node wc-config.mjs",
+    "e2e-wc": "node e2e-wc.mjs"
+  },
+  "devDependencies": {
+    "@reown/walletkit": "1.7.0",
+    "@walletconnect/core": "2.26.1",
+    "@walletconnect/ethereum-provider": "2.26.1",
+    "@walletconnect/utils": "2.26.1",
+    "esbuild": "0.28.2",
+    "jsqr": "1.4.0",
+    "playwright": "1.65.2",
+    "pngjs": "7.0.0",
+    "qrcode-generator": "2.0.4",
+    "viem": "2.58.8"
+  }
+}

@@ -1,0 +1,5 @@
+{
+  "meshlineNetwork": "neo:860833102:0x5979ba79431672a38a18a32cdc48fd7317818b70",
+  "meshlineRpc": "https://mainnet1.neo.coz.io:443",
+  "relayProxy": "/meshline-relay/"
+}

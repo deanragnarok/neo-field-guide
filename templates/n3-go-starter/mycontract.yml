@@ -1,0 +1,11 @@
+name: "MyContract"
+safemethods: ["balanceOf", "owner"]
+events:
+  - name: Mint
+    parameters:
+      - name: to
+        type: Hash160
+      - name: amount
+        type: Integer
+permissions:
+  - methods: []

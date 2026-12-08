@@ -1,0 +1,24 @@
+<Project Sdk="Godot.NET.Sdk/4.7.2">
+  <PropertyGroup>
+    <!-- Godot 4.7 makes net8.0 projects, but Neo 3.11 (RpcClient) is net10.0-only. net10.0 works in Godot 4.7.2;
+         RollForward lets it run on a newer .NET (this Mac has only .NET 11, G24). Godot 4.8 requires net10.0. -->
+    <TargetFramework>net10.0</TargetFramework>
+    <RollForward>Major</RollForward>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Neo.Network.RPC.RpcClient" Version="3.11.3" />
+    <PackageReference Include="Nethereum.Web3" Version="7.1.0" />
+    <ProjectReference Include="../shared/NeoGame.Shared.csproj" />
+  </ItemGroup>
+  <!-- Stand-in wallets and the headless test only exist in editor/debug builds, never in an exported release
+       (no test key code ships to players). -->
+  <ItemGroup Condition="'$(Configuration)' == 'ExportRelease'">
+    <Compile Remove="test/**" />
+  </ItemGroup>
+  <PropertyGroup Condition="'$(Configuration)' != 'ExportRelease'">
+    <DefineConstants>$(DefineConstants);GAME_TESTS</DefineConstants>
+  </PropertyGroup>
+</Project>

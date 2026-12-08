@@ -1,0 +1,7 @@
+{
+  "name": "neofs-rest-probe",
+  "private": true,
+  "type": "module",
+  "description": "NeoFS REST gateway v2 auth (session + bearer tokens signed in the NEP-21/WalletConnect signMessage format) against a local neofs-aio",
+  "dependencies": { "@cityofzion/neon-js": "^5.10.1", "tsx": "^4.21.0" }
+}

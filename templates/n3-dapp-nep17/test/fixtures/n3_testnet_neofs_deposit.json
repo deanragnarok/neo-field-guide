@@ -1,0 +1,560 @@
+{
+ "getcontractstate 0x3c3f4b84773ef0141576e48c3ff60e5078235891": {
+  "jsonrpc": "2.0",
+  "result": {
+   "id": 60,
+   "hash": "0x3c3f4b84773ef0141576e48c3ff60e5078235891",
+   "nef": {
+    "magic": 860243278,
+    "compiler": "neo-go-0.116.0",
+    "source": "",
+    "tokens": [
+     {
+      "hash": "0xda65b600f7124ce6c79950c1772a36403104f2be",
+      "method": "currentIndex",
+      "paramcount": 0,
+      "hasreturnvalue": true,
+      "callflags": "ReadStates"
+     },
+     {
+      "hash": "0x49cf4e5378ffcd4dec034fd98a174c5491e395e2",
+      "method": "getDesignatedByRole",
+      "paramcount": 2,
+      "hasreturnvalue": true,
+      "callflags": "ReadStates"
+     },
+     {
+      "hash": "0xef4073a0f2b305a38ec4050e4d3d28bc40ea63f5",
+      "method": "getCommittee",
+      "paramcount": 0,
+      "hasreturnvalue": true,
+      "callflags": "ReadStates"
+     },
+     {
+      "hash": "0xacce6fd80d44e1796aa0c2c625e9e4e0ce39efc0",
+      "method": "serialize",
+      "paramcount": 1,
+      "hasreturnvalue": true,
+      "callflags": "None"
+     },
+     {
+      "hash": "0xacce6fd80d44e1796aa0c2c625e9e4e0ce39efc0",
+      "method": "itoa",
+      "paramcount": 2,
+      "hasreturnvalue": true,
+      "callflags": "None"
+     },
+     {
+      "hash": "0xacce6fd80d44e1796aa0c2c625e9e4e0ce39efc0",
+      "method": "deserialize",
+      "paramcount": 1,
+      "hasreturnvalue": true,
+      "callflags": "None"
+     },
+     {
+      "hash": "0xd2a4cff31913016155e38e474a2c06d08be276cf",
+      "method": "transfer",
+      "paramcount": 4,
+      "hasreturnvalue": true,
+      "callflags": "All"
+     }
+    ],
+    "script": "VgMMHWFscGhhYmV0\u2026(trimmed)",
+    "checksum": 3133006654
+   },
+   "manifest": {
+    "name": "NeoFS",
+    "abi": {
+     "methods": [
+      {
+       "name": "_initialize",
+       "offset": 0,
+       "parameters": [],
+       "returntype": "Void",
+       "safe": false
+      },
+      {
+       "name": "_deploy",
+       "offset": 80,
+       "parameters": [
+        {
+         "name": "data",
+         "type": "Any"
+        },
+        {
+         "name": "isUpdate",
+         "type": "Boolean"
+        }
+       ],
+       "returntype": "Void",
+       "safe": false
+      },
+      {
+       "name": "alphabetAddress",
+       "offset": 1551,
+       "parameters": [],
+       "returntype": "Hash160",
+       "safe": true
+      },
+      {
+       "name": "alphabetList",
+       "offset": 1492,
+       "parameters": [],
+       "returntype": "Array",
+       "safe": true
+      },
+      {
+       "name": "alphabetUpdate",
+       "offset": 2722,
+       "parameters": [
+        {
+         "name": "id",
+         "type": "ByteArray"
+        },
+        {
+         "name": "args",
+         "type": "Array"
+        }
+       ],
+       "returntype": "Void",
+       "safe": false
+      },
+      {
+       "name": "cheque",
+       "offset": 2451,
+       "parameters": [
+        {
+         "name": "id",
+         "type": "ByteArray"
+        },
+        {
+         "name": "user",
+         "type": "Hash160"
+        },
+        {
+         "name": "amount",
+         "type": "Integer"
+        },
+        {
+         "name": "lockAcc",
+         "type": "ByteArray"
+        }
+       ],
+       "returntype": "Void",
+       "safe": false
+      },
+      {
+       "name": "config",
+       "offset": 3085,
+       "parameters": [
+        {
+         "name": "key",
+         "type": "ByteArray"
+        }
+       ],
+       "returntype": "Any",
+       "safe": true
+      },
+      {
+       "name": "listConfig",
+       "offset": 3328,
+       "parameters": [],
+       "returntype": "Array",
+       "safe": true
+      },
+      {
+       "name": "onNEP17Payment",
+       "offset": 1572,
+       "parameters": [
+        {
+         "name": "from",
+         "type": "Hash160"
+        },
+        {
+         "name": "amount",
+         "type": "Integer"
+        },
+        {
+         "name": "data",
+         "type": "Any"
+        }
+       ],
+       "returntype": "Void",
+       "safe": false
+      },
+      {
+       "name": "setConfig",
+       "offset": 3103,
+       "parameters": [
+        {
+         "name": "id",
+         "type": "ByteArray"
+        },
+        {
+         "name": "key",
+         "type": "ByteArray"
+        },
+        {
+         "name": "val",
+         "type": "ByteArray"
+        }
+       ],
+       "returntype": "Void",
+       "safe": false
+      },
+      {
+       "name": "update",
+       "offset": 1392,
+       "parameters": [
+        {
+         "name": "nefFile",
+         "type": "ByteArray"
+        },
+        {
+         "name": "manifest",
+         "type": "ByteArray"
+        },
+        {
+         "name": "data",
+         "type": "Any"
+        }
+       ],
+       "returntype": "Void",
+       "safe": false
+      },
+      {
+       "name": "version",
+       "offset": 3410,
+       "parameters": [],
+       "returntype": "Integer",
+       "safe": true
+      },
+      {
+       "name": "withdraw",
+       "offset": 2018,
+       "parameters": [
+        {
+         "name": "user",
+         "type": "Hash160"
+        },
+        {
+         "name": "amount",
+         "type": "Integer"
+        }
+       ],
+       "returntype": "Void",
+       "safe": false
+      }
+     ],
+     "events": [
+      {
+       "name": "Deposit",
+       "parameters": [
+        {
+         "name": "from",
+         "type": "Hash160"
+        },
+        {
+         "name": "amount",
+         "type": "Integer"
+        },
+        {
+         "name": "receiver",
+         "type": "Hash160"
+        },
+        {
+         "name": "txHash",
+         "type": "Hash256"
+        }
+       ]
+      },
+      {
+       "name": "Withdraw",
+       "parameters": [
+        {
+         "name": "user",
+         "type": "Hash160"
+        },
+        {
+         "name": "amount",
+         "type": "Integer"
+        },
+        {
+         "name": "txHash",
+         "type": "Hash256"
+        }
+       ]
+      },
+      {
+       "name": "Cheque",
+       "parameters": [
+        {
+         "name": "id",
+         "type": "ByteArray"
+        },
+        {
+         "name": "user",
+         "type": "Hash160"
+        },
+        {
+         "name": "amount",
+         "type": "Integer"
+        },
+        {
+         "name": "lockAccount",
+         "type": "ByteArray"
+        }
+       ]
+      },
+      {
+       "name": "AlphabetUpdate",
+       "parameters": [
+        {
+         "name": "id",
+         "type": "ByteArray"
+        },
+        {
+         "name": "alphabet",
+         "type": "Array"
+        }
+       ]
+      },
+      {
+       "name": "SetConfig",
+       "parameters": [
+        {
+         "name": "id",
+         "type": "ByteArray"
+        },
+        {
+         "name": "key",
+         "type": "ByteArray"
+        },
+        {
+         "name": "value",
+         "type": "ByteArray"
+        }
+       ]
+      }
+     ]
+    },
+    "features": {},
+    "groups": [],
+    "permissions": [
+     {
+      "contract": "*",
+      "methods": [
+       "update",
+       "transfer"
+      ]
+     }
+    ],
+    "supportedstandards": [
+     "NEP-22",
+     "NEP-27",
+     "NEP-29"
+    ],
+    "trusts": [],
+    "extra": null
+   },
+   "updatecounter": 4
+  }
+ },
+ "getcontractstate 0x91582378500ef63f8ce4761514f03e77844b3f3c": {
+  "jsonrpc": "2.0",
+  "error": {
+   "code": -102,
+   "message": "Unknown contract"
+  }
+ },
+ "getapplicationlog 0xb11e8cf3a039354ea7c403df09c133a1b05332b1f2546090af7ccb3ec2acbd68": {
+  "jsonrpc": "2.0",
+  "result": {
+   "txid": "0xb11e8cf3a039354ea7c403df09c133a1b05332b1f2546090af7ccb3ec2acbd68",
+   "executions": [
+    {
+     "trigger": "Application",
+     "vmstate": "HALT",
+     "gasconsumed": "184431",
+     "stack": [],
+     "notifications": [
+      {
+       "contract": "0xd2a4cff31913016155e38e474a2c06d08be276cf",
+       "eventname": "Transfer",
+       "state": {
+        "type": "Array",
+        "value": [
+         {
+          "type": "ByteString",
+          "value": "Tj59Rbw7MLmCs/Q2VgqHXcH6hhw="
+         },
+         {
+          "type": "ByteString",
+          "value": "PD9LhHc+8BQVduSMP/YOUHgjWJE="
+         },
+         {
+          "type": "Integer",
+          "value": "90000000"
+         }
+        ]
+       }
+      }
+     ],
+     "exception": null,
+     "invocations": null
+    }
+   ]
+  }
+ },
+ "getapplicationlog 0xd15b61d164d4745623a42ee74598fb710208d0d71b1fb11d967c2fecc1886dbf": {
+  "jsonrpc": "2.0",
+  "result": {
+   "txid": "0xd15b61d164d4745623a42ee74598fb710208d0d71b1fb11d967c2fecc1886dbf",
+   "executions": [
+    {
+     "trigger": "Application",
+     "vmstate": "HALT",
+     "gasconsumed": "187052",
+     "stack": [],
+     "notifications": [
+      {
+       "contract": "0xd2a4cff31913016155e38e474a2c06d08be276cf",
+       "eventname": "Transfer",
+       "state": {
+        "type": "Array",
+        "value": [
+         {
+          "type": "ByteString",
+          "value": "Tj59Rbw7MLmCs/Q2VgqHXcH6hhw="
+         },
+         {
+          "type": "ByteString",
+          "value": "kVgjeFAO9j+M5HYVFPA+d4RLPzw="
+         },
+         {
+          "type": "Integer",
+          "value": "5000000"
+         }
+        ]
+       }
+      },
+      {
+       "contract": "0x3c3f4b84773ef0141576e48c3ff60e5078235891",
+       "eventname": "Deposit",
+       "state": {
+        "type": "Array",
+        "value": [
+         {
+          "type": "ByteString",
+          "value": "Tj59Rbw7MLmCs/Q2VgqHXcH6hhw="
+         },
+         {
+          "type": "Integer",
+          "value": "5000000"
+         },
+         {
+          "type": "ByteString",
+          "value": "Tj59Rbw7MLmCs/Q2VgqHXcH6hhw="
+         },
+         {
+          "type": "ByteString",
+          "value": "v22IwewvfJYdsR8b19AIAnH7mEXnLqQjVnTUZNFhW9E="
+         }
+        ]
+       }
+      }
+     ],
+     "exception": null,
+     "invocations": null
+    }
+   ]
+  }
+ },
+ "getversion": {
+  "jsonrpc": "2.0",
+  "result": {
+   "tcpport": 20333,
+   "nonce": 3251677517,
+   "useragent": "/NEO-GO:0.124.0/",
+   "protocol": {
+    "addressversion": 53,
+    "network": 894710606,
+    "msperblock": 3000,
+    "maxtraceableblocks": 2102400,
+    "maxvaliduntilblockincrement": 5760,
+    "maxtransactionsperblock": 5000,
+    "memorypoolmaxtransactions": 50000,
+    "validatorscount": 7,
+    "initialgasdistribution": 5200000000000000,
+    "hardforks": [
+     {
+      "name": "Aspidochelone",
+      "blockheight": 210000
+     },
+     {
+      "name": "Basilisk",
+      "blockheight": 2680000
+     },
+     {
+      "name": "Cockatrice",
+      "blockheight": 3967000
+     },
+     {
+      "name": "Domovoi",
+      "blockheight": 4144000
+     },
+     {
+      "name": "Echidna",
+      "blockheight": 5870000
+     },
+     {
+      "name": "Faun",
+      "blockheight": 12960000
+     },
+     {
+      "name": "Gorgon",
+      "blockheight": 17960000
+     },
+     {
+      "name": "Huyao",
+      "blockheight": 21560000
+     }
+    ],
+    "standbycommittee": [
+     "023e9b32ea89b94d066e649b124fd50e396ee91369e8e2a6ae1b11c170d022256d",
+     "03009b7540e10f2562e5fd8fac9eaec25166a58b26e412348ff5a86927bfac22a2",
+     "02ba2c70f5996f357a43198705859fae2cfea13e1172962800772b3d588a9d4abd",
+     "03408dcd416396f64783ac587ea1e1593c57d9fea880c8a6a1920e92a259477806",
+     "02a7834be9b32e2981d157cb5bbd3acb42cfd11ea5c3b10224d7a44e98c5910f1b",
+     "0214baf0ceea3a66f17e7e1e839ea25fd8bed6cd82e6bb6e68250189065f44ff01",
+     "030205e9cefaea5a1dfc580af20c8d5aa2468bb0148f1a5e4605fc622c80e604ba",
+     "025831cee3708e87d78211bec0d1bfee9f4c85ae784762f042e7f31c0d40c329b8",
+     "02cf9dc6e85d581480d91e88e8cbeaa0c153a046e89ded08b4cefd851e1d7325b5",
+     "03840415b0a0fcf066bcc3dc92d8349ebd33a6ab1402ef649bae00e5d9f5840828",
+     "026328aae34f149853430f526ecaa9cf9c8d78a4ea82d08bdf63dd03c4d0693be6",
+     "02c69a8d084ee7319cfecf5161ff257aa2d1f53e79bf6c6f164cff5d94675c38b3",
+     "0207da870cedb777fceff948641021714ec815110ca111ccc7a54c168e065bda70",
+     "035056669864feea401d8c31e447fb82dd29f342a9476cfd449584ce2a6165e4d7",
+     "0370c75c54445565df62cfe2e76fbec4ba00d1298867972213530cae6d418da636",
+     "03957af9e77282ae3263544b7b2458903624adc3f5dee303957cb6570524a5f254",
+     "03d84d22b8753cf225d263a3a782a4e16ca72ef323cfde04977c74f14873ab1e4c",
+     "02147c1b1d5728e1954958daff2f88ee2fa50a06890a8a9db3fa9e972b66ae559f",
+     "03c609bea5a4825908027e4ab217e7efc06e311f19ecad9d417089f14927a173d5",
+     "0231edee3978d46c335e851c76059166eb8878516f459e085c0dd092f0f1d51c21",
+     "03184b018d6b2bc093e535519732b3fd3f7551c8cffaf4621dd5a0b89482ca66c9"
+    ],
+    "seedlist": [
+     "seed1t5.neo.org:20333",
+     "seed2t5.neo.org:20333",
+     "seed3t5.neo.org:20333",
+     "seed4t5.neo.org:20333",
+     "seed5t5.neo.org:20333"
+    ]
+   },
+   "rpc": {
+    "maxiteratorresultitems": 100,
+    "sessionenabled": false
+   }
+  }
+ }
+}

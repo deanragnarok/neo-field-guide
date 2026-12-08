@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Login code shared by the game client (Godot) and the game server. net10.0 because Neo 3.11 is net10.0-only. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Neo" Version="3.11.3" />
+    <PackageReference Include="Nethereum.Signer" Version="7.1.0" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,103 @@
+# Recipe: Deploy and call an N3 contract from Java (neow3j SDK 3.25)
+
+**Status:** ✅ Tested end to end, 2026-11-25 (commands below run literally on a fresh NeoGo privnet)
+**Tested on:** macOS arm64 · openjdk 21.0.13 (Homebrew `openjdk@21`) · Gradle 9.9.2 · neow3j **3.25.1** (`io.neow3j:contract`, devpack + Gradle plugin for the contract) · NeoGo v0.123.0 single-node privnet (re-run on **v0.124.0** 2026-12-03)
+**Automated check:** `scripts/verify_java_client.sh` (18 checks).
+**Time:** ~5 min the first time (Gradle downloads), ~1 min after.
+
+Uses `templates/n3-java-sdk-client/` (client) and `templates/n3-java-starter/` (contract). Run from the repo root.
+
+## 1. Start a local chain
+Follow `recipes/n3-go-contract-setup.md` §7 up to and including the GAS transfer: a NeoGo privnet on `http://127.0.0.1:30333`, NeoGo's **public** test wallet `wallet1_solo.json` (password `one`), 1000 GAS sent to `Nhfg3TbpwogLvDGVvAvqyThbsHgoSUKwtn`. Funding uses the neo-go CLI because the GAS sits in a 1-of-1 multisig account, which neow3j's `sign()` can't sign automatically.
+
+## 2. Build the contract and the client
+```bash
+export JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home
+```
+```bash
+cp -R templates/n3-java-starter myjavacontract
+```
+```bash
+cd myjavacontract && gradle neow3jCompile && cd ..
+```
+```bash
+cp -R templates/n3-java-sdk-client myclient
+```
+```bash
+cd myclient && gradle installDist
+```
+
+## 3. Point the client at the chain and wallet
+Use the path of the wallet copy from step 1.
+```bash
+export NEO_RPC=http://127.0.0.1:30333 NEO_WALLET=/path/to/wallet1_solo.json NEO_ACCOUNT=Nhfg3TbpwogLvDGVvAvqyThbsHgoSUKwtn
+```
+```bash
+export NEO_WALLET_PASSWORD=one
+```
+For a real wallet, set the password with `read -s NEO_WALLET_PASSWORD` and `export NEO_WALLET_PASSWORD` instead, so it isn't in your shell history.
+
+## 4. Run it
+```bash
+build/install/n3-java-client/bin/n3-java-client info
+```
+```bash
+build/install/n3-java-client/bin/n3-java-client deploy ../myjavacontract/build/neow3j/MyJavaContract.nef ../myjavacontract/build/neow3j/MyJavaContract.manifest.json
+```
+The output has `CONTRACT=0x…`. Use it as `<hash>` below.
+```bash
+build/install/n3-java-client/bin/n3-java-client owner <hash>
+```
+```bash
+build/install/n3-java-client/bin/n3-java-client mint <hash> NfgHwwTi3wHAS8aFAN243C5vGbkYDpqLHP 10
+```
+```bash
+build/install/n3-java-client/bin/n3-java-client balance <hash> NfgHwwTi3wHAS8aFAN243C5vGbkYDpqLHP
+```
+A non-owner, checked without any key (invokescript with a hash-only signer):
+```bash
+build/install/n3-java-client/bin/n3-java-client dryrun-mint <hash> NfgHwwTi3wHAS8aFAN243C5vGbkYDpqLHP NfgHwwTi3wHAS8aFAN243C5vGbkYDpqLHP 5
+```
+What stock neow3j does on this node (G80):
+```bash
+build/install/n3-java-client/bin/n3-java-client builder-fee Nhfg3TbpwogLvDGVvAvqyThbsHgoSUKwtn
+```
+
+**Expected** (2026-11-25 on NeoGo v0.123.0, genesis policy on the privnet, so execution costs ~30× MainNet, G18/G19). **On NeoGo v0.124.0 (re-run 2026-12-03, all passed)** the privnet has Huyao on from block 0 (G100) and fees drop: deploy `sysfee=1003187193 netfee=1667911`, mint `sysfee=3967140 netfee=286911`, dry run `gas=507809`; everything else is the same.
+- `info`: `node=/NEO-GO:/`, `magic=56753`, `hash=0xb248508f4ef7088e10c48f14d04be3272ca29eee unprefixed=b248508f…9eee` (3.25 `toString()` has `0x`), `gas=1003.5…`.
+- `deploy`: `sysfee=1004353360 netfee=2581520 … halted=true` (10.0435 + 0.0258 GAS), a `Deploy` event, `exists=true`. The hash equals `neo-go contract calc-hash -s Nhfg3TbpwogLvDGVvAvqyThbsHgoSUKwtn --in <nef> -m <manifest>` (`--in`, not `-i`, although the CLI's usage line says `-i`). The hash changes with the neow3j compiler version (it's in the NEF).
+- `owner=Nhfg3TbpwogLvDGVvAvqyThbsHgoSUKwtn`; `balance=0` before the mint.
+- `mint`: `sysfee=7627000 netfee=1200520 … halted=true`, `event Mint … [BYTE_STRING:NfgHww… INTEGER:10]`; then `balance=10`.
+- `dryrun-mint`: `state=FAULT gas=2266800 exception=… Reason: only owner`.
+- `builder-fee`: `failed: … code=-508, message='Invalid signature', data='"witness 0: witness hash mismatch: expected b248…9eee, got a8baab…5b90"'`.
+
+On a NeoGo node the system fee = `GasConsumed` with no margin was enough for the deploy (`_deploy` writes storage). Neo-Express 3.10.1 has the opposite experience with the same no-margin rule (G58); with neow3j there, add `.additionalSystemFee(…)` to the builder or use `scripts/neoxp_smoke.sh`'s `contract run` fallback.
+
+## 5. Error handling you get from the 3.25 API
+```bash
+build/install/n3-java-client/bin/n3-java-client mint <hash> NfgHwwTi3wHAS8aFAN243C5vGbkYDpqLHP 0
+```
+→ `TransactionConfigurationException: The vm exited due to the following exception: … amount must be positive`, nothing sent.
+```bash
+build/install/n3-java-client/bin/n3-java-client send-faulting-mint <hash> NfgHwwTi3wHAS8aFAN243C5vGbkYDpqLHP 0
+```
+→ the tx is mined (`height=…`), `await()` returns normally, `halted=false`, `exception=… amount must be positive`, sysfee 2266950 still charged. So **`await()` doesn't mean success**; check `hasHalted()`.
+A wrong `NEO_WALLET_PASSWORD` → `NEP2InvalidPassphrase: Calculated address hash does not match …`.
+
+## Code patterns (from `StarterClient.java`)
+```java
+TransactionSubmission sub = signForAnyNode(builder, account).send().await(Duration.ofSeconds(60));
+if (!sub.hasHalted()) { /* FAULT: sub.getApplicationLog().getFirstExecution().getException() */ }
+```
+- `send()` returns a `TransactionSubmission` (`getTxId()`, `await()`, `track()`, `getBlockHeight()`, `getApplicationLog()`, `hasHalted()`).
+- `Hash160.toString()` gives `0x…`; use `toUnprefixedString()` for bare hex. Code written for neow3j 3.24: G165.
+- Contract hash before deploy: `SmartContract.calcContractHash(sender, nef.getCheckSumAsInteger(), manifest.getName())`.
+
+## Failure modes
+| Symptom | Cause | Fix |
+|---|---|---|
+| `witness hash mismatch: expected <you>, got a8baab…` from `sign()` | NeoGo node (incl. `*.neo.coz.io`) refuses neow3j's dummy-key fee estimate (G80) | `signForAnyNode` in the template, or a C# RPC node |
+| `The NEP-6 wallet does not contain any default account.` | `Wallet.fromNEP6Wallet` needs an `isDefault` account (G81) | Load the one account via `NEP6Wallet` + `Account.fromNEP6Account` |
+| `cannot find symbol … getSendRawTransaction` / `track()` on `NeoSendRawTransaction` | 3.25 `TransactionSubmission` change | Use the `TransactionSubmission` methods above |
+| `TransactionConfigurationException: The vm exited …` | The test run FAULTed; nothing was sent | Fix the call (or `dryrun-*` it to see why) |
+| `Transactions with multi-sig signers cannot be signed automatically.` | Signer is a multisig account (from neow3j source, not run) | Sign with `Witness.createMultiSigWitness` yourself, or use another tool for that tx |

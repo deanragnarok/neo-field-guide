@@ -1,0 +1,8 @@
+{
+  "name": "gaspunks-client",
+  "private": true,
+  "type": "module",
+  "scripts": { "nft": "tsx nft.ts" },
+  "dependencies": { "viem": "2.58.4" },
+  "devDependencies": { "tsx": "4.23.15", "typescript": "7.0.2" }
+}

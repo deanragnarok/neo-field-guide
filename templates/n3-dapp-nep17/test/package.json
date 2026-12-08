@@ -1,0 +1,30 @@
+{
+  "name": "n3-dapp-nep17-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test nep17.test.mjs",
+    "e2e": "node e2e.mjs",
+    "vendor": "esbuild wc-entry.mjs --bundle --format=esm --minify --platform=browser --target=es2022 --outfile=../web/vendor/walletconnect.js",
+    "wc-config": "node wc-config.mjs",
+    "e2e-wc": "node e2e-wc.mjs"
+  },
+  "devDependencies": {
+    "@cityofzion/neon-dappkit": "1.0.0",
+    "@cityofzion/wallet-connect-sdk-core": "3.3.4",
+    "@cityofzion/wallet-connect-sdk-wallet-core": "4.4.2",
+    "@walletconnect/sign-client": "2.26.1",
+    "esbuild": "0.28.2",
+    "events": "3.3.0",
+    "jsqr": "1.4.0",
+    "playwright": "1.65.2",
+    "pngjs": "7.0.0",
+    "qrcode-generator": "2.0.4"
+  },
+  "overrides": {
+    "@cityofzion/wallet-connect-sdk-core": {
+      "@walletconnect/sign-client": "2.26.1",
+      "@walletconnect/types": "2.26.1"
+    }
+  }
+}

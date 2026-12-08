@@ -1,0 +1,18 @@
+{
+  "name": "neox-bridge-withdraw",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "withdraw": "tsx withdraw.ts",
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@cityofzion/neon-core": "5.10.1",
+    "viem": "2.58.4"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "tsx": "4.23.15",
+    "typescript": "7.0.2"
+  }
+}

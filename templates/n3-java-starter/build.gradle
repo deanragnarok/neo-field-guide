@@ -1,0 +1,28 @@
+plugins {
+    id 'java'
+    id 'io.neow3j.gradle-plugin' version "3.25.1"
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_1_8
+    targetCompatibility = JavaVersion.VERSION_1_8
+}
+
+repositories { mavenCentral() }
+
+dependencies {
+    implementation 'io.neow3j:devpack:3.25.1'
+    testImplementation 'io.neow3j:devpack-test:3.25.1'
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.0'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+neow3jCompiler {
+    className = "com.example.MyJavaContract"
+    debug = true
+}
+
+test {
+    useJUnitPlatform()
+    testLogging { events "passed", "failed", "skipped"; exceptionFormat "full" }
+}

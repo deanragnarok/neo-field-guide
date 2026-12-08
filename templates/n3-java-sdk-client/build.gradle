@@ -1,0 +1,11 @@
+plugins { id 'application' }
+
+java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }
+
+repositories { mavenCentral() }
+
+dependencies {
+    implementation 'io.neow3j:contract:3.25.1'
+}
+
+application { mainClass = 'com.example.client.StarterClient' }

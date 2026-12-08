@@ -1,0 +1,127 @@
+# Gotchas: N3 dApps and wallets (NEP-21, NeoLine, WalletConnect)
+
+Read this when the task involves a web page or app that talks to an N3 wallet. Read the core list in [`../gotchas.md`](../gotchas.md) first.
+
+Each entry: **Gotcha** (symptom and cause) → **Fix** → **Confirmed** (how and when it was checked). G-numbers never change; [`index.md`](index.md) finds any of them.
+
+**Also relevant, in other files:** [G12](../gotchas.md#g12), [G30](../gotchas.md#g30), [G111](n3-nodes-rpc.md#g111) (transfer history from RPC nodes).
+
+<a id="g8"></a>
+### G8 · Standards
+**Gotcha:** NEP-20 (wallet auth, "Sign in with Neo") and NEP-33 (`neoauth://`) are live in NeoLine/OneGate but **their text isn't in `neo-project/proposals` master**: master's README lists both as *Accepted* but links to **open pull requests**. Looking for `nep-20.mediawiki` / `nep-33.mediawiki` on master finds nothing, and older notes (including this KB until 2026-12-07) say the text is unpublished.
+
+**Fix:** Read the PR branches. **NEP-20** = PR #134, branch `authentication-scheme` (`nep-20.mediawiki`, head `d23eade`, 2026-04-03, Erik Zhang). **NEP-33** = PR #222, branch `dapp-auth-uri-scheme` (`nep-33.mediawiki`, head `66bf71d`, 2026-04-04; `Requires: 20`). Ignore the branches `nep-33` / `nep-33-1` (Shargon, 2025-11, an unrelated earlier draft under the same number). The NEP-21 text on master defines `authenticate()` and the payload types. NEP-20's table lists the signed fields but not the hashing or encoding: use G123 and `concepts/n3-dapp-wallets.md` §2 *NEP-20 login*.
+
+**Confirmed:** 2026-11-17 (not on master). **Located 2026-12-07**: `git ls-remote` of `neo-project/proposals` (`refs/pull/134/head` = `d23eade…`, `refs/pull/222/head` = `66bf71d…`, same as the branch heads), master `README.mediawiki` rows 20 and 33 link to those PRs with status Accepted.
+
+<a id="g38"></a>
+### G38 · WalletConnect
+**Gotcha:** The official `wallet-connect-sdk` USAGE_GUIDE labels `extraSystemFee: 1000000` as "+1 GAS" and `networkFeeOverride: 3000000` as "3 GAS". Fees are in **datoshi** (1 GAS = 100,000,000), so those are **0.01 and 0.03 GAS**. The same example also uses `scopes: 'Global'`.
+
+**Fix:** Treat SDK fee fields as datoshi. Use `CalledByEntry`/`CustomContracts`, not the guide's `Global`.
+
+**Confirmed:** `CityOfZion/wallet-connect-sdk` USAGE_GUIDE + NEP-28, 2026-11-18
+
+<a id="g39"></a>
+### G39 · dApp
+**Gotcha:** Error shapes differ by API: **NEP-21** rejects with numeric `code` (`10006` = CANCELED); **NeoLine legacy** uses string `type` (`'CANCELED'`, `'CHAIN_NOT_MATCH'`…). Code checking only one shape misreads the other.
+
+**Fix:** Normalise errors in one adapter: `e.code === 10006 || e.type === 'CANCELED'` means the user declined.
+
+**Confirmed:** NEP-21 spec + NeoLine docs, 2026-11-18
+
+<a id="g40"></a>
+### G40 · dApp
+**Gotcha:** Witness-rules scope string is **`"WitnessRules"`** in NEP-21 but **`"Rules"`** in the WalletConnect SDK. NeoLine legacy uses **numeric** scopes. WalletConnect `signers[].account` accepts a **script hash only** (not an `N…` address).
+
+**Fix:** Map scopes per API in your adapter. Convert addresses with `wallet.getScriptHashFromAddress`.
+
+**Confirmed:** NEP-21, WC USAGE_GUIDE, NeoLine docs, 2026-11-18
+
+<a id="g41"></a>
+### G41 · dApp
+**Gotcha:** A `transfer` returning `false` HALTs successfully (G30), and wallets report it as sent.
+
+**Fix:** Set **`abortOnFail: true`** on the invocation (NEP-21, WalletConnect, NeonInvoker). It appends `ASSERT`, so the tx FAULTs instead.
+
+**Confirmed:** `neon-dapi` 5.10.1 `getScriptBuilder` source, 2026-11-18
+
+<a id="g101"></a>
+### G101 · dApp / NeoLine
+**Gotcha:** **NeoLine's NEP-21 `getAccounts()` returns `hash` in display order but without the `0x` prefix**, while events and application logs give the same account as a base64 ByteString in **stored** order. Example (one account): `getAccounts` → `ec0e45239745aaadc52093bce91956343454e0c8`; the GAS `Transfer` event's from/to → `yOBUNDRWGem8kyDFrapFlyNFDuw=` = `c8e05434…0eec` (the reverse). NeoLine accepted the unprefixed `hash` unchanged as a `Hash160` arg, as the signer `account` and in `getBalance`. The KB's type note (`UInt160` = `0x`-prefixed) doesn't hold for this field.
+
+**Fix:** Normalise once in your wallet adapter: lowercase, add `0x` if missing. To match events to an account, decode the base64 and reverse it (or convert both to `N…` addresses with neon-js) before comparing; never compare raw strings. G12 for byte order.
+
+**Confirmed:** 2026-12-03 in Chrome, NeoLine 5.9.10 on N3 TestNet T5, `templates/n3-dapp-nep21-probe` steps 2–4 (address decoded with base58check to check the order); tx (tx omitted)
+
+<a id="g102"></a>
+### G102 · dApp / NeoLine
+**Gotcha:** **NeoLine's NEP-21 `getBalance(asset, account)` returns a string of raw integer units**, not a decimal amount: 100 GAS came back as `"10000000000"` (8 decimals). Showing it as-is is off by 10^8 for GAS.
+
+**Fix:** Divide by `10^decimals` (GAS 8, NEO 0; for other tokens read `decimals` first) using BigInt or a decimal library, never `Number` for large balances.
+
+**Confirmed:** 2026-12-03, NeoLine 5.9.10, N3 TestNet T5, `templates/n3-dapp-nep21-probe` step 3
+
+<a id="g106"></a>
+### G106 · dApp / NeoGo RPC
+**Gotcha:** **A browser page can't call your own NeoGo node's RPC by default**: NeoGo's `EnableCORSWorkaround` is `false` in every shipped config, so the preflight fails (`Access to fetch at 'http://127.0.0.1:30333/' from origin 'http://127.0.0.1:…' has been blocked by CORS policy: Response to preflight request doesn't pass access control check`) and `fetch` throws `Failed to fetch`. Wallet calls are unaffected (the extension does them), so only the page's own RPC reads break, e.g. `getnep17transfers` history. Public RPCs are fine: COZ `testnet1/2`, `mainnet1` and `seed1t5.neo.org:20332` return `Access-Control-Allow-Origin: *` to the preflight.
+
+**Fix:** On a local NeoGo node set `ApplicationConfiguration.RPC.EnableCORSWorkaround: true`. Neo-Express 3.10.1's RPC already answers cross-origin requests (a page on another 127.0.0.1 port read it with no proxy and no console errors, 2026-12-07). For anything public, put your own proxy in front or use a public endpoint.
+
+**Confirmed:** **Run** 2026-12-03: `scripts/verify_dapp_nep17.sh` with `CORS=false` (history check fails with that console error) vs default `true` (passes); public preflights with `curl -X OPTIONS`
+
+<a id="g123"></a>
+### G123 · dApp / NEP-20 login
+**Gotcha:** **A server-side NEP-20 check that follows the spec's table loosely rejects real wallet signatures** (or, worse, accepts the wrong thing). The NEP-20 text names the signed fields but not how they're encoded, so the usual mistakes are: signing/hashing JSON instead of bytes; putting the script hash in `0x…` display order; leaving out `action` and `domain` (they aren't in the response, but they *are* signed); reading the nonce as a JS number (it's a uint64, the spec's example `13458238842203010919` is above 2^53); comparing the nonce by type (**OneGate writes it as a JSON number when ≤ 2^53−1 and as a string above**, NeoLine always as a string). Also: **NeoLine 5.8.x–5.9.6 (2026-04-02 → 2026-08-27) signed a different layout** (`network ‖ nonce ‖ timestamp ‖ display-order hash`, no action/domain, network always `networks[0]`), so signatures from those versions never verify against the current layout. Symptom in every case: `bad signature` for a user who clicked Approve.
+
+**Fix:** Verify exactly this (NeoLine ≥ 5.9.7 and OneGate agree byte for byte): `uint64_le(nonce) ‖ uint32_le(response.timestamp) ‖ uint32_le(response.network) ‖ UInt160 in serialised order (the 20 bytes inside the address, = reverse of the `0x` form) ‖ VarString(action) ‖ VarString(domain)`, ECDSA secp256r1 over **SHA-256** of those bytes; `signature` = base64 of r‖s (64 bytes; convert to DER for most libraries). Take `action`/`domain`/`networks` from the challenge **you stored**, look it up by nonce (compare as decimal strings), make it single use, 5-minute expiry; check `response.network` is in the challenge's list, `pubkey` → `address` (single-sig verification script `0c21<pubkey>4156e7b327` → RIPEMD160(SHA256)), and the response timestamp is near your clock. Put the **bare hostname** in `domain` (`app.example.com`: NeoLine refuses a URL, a port, or a parent domain of the page's host). Reference code with a self-test: `scripts/probes/nep20/nep20_verify.py`. In browsers, `neon-core`'s `wallet.verify(hex, sigHex, pubkey)` does the SHA-256 + P-256 step (NeoLine's own test uses it).
+
+**Confirmed:** **From source, 2026-12-07**, **not run against a live wallet**: NEP-20 PR #134 `d23eade` (field table); NeoLine `NeoNextClub/neoline` v5.9.10 `cross-runtime/neo3-sign-data.ts` (layout, introduced in `cc83b11` 2026-08-27, first tag v5.9.7 2026-08-28; the old layout in `cc83b11^` `neo3-authenticate.component.ts`) and its test vector in `src/app/popup/_lib/neo3-sign-data.spec.ts`; OneGate `neoorder/OneGateApp` `a03c17e` (2026-11-08) `Models/AuthenticationChallengePayload.cs` (`BinaryWriter`: `ulong`, `uint`, `uint`, `UInt160`, `WriteVarString` ×2, then Neo `Crypto.Sign`) and `Services/RPC/Converters/UlongConverter.cs` (number vs string). **Reproduced offline:** `python3 -I scripts/probes/nep20/nep20_verify.py` rebuilds NeoLine's vector independently (sign bytes, SHA-256 `3927aa5a…9ec7`, pubkey → `NVHt5YtAnadMwntAVAJLUy36M2nLYKHUeK`, signature verifies; changed domain/timestamp/network/address refused) with Python 3, `cryptography` 50.0.1. Still to do: a real NeoLine `authenticate()` on a page, checked by this script.
+
+<a id="g129"></a>
+### G129 · dApp / NEP-21 `abortOnFail`
+**Gotcha:** **`abortOnFail: true` on a method that returns nothing (`void`) makes the transaction FAULT** with `ASSERT is executed with false result`. The wallet appends `ASSERT` after the call, and a `void` method leaves `Null` on the stack, which `ASSERT` treats as false. G30's advice to set `abortOnFail` on transfers is right, but setting it on every call breaks admin and setup methods.
+
+**Fix:** set `abortOnFail: true` only on calls that return a boolean that means success (`transfer`, approvals). For `void` methods leave it off and check the VM state / application log instead, or have the method return `true`.
+
+**Confirmed:** 2026-12-07: NEP-21 stand-in wallet (neon-dappkit script builder, the same `ASSERT` NeoLine appends) on Neo-Express 3.10.1; `addTeamMember` (void) with `abortOnFail` → FAULT "ASSERT is executed with false result", without it → HALT.
+
+<a id="g135"></a>
+### G135 · WalletConnect (N3 SDK)
+**Gotcha:** **`wcSdk.connect(network, methods)` from `@cityofzion/wallet-connect-sdk-core` never shows a QR code or returns the pairing URI.** It calls `window.open("https://neon.coz.io/connect?uri=…")` in a new tab and waits. A page built from the KB's old §4 example (`if (!wcSdk.isConnected()) await wcSdk.connect(…)`) opens a Neon web page (or a blocked pop-up) instead of letting a phone scan anything.
+
+**Fix:** Call **`createConnection(network, methods)`**: it returns `{ uri, approval }`. Draw `uri` as a QR code (and offer it as a copyable link), then `await approval()`. The URI ends with CoZ's `&wccv=3`, which CoZ wallets check. `templates/n3-dapp-nep17/web/walletconnect.js` does this.
+
+**Confirmed:** `@cityofzion/wallet-connect-sdk-core` 3.3.4 `dist/index.js` (`connect` → `window.open`, `createConnection` → `{ uri, approval }`), 2026-12-07; the template's e2e (`scripts/verify_dapp_nep17.sh` step 4b) pairs a scripted wallet from the URI the page shows and decodes the on-screen QR code back to the same URI, over the real relay.
+
+<a id="g136"></a>
+### G136 · WalletConnect (N3 SDK)
+**Gotcha:** **With `@walletconnect/sign-client` ≥ 2.21 the chain the dApp asks for is only a suggestion, so a wallet can connect on another network.** The CoZ dApp SDK still sends `requiredNamespaces: { neo3: { chains: ["neo3:testnet"], … } }`; current sign-client logs "requiredNamespaces are deprecated and are automatically assigned to optionalNamespaces" and sends `requiredNamespaces: {}`. CoZ's wallet SDK (`wallet-connect-sdk-wallet-core`, what Neon builds on) approves with whatever chain and account the wallet picks, and never reads the request. A page that trusts `connect()`'s chain then sends TestNet-only calls to a MainNet wallet (or the other way round). With sign-client 2.13.0 (the version the SDK pins) the chain is still `required`, but the wallet SDK ignores it there too.
+
+**Fix:** After connecting, compare the session's account chain (`session.namespaces.neo3.accounts[0]` = `neo3:<chain>:<N-address>`) with the one you asked for, and ask `getNetworkVersion` (auto-accepted by CoZ wallets, no prompt) for the wallet node's network magic. Refuse to send on a mismatch and offer Disconnect. Ask for `getNetworkVersion` in the `methods` list.
+
+**Confirmed:** 2026-12-07, over the real relay (`wss://relay.walletconnect.org`): CoZ dApp SDK 3.3.4 with sign-client **2.26.1** (npm override) and with the pinned **2.13.0**, against `wallet-connect-sdk-wallet-core` 4.4.2 (web3wallet 1.12.3, core 2.13.3) in Node: 2.26.1 sent `required {}` / `optional { neo3: … }`, 2.13.0 sent them as required; both paired, both got the wallet's chosen chain. The template e2e has the wallet approve `neo3:testnet` for a `neo3:private` page, and report another magic for the right chain; the page refuses both. A real **Neon Wallet** (on a phone, 2026-12-07) accepted the optional-only proposal from sign-client 2.26.1 and signed (TestNet tx `0xacdc7893…b861`).
+
+<a id="g137"></a>
+### G137 · WalletConnect (N3 SDK)
+**Gotcha:** **A user who taps Reject in a CoZ WalletConnect wallet comes back as `{ code: 1, message: "rejected by the user" }`**, not NEP-21's `10006`/`CANCELED` (G39) and not WalletConnect's standard `5000` (`USER_REJECTED`). A cancel check written for NEP-21 shows it as an error. A request that fails in the wallet (for example its test run FAULTs under `abortOnFail`) comes back as `{ code: -32000, message: "Execution state is FAULT. Exception: …" }`. A rejected **session** (the connection itself) gives `code: 1, "Rejected by the user"` too. sign-client also logs every error answer to the browser console as a pino object (`{time, level: 50, msg}`).
+
+**Fix:** Treat `code 1`, `code 5000` and NEP-21's `10006`/`CANCELED` as "cancelled" in one helper (`isCancel` / `isWcCancel` in `templates/n3-dapp-nep17/web/nep17.js`); show `-32000` messages as errors. Don't count sign-client's console lines as page errors in tests.
+
+**Confirmed:** 2026-12-07, `wallet-connect-sdk-wallet-core` 4.4.2 `rejectRequest`/`rejectProposal` (`ResponseErrorCode.REJECT = 1`) and its `approveRequest` error path (`formatJsonRpcError`), seen at the dApp over the real relay with sign-client 2.26.1 and 2.13.0 (spike + `scripts/verify_dapp_nep17.sh` step 4b: cancel, over-balance FAULT, rejected session).
+
+<a id="g145"></a>
+### G145 · NNS (names in dApps)
+**Gotcha:** **NNS has no address record, and `resolve` FAULTs for a name nobody registered.** The N3 NameService (`0x50ac1c37690cc2cfc594472833cf57505d5f46de`, same hash on MainNet and TestNet) stores only A, CNAME, TXT and AAAA records. Wallets and dApps put the N3 address in a **TXT** record (type 16), so `resolve(name, 16)` can return any text, or `null` for a registered name without one (`neo.neo`). For a top-level name that was never registered the test run **FAULTs** instead of returning null (a missing sub-name of a registered name, `alice.neodevkb.neo`, HALTs with null: records live under the registered name, G146; both node types): NeoGo says `invalid conversion: Null/ByteString`, C# says ``The argument `data` can't be null.``. An expired name FAULTs `The name has expired.`, and upper-case input FAULTs `The format of the name is incorrect.` (only `a-z0-9` and inner `-` are accepted).
+
+**Fix:** Lower-case the input and strip a trailing dot. Call `resolve(name, 16)` read-only and treat FAULT as "not registered / expired / invalid" (match `expired`/`format` in the exception, else "not registered"). Treat `null` as "no address record". **Check the TXT is a valid N3 address** (version byte + checksum) before you use it. Show the resolved address next to the name before the user signs, and resolve again at send time because records can change: **if the address differs from the one shown, show the new one and don't send** (an earlier version of the template sent anyway; fixed 2026-12-07). `resolve` follows a CNAME up to 2 hops (`www.x.neo` → `x.neo`). `templates/n3-dapp-nep17/web/nep17.js` `nnsName`/`nnsAddressFrom` does all of this.
+
+**Confirmed:** **Run-confirmed** 2026-12-07 on N3 TestNet: registered `neodevkb.neo` (tx `0xfbd148d0…5289`), TXT = `<agent N3 address>` (`0xa192f8ae…0520`), CNAME `www.neodevkb.neo` → `neodevkb.neo` (`0xda8bfc58…c951`). Read through COZ (NeoGo 0.124.0) and seed1t5 (Neo 3.11.3): both names → the address; `neo.neo` → null; `nosuchname-kb.neo` → FAULT (messages above); `NeoDevKB.neo` → FAULT format. Page check: `templates/n3-dapp-nep17/test/nns-live.mjs` against both nodes. Source: `neo-project/non-native-contracts` `src/NameService/NameService.cs` (`Resolve`, `SplitAndCheck`, `CheckFragment`; `NameState.EnsureNotExpired`), last change `8d72b92` (2022-09-28); the deployed NEF says `Neo.Compiler.CSharp 3.4.0`, update counter 0 on both networks.
+
+<a id="g146"></a>
+### G146 · NNS records
+**Gotcha:** **An NNS `A` record must be a public IPv4 address.** `setRecord(name, 1, "127.0.0.1")` FAULTs `The format of the A record is incorrect.`: `CheckIPv4` refuses 0/8, 10/8, 100.64/10, 127/8, 169.254/16, 172.16/12, 192.0.0/24, 192.0.2/24, 192.88.99/24, 192.168/16, 198.18/15, 198.51.100/24, 203.0.113/24, ≥ 224, and a last byte of 0 or 255. AAAA has similar checks, and TXT allows at most 255 characters. `neo-go contract invokefunction --force` **sends the transaction even though its test run FAULTed**, so you pay the fee for nothing (0.0004 GAS here).
+
+**Fix:** Test-invoke `setRecord` first and send only on HALT; don't put test or LAN addresses in A records (use a TXT record for anything else). Records live under the registered name: `setRecord("www.x.neo", …)` needs the owner/admin of `x.neo`, and there are no separately registered subdomains.
+
+**Confirmed:** TestNet 2026-12-07: tx `0x91b1c445…60a6` FAULT `The format of the A record is incorrect.` (sysfee 0.00031442 + netfee 0.00006831). Source: `NameService.cs` `CheckIPv4`, `SetRecord`.

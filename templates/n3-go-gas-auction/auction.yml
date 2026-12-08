@@ -1,0 +1,31 @@
+name: "GasAuction"
+supportedstandards: ["NEP-27"]
+safemethods: ["status", "refundOf", "owner"]
+events:
+  - name: Started
+    parameters:
+      - name: end
+        type: Integer
+      - name: minBid
+        type: Integer
+  - name: Bid
+    parameters:
+      - name: from
+        type: Hash160
+      - name: amount
+        type: Integer
+  - name: Withdrawn
+    parameters:
+      - name: account
+        type: Hash160
+      - name: amount
+        type: Integer
+  - name: Finished
+    parameters:
+      - name: winner
+        type: Hash160
+      - name: amount
+        type: Integer
+permissions:
+  - hash: d2a4cff31913016155e38e474a2c06d08be276cf
+    methods: ["transfer"]

@@ -1,0 +1,354 @@
+#!/usr/bin/env python3
+"""Security pattern checks for Neo N3 contracts in C#, Go (NeoGo), Python (neo3-boa) and Java (neow3j),
+plus their manifests. Part of the security review: knowledge/security-review.md (section numbers below).
+
+  python3 scripts/review_n3.py <contract folder or file>...   [--json] [--all]
+
+Exit code 1 if there is an unsilenced high or medium finding. Rules:
+  N3-VERIFY-WITNESS   high    `verify` returns an account's witness: that account can sign as the contract (§1.2)
+  N3-VERIFY           medium  any other `verify`: say who can be a witness for the contract (§1.2)
+  N3-PAYMENT-CALLER   high    onNEP17Payment/onNEP11Payment doesn't check which token called it (§2.1)
+  N3-ORACLE-CALLER    high    oracle callback doesn't check the caller is the Oracle contract (§2.4)
+  N3-ORACLE-WITNESS   medium  CheckWitness inside an oracle callback: false for normal requests (G74) (§2.4)
+  N3-TRANSFER-RESULT  high    a token transfer's boolean result is ignored (G30) (§2.2)
+  N3-LOCKED-FUNDS     medium  accepts tokens but never sends any out: whatever arrives is stuck (§2.3)
+  N3-PULL-FROM-SELF   high    transfers from a caller-given `from` with no CheckWitness(from): passing the
+                              contract's own hash spends its balance (Red4Sec NBN-01, N3 bridge) (§2.2)
+  N3-SENDER-AUTH      medium  authorises by Transaction.Sender: a contract the user calls passes too (§1.1)
+  N3-UPDATE-AUTH      high    update/destroy reachable without a witness check (§1.4)
+  N3-UPDATE-TRUST     info    the owner can replace the code: full trust in the owner key (§1.4)
+  N3-OWNER-BURN       medium  owner can burn (or move) any holder's tokens (§1.3)
+  N3-RANDOM           medium  Runtime.GetRandom: predictable to the block's primary, repeats in tests (§3.2)
+  N3-TIME             info    block time used: ms, set by the primary within limits (§3.1)
+  N3-PERMISSION-ANY   medium  manifest permission lets the contract call any method of any contract (§1.5)
+  N3-STATIC-STATE     medium  C# static field assigned in a method: resets every call, so it keeps nothing (G21) (§1.6)
+  N3-WRITE-AFTER-TRANSFER medium  storage written after an outgoing transfer in the same method: the receiver can
+                              re-enter (onNEP17Payment) before the write (§2.2)
+  N3-REVERSED-HASH    high    a well-known contract hash written in the other byte order (G12, G71, G141) (§4.1)
+"""
+from __future__ import annotations
+
+import dataclasses
+import json
+import re
+
+from review_lib import Finding, iter_files, line_of, main_for, match_brace, read, strip_comments
+
+# Well-known contract hashes (display order, n3-core.md §native contracts; NNS and NeoFS from n3-services.md).
+KNOWN = {
+    "ContractManagement": "fffdc93764dbaddd97c48f252a53ea4643faa3fd",
+    "StdLib": "acce6fd80d44e1796aa0c2c625e9e4e0ce39efc0",
+    "CryptoLib": "726cb6e0cd8628a1350a611384688911ab75f51b",
+    "Ledger": "da65b600f7124ce6c79950c1772a36403104f2be",
+    "NEO": "ef4073a0f2b305a38ec4050e4d3d28bc40ea63f5",
+    "GAS": "d2a4cff31913016155e38e474a2c06d08be276cf",
+    "Policy": "cc5e4edd9f5f8dba8bb65734541df7a1c081c67b",
+    "RoleManagement": "49cf4e5378ffcd4dec034fd98a174c5491e395e2",
+    "Oracle": "fe924b7cfe89ddd271abaf7210a80a7e11178758",
+    "Notary": "c1e14f19c3e60d0b9244d06dd7ba9b113135ec3b",
+    "Treasury": "156326f25b1b5d839a4d326aeaa75383c9563ac1",
+    "TemporaryStorage": "93463501fc72d6a55ba38ead9c8b1ae91b15c2bb",
+    "NNS": "50ac1c37690cc2cfc594472833cf57505d5f46de",
+    "NeoFS (TestNet)": "3c3f4b84773ef0141576e48c3ff60e5078235891",
+}
+REVERSED = {"".join(reversed(re.findall("..", h))): name for name, h in KNOWN.items()}
+
+LANG = {".cs": "cs", ".go": "go", ".py": "py", ".java": "java"}
+CALLER_CHECK = re.compile(r"CallingScriptHash|GetCallingScriptHash|calling_script_hash|getCallingScriptHash", re.I)
+WITNESS = re.compile(r"CheckWitness|check_witness|checkWitness", re.I)
+ABORTS = re.compile(r"^\s*(?:throw\b|panic\(|abort\(\)|Helper\.abort\(|ExecutionEngine\.Abort\(|raise\b)", re.M)
+
+
+@dataclasses.dataclass
+class Method:
+    name: str        # name as written
+    abi: str         # name as it appears in the manifest (lower camel), lower-cased for matching
+    params: str
+    body: str
+    line: int
+    annotations: str = ""
+
+
+def _abi(name: str) -> str:
+    return name[:1].lower() + name[1:] if name and not name.startswith("_") else name
+
+
+def methods(text: str, lang: str):
+    """Top-level-ish methods with their bodies (comments already stripped)."""
+    out = []
+    if lang == "py":
+        lines = text.split("\n")
+        for i, ln in enumerate(lines):
+            m = re.match(r"^(\s*)def\s+(\w+)\s*\((.*)", ln)
+            if not m:
+                continue
+            ind = len(m.group(1))
+            deco, k = [], i - 1
+            while k >= 0 and lines[k].strip().startswith("@"):
+                deco.append(lines[k].strip()); k -= 1
+            j = i + 1
+            while j < len(lines) and (not lines[j].strip() or len(lines[j]) - len(lines[j].lstrip()) > ind):
+                j += 1
+            name = m.group(2)
+            nm = re.search(r"@public\([^)]*name\s*=\s*['\"](\w+)['\"]", " ".join(deco))
+            abi = nm.group(1) if nm else name
+            out.append(Method(name, abi.lower(), m.group(3), "\n".join(lines[i:j]), i + 1, " ".join(deco)))
+        return out
+    if lang == "go":
+        pat = re.compile(r"^func\s+(?:\([^)]*\)\s*)?(\w+)\s*\(([^)]*)\)[^{\n]*\{", re.M)
+    elif lang == "java":
+        pat = re.compile(r"((?:^[ \t]*@[\w.]+(?:\([^)]*\))?\s*)*)^[ \t]*(?:public|private|protected)?[ \t]*static[^;{=\n]*?\b(\w+)\s*\(([^)]*)\)\s*(?:throws[^{]*)?\{", re.M)
+    else:  # cs
+        pat = re.compile(r"((?:^[ \t]*\[[^\]\n]*\][ \t]*\n)*)^[ \t]*(?:public|private|internal|protected)\b[^;{=\n(]*?\b(\w+)\s*\(([^)]*)\)\s*(\{|=>)", re.M)
+    for m in pat.finditer(text):
+        if lang == "go":
+            ann, name, params = "", m.group(1), m.group(2)
+            start = m.end() - 1
+            end = match_brace(text, start)
+        else:
+            ann, name, params = m.group(1) or "", m.group(2), m.group(3)
+            if lang == "cs" and m.group(4) == "=>":
+                start = m.end(); end = text.find(";", start) + 1 or len(text)
+            else:
+                start = m.end() - 1; end = match_brace(text, start)
+        if name in ("if", "for", "while", "switch", "catch", "return", "new"):
+            continue
+        out.append(Method(name, _abi(name).lower(), params, text[m.start(2) if lang != "go" else m.start(1):end],
+                          line_of(text, m.start(2) if lang != "go" else m.start()), ann))
+    return out
+
+
+def is_payment(m: Method, lang: str) -> bool:
+    return m.abi in ("onnep17payment", "onnep11payment") or bool(re.search(r"@OnNEP1[17]Payment", m.annotations))
+
+
+def is_verify(m: Method, lang: str) -> bool:
+    return m.abi == "verify" or "@OnVerification" in m.annotations
+
+
+def oracle_callbacks(text: str):
+    """Names passed as the callback to Oracle.Request / oracle.Request / OracleContract.request."""
+    names = set()
+    for m in re.finditer(r"(?:Oracle|oracle|OracleContract\(\)|new OracleContract\(\))\s*\.\s*[Rr]equest\s*\(([^;]*?)\)\s*[;\n]", text, re.S):
+        lits = re.findall(r"['\"]([A-Za-z_]\w*)['\"]", m.group(1))
+        if lits:
+            names.add(lits[-1].lower())
+    return names
+
+
+TRANSFER_CALL = re.compile(
+    r"\b(?:GAS|NEO|gas|neo|GasToken|NeoToken|new GasToken\(\)|new NeoToken\(\))\s*\.\s*[Tt]ransfer\s*\("
+    r"|(?:Contract\.Call|contract\.Call|call_contract|Contract\.call)\s*\([^;\n]*?['\"]transfer['\"]"
+    r"|\.\s*transfer\s*\(")
+TRANSFER_USED = re.compile(r"Assert|assert|\bif\b|\breturn\b|!\s*[\w(.]|=(?!=)|require|&&|\|\||\bcheck\w*\(", re.I)
+
+
+def check_source(path, text: str, lang: str):
+    src = strip_comments(text, lang)
+    ms = methods(src, lang)
+    callbacks = oracle_callbacks(src)
+    p = str(path)
+    owner_check = re.compile(r"IsOwner\(|RequireOwner\(|_assert_owner\(|assertOwner\(|onlyOwner|"
+                             r"(?:CheckWitness|check_witness|checkWitness)\s*\(\s*(?:Get|get_|get)?[Oo]wner\b|"
+                             r"(?:CheckWitness|check_witness|checkWitness)\s*\(\s*\w*[Oo]wner\s*\(?")
+
+    guard_names = {g.name for g in ms if WITNESS.search(g.body) and not is_verify(g, lang)}
+
+    def guarded(body):
+        """Calls a helper of this file that checks a witness, or one named like an auth check."""
+        return any(re.search(r"\b" + re.escape(n) + r"\s*\(", body) for n in guard_names) or bool(
+            re.search(r"\b(?:Check|Require|Assert|Only|Ensure|Verify)\w*(?:Owner|Admin|Committee|Auth|Witness|Role)\w*\s*\(", body, re.I))
+
+    for m in ms:
+        body = m.body
+        if is_verify(m, lang):
+            if WITNESS.search(body):
+                yield Finding("N3-VERIFY-WITNESS", "high", p, m.line,
+                              "`verify` returns an account's witness, so that account can sign *as this contract* and move "
+                              "anything at its address (the n3-dapp-nep17 flaw). Remove `verify` unless the contract must "
+                              "be a witness, and then allow only exact calls.")
+            else:
+                yield Finding("N3-VERIFY", "medium", p, m.line,
+                              "`verify` method: decide who may be a witness for this contract and test it with a real "
+                              "transaction or `invokecontractverify` (test runs skip verify).")
+        if is_payment(m, lang):
+            only_aborts = bool(ABORTS.search(body)) and not re.search(r"\b(?:if)\b", body) and len(
+                [ln for ln in body.split("\n")[1:] if ln.strip() and ln.strip() not in ("{", "}")]) <= 2
+            if not CALLER_CHECK.search(body) and not only_aborts:
+                yield Finding("N3-PAYMENT-CALLER", "high", p, m.line,
+                              f"`{m.name}` doesn't check which contract called it. Anyone can call it directly with made-up "
+                              "`from`/`amount`; compare the calling script hash with the token you accept.")
+        if m.abi in callbacks:
+            if not re.search(r"(?:CallingScriptHash|GetCallingScriptHash|calling_script_hash|getCallingScriptHash)"
+                             r"[^;\n]*(?:Oracle|oracle)", body):
+                yield Finding("N3-ORACLE-CALLER", "high", p, m.line,
+                              f"oracle callback `{m.name}` doesn't check the caller is the Oracle contract: anyone could "
+                              "call it with a made-up result.")
+            if WITNESS.search(body):
+                yield Finding("N3-ORACLE-WITNESS", "medium", p, m.line,
+                              f"CheckWitness inside oracle callback `{m.name}` is false for a normal request (G74). "
+                              "Authorise in the request method and store who asked.")
+        if re.search(r"ContractManagement\s*\.\s*(?:Update|update|Destroy|destroy)\s*\(|management\s*\.\s*(?:Update|Destroy)\s*\(", body):
+            if not WITNESS.search(body) and not owner_check.search(body) and not guarded(body):
+                yield Finding("N3-UPDATE-AUTH", "high", p, m.line,
+                              f"`{m.name}` updates or destroys the contract without a witness check: anyone can replace it.")
+            else:
+                yield Finding("N3-UPDATE-TRUST", "info", p, m.line,
+                              f"`{m.name}`: the owner can replace this contract's code. If it holds users' funds, use a "
+                              "multisig owner and/or a timelock, or remove it before MainNet, and say so to users.")
+        if m.abi in ("burn", "burnfrom") and owner_check.search(body):
+            params = [x.strip().split()[-1] if lang in ("cs", "java") else x.strip().split()[0]
+                      for x in m.params.split(",") if x.strip()]
+            params = [x.split(":")[0] for x in params]
+            acct = next((x for x in params if re.search(r"account|from|holder|owner|address", x, re.I)), None)
+            if acct and not re.search(r"(?:CheckWitness|check_witness|checkWitness)\s*\(\s*" + re.escape(acct) + r"\b", body):
+                yield Finding("N3-OWNER-BURN", "medium", p, m.line,
+                              f"`{m.name}({acct}, …)` lets the owner burn any holder's tokens. Require the holder's witness, "
+                              "or state this power plainly to holders.")
+
+    for m in ms:
+        for t in re.finditer(r"\.\s*[Tt]ransfer\s*\(\s*(\w+)\s*,|['\"]transfer['\"]\s*,\s*(?:(?:CallFlags|contract)\.\w+\s*,\s*)?\[?\s*(\w+)\s*,", m.body):
+            frm = t.group(1) or t.group(2)
+            pnames = re.findall(r"(\w+)\s*(?:[:,)]|$)", m.params) + [w for w in re.findall(r"\w+", m.params)]
+            if frm not in pnames or frm in ("self", "this"):
+                continue
+            if re.search(r"(?:CheckWitness|check_witness|checkWitness)\s*\(\s*" + frm + r"\b", m.body):
+                continue
+            ex = r"[\w.]*(?:ExecutingScriptHash|executing_script_hash|getExecutingScriptHash)(?:\(\))?"
+            cmp_ = r"\s*(?:==|!=|\.Equals\(|\.equals\()\s*"
+            if re.search(r"\b" + frm + cmp_ + ex + "|" + ex + cmp_ + frm + r"\b", m.body):
+                continue
+            yield Finding("N3-PULL-FROM-SELF", "high", p, m.line,
+                          f"`{m.name}` transfers tokens from the caller-given `{frm}` without CheckWitness({frm}). If {frm} is "
+                          "this contract's own hash the token sees the contract as caller and allows it: anyone can spend "
+                          "the contract's balance (Red4Sec NBN-01, N3 bridge deposit, 2024).")
+            break
+        if m.abi not in ("_deploy",) and re.search(
+                r"(?:Transaction\.Sender|GetScriptContainer\(\)\.Sender|script_container\.sender|tx\.sender)\s*(?:==|!=|\.Equals|\.equals)|"
+                r"(?:==|!=)\s*(?:Runtime\.)?(?:Transaction\.Sender|runtime\.GetScriptContainer\(\)\.Sender|runtime\.script_container\.sender)", m.body):
+            yield Finding("N3-SENDER-AUTH", "medium", p, m.line,
+                          f"`{m.name}` authorises by the transaction sender. Any contract the user calls in the same tx "
+                          "passes this check too; use CheckWitness(account).")
+    payers = [m for m in ms if is_payment(m, lang)]
+    accepting = [m for m in payers if not (ABORTS.search(m.body) and not re.search(r"\bif\b", m.body))]
+    if accepting and not TRANSFER_CALL.search(src):
+        yield Finding("N3-LOCKED-FUNDS", "medium", p, accepting[0].line,
+                      f"`{accepting[0].name}` accepts tokens but the contract never calls `transfer`: anything sent here "
+                      "stays here forever (or until an `update`). Add a guarded way out, or refuse payments.")
+    for mm in re.finditer(r"Runtime\s*\.\s*GetRandom|runtime\s*\.\s*GetRandom|get_random\s*\(|Runtime\s*\.\s*getRandom", src):
+        yield Finding("N3-RANDOM", "medium", p, line_of(src, mm.start()),
+                      "Runtime.GetRandom is known to the block's primary before the block is final and repeats for "
+                      "identical calls in Neo.SmartContract.Testing (G126). Don't let it decide anything valuable alone "
+                      "(commit-reveal), and keep gas equal for every outcome (G127).")
+    for mm in re.finditer(r"Runtime\s*\.\s*Time\b|runtime\s*\.\s*GetTime\s*\(|runtime\s*\.\s*time\b|Runtime\s*\.\s*getTime\s*\(", src):
+        yield Finding("N3-TIME", "info", p, line_of(src, mm.start()),
+                      "block time (ms since epoch, set by the primary within limits): fine for deadlines of minutes, "
+                      "not for seconds or entropy; tests must move it (G122, G128).")
+    for mm in TRANSFER_CALL.finditer(src):
+        ln = line_of(src, mm.start())
+        line_txt = src.split("\n")[ln - 1]
+        before = line_txt[: mm.start() - (src.rfind("\n", 0, mm.start()) + 1)]
+        if lang == "py" and mm.group(0).startswith("."):
+            continue  # attribute .transfer in Python is unusual; skip
+        if TRANSFER_USED.search(before):
+            continue
+        if re.match(r"\s*(?:public|private|static|def|func)\b", line_txt):
+            continue  # a definition, not a call
+        yield Finding("N3-TRANSFER-RESULT", "high", p, ln,
+                      "token transfer whose boolean result isn't checked: a failed transfer returns false and the "
+                      "transaction still HALTs (G30). Assert it.")
+    for m in ms:
+        tc = TRANSFER_CALL.search(m.body)
+        if tc and not is_payment(m, lang):
+            after = m.body[tc.end():]
+            w = re.search(r"Storage\s*\.\s*(?:Put|Delete)\s*\(|storage\s*\.\s*(?:put|delete|Put|Delete)\s*\(|"
+                          r"\.\s*(?:Put|Delete)\s*\(|\b\w+\s*\[[^\]]+\]\s*=(?!=)", after)
+            if w:
+                yield Finding("N3-WRITE-AFTER-TRANSFER", "medium", p, line_of(src, src.find(m.body) + tc.end() + w.start()) if m.body in src else m.line,
+                              f"`{m.name}` writes storage after an outgoing transfer. A receiving contract runs its "
+                              "onNEP17Payment/onNEP11Payment inside that transfer and can call back in before the write "
+                              "(re-entrancy: withdraw twice). Write the new state first, then transfer.")
+    if lang == "cs":
+        fields = re.finditer(r"(?m)^\s*(?:(?:private|public|internal|protected)\s+)?static\s+(?!readonly\b|extern\b|event\b|class\b)"
+                             r"(bool|int|uint|long|ulong|BigInteger|UInt160|UInt256|string|ByteString|byte\[\])\s+(\w+)\s*(?:=[^;]*)?;", src)
+        for f in fields:
+            name = f.group(2)
+            if any(re.search(r"(?<![\w.])" + re.escape(name) + r"\s*(?:=(?!=)|\+=|-=|\+\+|--)", m.body) for m in ms):
+                yield Finding("N3-STATIC-STATE", "medium", p, line_of(src, f.start() + len(f.group(0)) - len(f.group(0).lstrip())),
+                              f"static field `{name}` is assigned in a method, but a C# contract's static fields start "
+                              "again on every call: the value is gone in the next transaction (a pause flag that never "
+                              "pauses, G21). Keep state in Storage.")
+    if lang == "cs":
+        for mm in re.finditer(r"\[ContractPermission\(\s*(?:Permission\.Any|\"\*\")\s*,\s*(?:Method\.Any|\"\*\")\s*\)\]", src):
+            yield Finding("N3-PERMISSION-ANY", "medium", p, line_of(src, mm.start()),
+                          "permission to call any method of any contract: list the contracts and methods it needs.")
+    if lang == "java":
+        for mm in re.finditer(r"@Permission\(\s*contract\s*=\s*\"\*\"\s*,\s*methods\s*=\s*\"\*\"\s*\)", src):
+            yield Finding("N3-PERMISSION-ANY", "medium", p, line_of(src, mm.start()),
+                          "permission to call any method of any contract: list the contracts and methods it needs.")
+    if lang == "py":
+        for mm in re.finditer(r"add_permission\(\s*\)", src):
+            yield Finding("N3-PERMISSION-ANY", "medium", p, line_of(src, mm.start()),
+                          "add_permission() with no arguments allows any method of any contract.")
+
+
+def check_manifest(path, text: str):
+    p = str(path)
+    try:
+        man = json.loads(text)
+    except ValueError:
+        return
+    if not isinstance(man, dict) or "abi" not in man or "permissions" not in man:
+        return
+    for perm in man.get("permissions", []):
+        if perm.get("contract") == "*" and perm.get("methods") == "*":
+            yield Finding("N3-PERMISSION-ANY", "medium", p, line_of(text, text.find('"permissions"')) if '"permissions"' in text else 1,
+                          "manifest permission {contract: *, methods: *}: list what the contract needs to call.")
+    for meth in man.get("abi", {}).get("methods", []):
+        if meth.get("name") == "verify":
+            yield Finding("N3-VERIFY", "medium", p, line_of(text, text.find('"verify"')),
+                          "the ABI has `verify`: someone can be a witness for this contract. Check who (source review).")
+
+
+def check_yaml(path, text: str):
+    """NeoGo contract config: `permissions: - methods: '*'` without a hash/group."""
+    p = str(path)
+    for mm in re.finditer(r"^permissions:\s*\n((?:[ \t]+.*\n?|\s*-.*\n?)+)", text, re.M):
+        block = mm.group(1)
+        for item in re.split(r"\n\s*-\s", "\n" + block):
+            if re.search(r"methods:\s*['\"]?\*['\"]?", item) and not re.search(r"hash:|group:", item):
+                yield Finding("N3-PERMISSION-ANY", "medium", p, line_of(text, mm.start()),
+                              "NeoGo config allows calling any method of any contract: name the hash and methods.")
+
+
+def check_hashes(path, text: str):
+    p = str(path)
+    for mm in re.finditer(r"(?<![0-9a-fA-F])(?:0x)?([0-9a-fA-F]{40})(?![0-9a-fA-F])", text):
+        h = mm.group(1).lower()
+        if h in REVERSED:
+            yield Finding("N3-REVERSED-HASH", "high", p, line_of(text, mm.start()),
+                          f"{mm.group(0)} is the {REVERSED[h]} hash in the other byte order. In `0x…` form and in "
+                          "addresses use the display order; get a contract's address only from "
+                          "`scripts/n3_contract.py address` (G12, G71, G141: 0.9 GAS lost this way).")
+
+
+CONTRACT_MARK = {"cs": re.compile(r"^using Neo\.SmartContract\.Framework", re.M),
+                 "go": re.compile(r"^\s*(?:import\s+)?(?:\w+\s+)?\"github\.com/nspcc-dev/neo-go/pkg/interop", re.M),
+                 "py": re.compile(r"^from boa3\b", re.M), "java": re.compile(r"^import io\.neow3j\.devpack", re.M)}
+
+
+def check(paths):
+    for f in iter_files(paths, {".cs", ".go", ".py", ".java", ".json", ".yml", ".yaml"}):
+        text = read(f)
+        lang = LANG.get(f.suffix)
+        if lang and CONTRACT_MARK[lang].search(text):
+            yield from check_source(f, text, lang)
+        elif f.name.endswith(".manifest.json"):
+            yield from check_manifest(f, text)
+        elif f.suffix in (".yml", ".yaml") and "permissions:" in text:
+            yield from check_yaml(f, text)
+        yield from check_hashes(f, text)
+
+
+if __name__ == "__main__":
+    main_for(check, "Security pattern checks for N3 contracts (knowledge/security-review.md)")

@@ -1,0 +1,20 @@
+name: "BridgeSink"
+safemethods: ["last"]
+supportedstandards: []
+events:
+  - name: Paid
+    parameters:
+      - name: token
+        type: Hash160
+      - name: from
+        type: Hash160
+      - name: amount
+        type: Integer
+  - name: Recorded
+    parameters:
+      - name: caller
+        type: Hash160
+      - name: msg
+        type: ByteArray
+permissions:
+  - methods: "*"

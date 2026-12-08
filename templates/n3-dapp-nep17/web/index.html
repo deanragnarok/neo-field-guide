@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NEP-17 token</title>
+<script>
+  // Collect NEP-21 providers as early as possible: NeoLine announces itself on page load, before any
+  // request (seen 2026-12-03), so a listener added later by a deferred module can miss it.
+  window.__neoProviders = [];
+  window.addEventListener("Neo.DapiProvider.ready", (e) => {
+    const p = e?.detail?.provider;
+    if (p && !window.__neoProviders.includes(p)) window.__neoProviders.push(p);
+    window.dispatchEvent(new Event("neo-providers-changed"));
+  });
+</script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1><span id="tokenName">NEP-17 token</span> <span class="muted" id="netLabel"></span></h1>
+  <div class="row">
+    <select id="providerSel" aria-label="Wallet"></select>
+    <button id="connect">Connect wallet</button>
+    <button id="disconnect" hidden>Disconnect</button>
+    <span id="account" class="mono muted"></span>
+  </div>
+  <!-- WalletConnect pairing: shown while waiting for a wallet to scan (walletconnect.js). -->
+  <div id="wcBox" class="wc" hidden>
+    <p>Scan with <b>Neon Wallet</b> (or another WalletConnect N3 wallet) and approve the connection. On the same device, copy the link into the wallet instead.</p>
+    <div id="wcQr" aria-label="WalletConnect QR code"></div>
+    <div class="row">
+      <input id="wcUri" class="mono" readonly aria-label="WalletConnect link">
+      <button id="wcCopy" type="button">Copy link</button>
+      <button id="wcCancel" type="button">Cancel</button>
+    </div>
+  </div>
+</header>
+
+<section>
+  <h2>Token</h2>
+  <dl class="grid">
+    <dt>Contract</dt><dd class="mono" id="contract"></dd>
+    <dt>Symbol</dt><dd id="symbol">–</dd>
+    <dt>Decimals</dt><dd id="decimals">–</dd>
+    <dt>Total supply</dt><dd id="supply">–</dd>
+    <dt>Your balance</dt><dd id="balance">–</dd>
+  </dl>
+  <button id="refresh" disabled>Refresh</button>
+</section>
+
+<section>
+  <h2>Transfer</h2>
+  <form id="transferForm">
+    <label>To <input id="to" placeholder="N… address, 0x… script hash or name.neo" autocomplete="off" autocapitalize="none" spellcheck="false" required></label>
+    <p id="toResolved" class="muted" aria-live="polite"></p>
+    <label>Amount <input id="amount" placeholder="1.5" inputmode="decimal" autocomplete="off" required></label>
+    <button id="send" type="submit" disabled>Send</button>
+  </form>
+  <p id="status" data-state="idle" class="muted">Connect a wallet to start.</p>
+</section>
+
+<section>
+  <h2>Transfers</h2>
+  <p class="muted" id="historyNote"></p>
+  <table>
+    <thead><tr><th>When (your time)</th><th>From</th><th>To</th><th>Amount</th><th>Tx</th></tr></thead>
+    <tbody id="events"></tbody>
+  </table>
+</section>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

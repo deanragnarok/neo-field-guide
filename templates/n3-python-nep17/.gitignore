@@ -1,0 +1,5 @@
+*.nef
+*.manifest.json
+*.nefdbgnfo
+__pycache__/
+.venv/

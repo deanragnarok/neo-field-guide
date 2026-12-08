@@ -1,0 +1,11 @@
+bin/
+obj/
+.godot/
+web/build/
+node_modules/
+contracts/neox/lib/
+contracts/neox/out/
+contracts/neox/cache/
+contracts/n3/GameItems/bin/
+contracts/n3/GameItems/obj/
+*.local.json

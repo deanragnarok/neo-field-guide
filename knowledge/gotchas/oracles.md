@@ -1,0 +1,79 @@
+# Gotchas: N3 oracles
+
+Read this when the task involves oracle requests, callbacks, running an oracle node. Read the core list in [`../gotchas.md`](../gotchas.md) first.
+
+Each entry: **Gotcha** (symptom and cause) → **Fix** → **Confirmed** (how and when it was checked). G-numbers never change; [`index.md`](index.md) finds any of them.
+
+<a id="g54"></a>
+### G54 · Oracle
+**Gotcha:** Oracle requests fail or never answer because of node-side defaults: only **`application/json`** content type, no private/local hosts, max 2 redirects, 5 s timeout. Also `gasForResponse` < 0.1 GAS or a callback name starting with `_` throws at request time. Only **contracts** can call `Oracle.request`.
+
+**Fix:** Serve JSON from a public HTTPS URL. Use `gasForResponse ≥ 10_000_000`. Name callbacks without a leading `_`. Check `code` in the callback and handle non-Success.
+
+**Confirmed:** neo core `OracleContract.cs` + `OracleService.json`, 2026-11-18 **Request-time checks confirmed** 2026-11-22 (NeoGo v0.123.0 privnet, `scripts/verify_go_privnet.sh oracle`): `gasForResponse` 9,999,999 → FAULT `not enough gas for response`; callback `_cb` → `disallowed callback method (starts with '_')`; 257-byte URL → `some of the arguments are invalid`. NeoGo's oracle service also fetches **`https` and `neofs` only** (no `http`, `docs/oracle.md` + `services/oracle/request.go`). On a **C# node** (Neo-Express 3.10.1, `scripts/verify_oracle_neoxp.sh`, 2026-11-23) the same gas check FAULTs with `gasForResponse 9999999 must be at least 10000000 Datoshi.` Also see G72: 0.1 GAS is the minimum, not a safe amount
+
+<a id="g55"></a>
+### G55 · Oracle
+**Gotcha:** The callback `result` isn't the raw value: it's the **JSONPath filter output serialised as a JSON array** (e.g. `"[123.45]"`).
+
+**Fix:** `StdLib.JsonDeserialize(result)` then take element 0 for strings. **For numbers don't: an unquoted decimal FAULTs the callback (G77).** Parse the text into fixed point yourself.
+
+**Confirmed:** 2026-11-22 (NeoGo v0.123.0 privnet, real oracle service fetching `https://api.github.com/repos/nspcc-dev/neo-go`): filter `$.name` → callback `result` = the bytes of `["neo-go"]`; the response tx's `OracleResponse` attribute carries the same string (`scripts/verify_go_privnet.sh oracle`). Same for `$.tag_name` of the latest release → `["v0.123.0"]`. **C# node, 2026-11-23** (Neo-Express 3.10.1 `oracle response`, `scripts/verify_oracle_neoxp.sh`): same array, but **indented** (`"[\n  \"neo-go\"\n]"`), so never string-compare `result`; parse it. **Real C# OracleService plugin, 2026-11-30** (neo-cli v3.10.2 and master on Neo 3.11.3, real fetch, `scripts/verify_oracle_csharp.sh`): **compact**, same as NeoGo: `["neo-go"]`, `[119681680]`, `[{"key":"mit",…}]`, and `[]` with code Success when the filter matches nothing (Neo-Express sends no response then). So only Neo-Express indents. C# `(object[])StdLib.JsonDeserialize(result)` then `(string)values[0]` → `neo-go` (devpack 3.10.2)
+
+<a id="g72"></a>
+### G72 · Oracle
+**Gotcha:** **`gasForResponse` also pays the response transaction's network fee, so the callback gets less than you set.** The oracle builds the response tx with `sysfee = gasForResponse − netfee`. With the minimum 0.1 GAS the callback had **0.0779 GAS** (netfee 0.0221, single oracle node) and a callback that stores the url + result (~100 bytes) at genesis fees ran out: the response tx **FAULTs** (`System.Storage.Put failed: GAS limit exceeded`), the request tx itself showed HALT, the oracle doesn't retry, and the answer is lost (the 0.5 GAS oracle price and the gasForResponse are spent). The data is still visible in the FAULTed response tx's `OracleResponse` attribute.
+
+**Fix:** Size `gasForResponse` for the callback's real cost **plus** the response netfee (more oracle nodes → bigger multisig witness → higher netfee). Test the callback cost on a chain with the target network's policy; keep callbacks small (store a hash or a short value). Watch for FAULTed response txs (`getapplicationlog`), not only the request.
+
+**Unused `gasForResponse` is not refunded:** the response tx's whole sysfee (= `gasForResponse` − netfee) is burned, used or not. At MainNet-like policy a price callback used 0.0032 GAS of a 0.2 GAS reserve, so a fixed 1 GAS wastes ≈ 0.99 GAS per request; size it from a measured callback plus netfee (with a margin), and consider making it owner-settable.
+
+**Confirmed:** 2026-11-22, NeoGo v0.123.0 single-node privnet at genesis policy (StoragePrice 100,000, ExecFeeFactor 30, oracle price 0.5 GAS): gasForResponse 0.1 GAS → response tx sysfee 0.0779235 + netfee 0.0220765 = 0.1, FAULT; same request with 1 GAS → callback HALT and stored `["neo-go"]` (`scripts/verify_go_privnet.sh oracle`). **C# node, 2026-11-23** (Neo-Express 3.10.1, C# probe `scripts/probes/csharp-oracle`, `scripts/verify_oracle_neoxp.sh`): identical netfee **0.0221165** at genesis policy, 0.1 GAS → FAULT `Insufficient GAS` (the callback needed 0.116 GAS with a 1 GAS budget). **At MainNet policy** (`policy sync MainNet`: ExecFeeFactor 1, FeePerByte 20) the same callback with 0.1 GAS **HALTs**: netfee **0.00070455**, sysfee 0.09929545, callback used **0.0026** GAS (1 oracle node; MainNet and TestNet have **4** oracle nodes, netfee **0.00173419** for an 8-byte result, read from real response txs 2026-12-01, `n3-services.md` §1). So the trap is mainly local chains at genesis fees (Neo-Express default, `Neo.SmartContract.Testing`) and the devpack `neocontractoracle` template, which requests with `Oracle.MinimumResponseFee`. **Real C# OracleService plugin, 2026-11-30** (`scripts/verify_oracle_csharp.sh`, single oracle node): response sysfee + netfee = gasForResponse exactly; netfee **0.0220765** (neo-cli 3.10.2, genesis policy), **0.0133** (Neo 3.11.3 Huyao on, genesis policy), **0.0000482** with ExecFeeFactor /30 and FeePerByte 20 on both. The plugin builds the response tx itself, so these come from the node's own fee calculation. **Correction 2026-11-30 (from source):** that 0.0000482 result was **not MainNet policy**: the script's `setExecFeeFactor $((F / 30))` sent **1**, which since Faun means **pico 1** (G65), so execution was ~10,000× cheaper than MainNet and only the size part (241 bytes × 20) was left. The fee formula from `OracleService.CreateResponseTx` reproduces 0.0000482 at pico 1, 0.0220765 at genesis and Neo-Express's 0.00070455 at MainNet policy exactly; the real single-node MainNet value for a 10-byte result is **0.00070375**. **Run-confirmed 2026-12-01** (`verify_oracle_csharp.sh` fixed to pico 10000: 0.00070375 on neo-cli 3.10.2). Real MainNet/TestNet responses (4 nodes, 3-of-4) match the formula: 0.00173419 for an 8-byte result. Formula and a table for 4/5/7 oracle nodes in `n3-services.md` §1 (*Response network fee*): at MainNet policy ≤ 0.003 GAS for 7 nodes, but at genesis fees a 7-node set leaves ~0.014 GAS of a 0.1 GAS budget and results over 1,423 bytes come back as `InsufficientFunds`. **Unused part burned:** checked on chain 2026-12-07: response tx sysfee 0.19958883 + netfee 0.00041117 (= the 0.2 GAS reserve), 0.00317836 GAS consumed, the rest of the sysfee burned (N3 burns the whole sysfee, n3-core.md fees).
+
+<a id="g74"></a>
+### G74 · Oracle / witness
+**Gotcha:** **`Runtime.CheckWitness(user)` inside an oracle callback is false for a normal request, even though `user` signed the request.** The callback is checked against the **original request tx's signers** (C# `CheckWitnessInternal`, NeoGo `ic.UseSigners(origTx.Signers)`), but their **scopes still apply in the callback context**, where the caller is the Oracle native contract, not the entry script. So `CalledByEntry` (the default in Neo-Express, `neo-go` CLI and most wallets) and `None` fail; only `Global` or `CustomContracts` naming **the callback contract** pass.
+
+**Fix:** Don't authorise in the callback. Check `CheckWitness` in the **request** method (where `CalledByEntry` works), store who asked (e.g. keyed by `userData` or a request id), and in the callback only check `CallingScriptHash == Oracle.Hash` and use the stored owner. Don't ask users to sign with `Global` to make a callback check pass.
+
+**Confirmed:** **Confirmed on both node implementations**, 2026-11-23. Neo-Express 3.10.1 (C# node) + C# probe (`scripts/verify_oracle_neoxp.sh`): None → false, CalledByEntry → false, Global → true. NeoGo v0.123.0 privnet + Go probe (`scripts/verify_go_privnet.sh oracle`): CalledByEntry → false, Global → true, `CustomContracts:<probe>` → true, `CustomContracts:<GAS>` → false, None → false
+
+<a id="g77"></a>
+### G77 · Oracle / StdLib
+**Gotcha:** **`StdLib.JsonDeserialize` FAULTs on a JSON number with a fraction**: `Decimal value is not allowed`. So the usual callback pattern (`JsonDeserialize(result)[0]`, G55) FAULTs whenever the filtered value is an unquoted decimal such as `[12.34]` (most price APIs return numbers; Binance happens to quote them). The response tx FAULTs, the oracle doesn't retry, the answer and the fees are lost, and any "pending" flag your callback would clear stays set. `[12]` gives an Integer and `["12.34"]` a ByteString, so code that casts element 0 to `string` also breaks on integers (`Atoi`: `The value could not be parsed.`).
+
+**Fix:** Don't `JsonDeserialize` numeric oracle results. Parse the `result` text yourself into fixed point (skip `[ ] "` and whitespace, accept digits and one `.`; reject anything else) and record unparseable results as a failure instead of asserting, so the callback HALTs: `ParsePrice` in `templates/n3-csharp-oracle-pricefeed/PriceFeed.cs`. Design for lost answers anyway: one pending request with a nonce in `userData`, retry after N blocks, ignore late answers whose nonce isn't the pending one.
+
+**Confirmed:** 2026-11-23, Neo-Express 3.10.1 + devpack 3.10.2: callback with `JsonDeserialize` FAULTed on `{"price":12.34}`; direct `StdLib.jsonDeserialize("[12.34]")` FAULTs, `["12.34"]` → ByteString, `[12]` → Integer. Text parser HALTs on all three. `scripts/verify_oracle_pricefeed.sh`
+
+<a id="g96"></a>
+### G96 · Oracle node (neo-node ≤ 3.10.2)
+**Gotcha:** **Fixed in neo-node v3.11.3 (released 2026-11-30; run-confirmed on the tag 2026-12-01: relative redirect → Success, the good filter next to a bad one → Success). Until the public oracle nodes upgrade (MainNet/TestNet oracle nodes are 4 C# nodes; seed nodes were still 3.10.2 on 2026-12-01), assume the 3.10.2 behaviour below.** The C# OracleService plugin in neo-node v3.10.2 has two bugs that cost a contract its answer:** (1) **a relative redirect** (`Location: /path`) is not resolved and the request is answered with code **`Timeout` (0x16)**, empty result; absolute `https://` redirects work. (2) **A filter error poisons every later request for the same URL in the same pass:** the node fetches each URL once and filters it for each pending request in id order; on a filter error it sets the shared `code` to `Error`, so every later request for that URL, **from any contract**, also gets `Error` (0xff) with an empty result, even with a valid filter. Both are fixed on neo-node master (#1094 2026-08-30, #1104 2026-08-31) but were never in the 3.10.x release branch; #1094 also fixes a crash when a response has no `Content-Type`. NeoGo oracle nodes are a separate implementation.
+
+**Fix:** Point oracle URLs at the final `https://` URL (no redirects). Handle `Error`/`Timeout` in the callback as "retry later", not "bad data": with (2) the cause can be someone else's request. Test filters before you deploy (an invalid one also hurts others).
+
+**Confirmed:** 2026-11-30 (`scripts/verify_oracle_csharp.sh`): neo-cli v3.10.2 + OracleService (release branch `01afd3b`) vs neo-node master `dfc9ab4` + Neo 3.11.3 (OracleService `6ec1b74`), real fetches. `https://httpbin.org/relative-redirect/1` → 3.10.2 `0x16` empty, master `0x00 ["https://httpbin.org/get"]`. One tx with two requests for `https://api.github.com/repos/neo-project/neo-node`, filters `name` (invalid: no `$`) then `$.name` → 3.10.2 both `0xff`; master `0xff` then `0x00 ["neo-node"]`. Code read in `plugins/OracleService/OracleService.cs` (`ProcessRequestAsync`) and `Protocols/OracleHttpsProtocol.cs` at both refs
+
+<a id="g132"></a>
+### G132 · Oracle node (NeoGo)
+**Gotcha:** **A NeoGo oracle node answers a slow or unreachable server with `Error` (0xff), not `Timeout` (0x16).** Any HTTP client error (deadline exceeded, connection refused) becomes `Error` (`Forbidden` for a restricted redirect); `Timeout` only comes back when the server itself answers HTTP 408. The C# OracleService plugin answers the same slow server with `Timeout`, so a callback that treats `Error` as "bad request, give up" and `Timeout` as "retry" behaves differently on NeoGo-run oracles. Separately, a contract's own failure code must not reuse a byte value: `templates/n3-csharp-oracle-pricefeed` stored 255 for "unusable result", the same value as `Error`.
+
+**Fix:** Treat `Error` like `Timeout`: record it and allow a retry (one pending request plus a retry window, as in the price-feed template). Give your own failure codes values outside 0–255 (the price-feed template uses 256).
+
+**Confirmed:** 2026-12-07: NeoGo v0.124.0 `pkg/services/oracle/request.go` (any `Client.Do` error → `Error`; `StatusRequestTimeout` → `Timeout`); a local node log shows two 9 s requests `context deadline exceeded … code: Error`, and the late answer on chain carried `Error`. C# behaviour from `scripts/verify_oracle_csharp.sh` (G96). The 255 clash read from the template source.
+
+<a id="g139"></a>
+### G139 · Oracle node (NeoGo) / local testing
+**Gotcha:** **Oracle URLs must be `https://` (or `neofs:`); an `http://` URL is answered with `ProtocolNotSupported` (0x10), and no fetch happens.** That includes a local test server: pointing a contract at `http://127.0.0.1:…` to feed it test prices gives code 16 every time, not a price. A local host also needs `AllowPrivateHost: true` in the node's `Oracle` config (default false: private and loopback IPs are refused).
+
+**Fix:** For local oracle tests serve HTTPS with a throwaway self-signed cert (SAN `IP:127.0.0.1`), set `Oracle.AllowPrivateHost: true`, and make the node trust the cert (G140). Keep the real URL `https://` in the contract you deploy.
+
+**Confirmed:** 2026-12-07 (`scripts/verify_oracle_page.sh`): NeoGo v0.124.0 privnet, PriceFeed built with `http://127.0.0.1:18766/price` → callback `RequestFailed(1, 16)`, 0 hits on the server; with `https://` + G140 → price stored. Code: `pkg/services/oracle/request.go` (`switch u.Scheme { case "https" … case neofs.URIScheme … default: ProtocolNotSupported }`), `network.go` (`AllowPrivateHost`).
+
+<a id="g140"></a>
+### G140 · Oracle node (NeoGo) / macOS
+**Gotcha:** **On macOS a `neo-go` binary built with Go 1.27 ignores `SSL_CERT_FILE`, so a local oracle test cert is rejected (`x509: certificate signed by unknown authority`, code `Error` 0xff).** Go 1.27 made `SSL_CERT_FILE`/`SSL_CERT_DIR` replace the macOS platform verifier, but only for modules whose `go.mod` says `go 1.27` or later; neo-go v0.124.0's says `go 1.26.0`, so the old default (`x509sslcertoverrideplatform=0`: keep the Keychain, ignore the variable) applies. A small test program in a fresh module honours the same variable, which makes it look like it works.
+
+**Fix:** Start the node with both: `SSL_CERT_FILE=cert.pem GODEBUG=x509sslcertoverrideplatform=1 neo-go node …`. Don't add test certs to the Keychain. On Linux `SSL_CERT_FILE` works without the GODEBUG.
+
+**Confirmed:** 2026-12-07 (macOS 27.2, Go 1.27.4, neo-go v0.124.0): `SSL_CERT_FILE` alone → node log `tls: failed to verify certificate`, callback code 255; with the GODEBUG → the oracle fetched the test server (`verify_oracle_page.sh`). Go source: `crypto/x509/root.go` `loadSystemRoots` and the `SystemCertPool` doc ("This changed in Go 1.27"); neo-go `go.mod`.

@@ -1,0 +1,4 @@
+name: "IterProbe"
+safemethods: ["items"]
+permissions:
+  - methods: []

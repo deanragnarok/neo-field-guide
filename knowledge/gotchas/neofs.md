@@ -1,0 +1,47 @@
+# Gotchas: NeoFS
+
+Read this when the task involves NeoFS containers, objects, the REST gateway, fees. Read the core list in [`../gotchas.md`](../gotchas.md) first.
+
+Each entry: **Gotcha** (symptom and cause) → **Fix** → **Confirmed** (how and when it was checked). G-numbers never change; [`index.md`](index.md) finds any of them.
+
+**Also relevant, in other files:** [G99](neox.md#g99).
+
+<a id="g108"></a>
+### G108 · NeoFS
+**Gotcha:** **A bearer token can't authorise uploads to an `eacl-public-read` container.** Its basic ACL (0x0FBF8CFF) has the bearer bit **off** for PUT, so `POST /v1/objects/<cid>` with a valid, correctly signed bearer token (ALLOW PUT for OTHERS) still returns 403 `code 2048 access to object operation denied`. Nothing says the token was ignored.
+
+**Fix:** Create the container with `eacl-public-read-write` (0x0FBFBFFF: bearer bit on for every op) **plus** an eACL that denies **both `PUT` and `DELETE`** to OTHERS (REST: `eacl` in the `POST /v1/containers` body, session token with `CONTAINER_SET_EACL`): `[{operation:"PUT",action:"DENY",filters:[],targets:[{role:"OTHERS"}]},{operation:"DELETE",action:"DENY",filters:[],targets:[{role:"OTHERS"}]}]`. Uploads without a token are then refused and uploads with the owner's bearer token pass. **`DENY PUT OTHERS` alone (this entry's fix until 2026-12-07) leaves DELETE open: `eacl-public-read-write` gives OTHERS every op, so anyone can delete the stored objects** (checked 2026-12-07: a stranger's DELETE → 200 and the object gone with PUT-only, 403 and the object kept with PUT + DELETE). Consider denying OTHERS the other write-like ops you don't need as well. Bit layout in `n3-services.md` §3.
+
+**Confirmed:** **Run** 2026-12-03 on `neofs-aio` 0.58.0 / REST gw 0.21.0 (`scripts/probes/neofs-rest/rest.ts`): 403 with `eacl-public-read`; with the pattern above: no token → 403, token → 200, in `scripts/verify_neofs.sh`. Bits from `neofs-sdk-go` `container/acl/acl_basic.go`. DELETE hole: 2026-12-07 on `neofs-aio` 0.59.0; PUT + DELETE pattern re-run 2026-12-08 on `neofs-aio` 0.59.0 / REST gw 0.21.0 with `scripts/verify_neofs.sh`, which checks that a stranger's DELETE is refused (403, object kept; with PUT-only the same request returns 200 and deletes the object)
+
+<a id="g110"></a>
+### G110 · NeoFS
+**Gotcha:** **NeoFS fees are in 12-decimal GAS, not datoshi.** `/v1/network-info` `containerFee: 5000000000` reads like 50 GAS in datoshi but is **0.005 GAS**; `namedContainerFee 90000000000` = 0.09 GAS; MainNet `storagePrice 5000000` = 0.000005 GAS per GB per epoch. Balances (`/v1/accounting/balance`) also use precision 12. The exception is the main-chain NeoFS contract's withdraw fee, which is moved with `GAS.transfer` and is therefore in datoshi.
+
+**Fix:** Divide by 10^12 (or read `precision` from the balance endpoint). Deposits on N3 are ordinary GAS (10^8); the NeoFS Balance contract converts.
+
+**Confirmed:** **Source** 2026-12-03: `neofs-node` `pkg/innerring/config.go` ("in GAS per container (NeoFS Balance contract's decimals)"), `neofs-contract` balance `decimals = 12`, neofs `Withdraw` uses `gas.Transfer(…, fee, …)`. **Run:** REST `/v1/accounting/balance` returned `precision: 12` on `neofs-aio`; TestNet/MainNet network-info values read 2026-12-03
+
+<a id="g144"></a>
+### G144 · NeoFS / N3 side
+**Gotcha:** **The NeoFS contract on N3 has its own `listConfig`, and its fee and epoch values are not the ones NeoFS charges.** On TestNet it says `ContainerFee` 1,000,000,000 and `EpochDuration` 240; MainNet says the same. NeoFS actually uses the FS chain's network config: container fee 5,000,000,000 at **12 decimals** (0.005 GAS, G110) and epoch 3600 blocks. Only `WithdrawFee` on N3 (100,000,000 datoshi = **1 GAS**) is used on N3 itself, by `withdraw`.
+
+**Fix:** Read NeoFS fees, epoch and size limits from the FS chain: the REST gateway's `GET /v1/network-info`, or `neofs-cli netmap netinfo`. Use the N3 contract only for deposit (a GAS transfer to it; `data` = receiving account or null) and withdraw. Budget 1 GAS per withdrawal.
+
+**Confirmed:** read-only on 2026-12-07 (`scripts/probes/neofs-rest/n3_side_checks.py`). NeoFS contract `0x3c3f4b84773ef0141576e48c3ff60e5078235891` (TestNet, contract id 60) and `0x2cafa46838e8b564468ebd868dcafdd99dce6221` (MainNet, id 4), both manifest name `NeoFS`, `version` 26000. `listConfig`: TestNet `ContainerFee=1000000000, EpochDuration=240, WithdrawFee=100000000, ContainerAliasFee=90000000000, MaxObjectSize=67108864`; MainNet the same apart from AuditFee/BasicIncomeRate and no alias fee. Same day, `https://rest.t5.fs.neo.org/v1/network-info`: `containerFee 5000000000, epochDuration 3600, namedContainerFee 90000000000, storagePrice 100000000, withdrawalFee 100000000`.
+
+<a id="g147"></a>
+### G147 · NeoFS fees
+**Gotcha:** **NeoFS charges the listed container fee and the withdrawal fee once per alphabet (inner ring) node, and both networks have 7.** `network-info` says `containerFee` 0.005 GAS, but creating a container took **0.035 GAS** from the NeoFS balance (a named container would be 7 × 0.09 = **0.63 GAS**). `withdraw` on the N3 NeoFS contract pays `WithdrawFee` 1 GAS **to each alphabet node**, so a withdrawal costs **7 GAS** on N3, on top of the N3 fees. Both networks run with notary disabled, which is the branch that does this.
+
+**Fix:** Budget fees as listed × the alphabet count: deposit at least 0.04 GAS for one container, and don't plan small withdrawals (below about 7 GAS it costs more than you get back). Measure with `neofs-cli accounting balance` before and after.
+
+**Confirmed:** **Run-confirmed** 2026-12-07 on TestNet (`neofs-cli` v0.59.0 built from source): NeoFS balance 0.05 → 0.015 GAS after `container create` (`GrsHZ65hXqDAXdsf6GGQQNVSrZm6mfarQtyRCgoNf26p`, REP 2, public-read). `withdraw(user, 1)` test runs (nothing sent) on TestNet `0x3c3f4b84…5891` and MainNet `0x2cafa468…6221` HALT with **7 GAS transfers of 1 GAS** before the `Withdraw` event (`scripts/probes/neofs-rest/withdraw_dryrun.py`). Source: `nspcc-dev/neofs-contract` v0.29.0 `contracts/container/contract.go` lines 385–392 (`ownerBalance < fee*len(alphabet)`, one `TransferX` per alphabet node) and `contracts/neofs/contract.go` `Withdraw` (`notaryDisabled` branch: `gas.Transfer(user, alphabet node, fee)` in a loop).
+
+<a id="g148"></a>
+### G148 · NeoFS withdraw
+**Gotcha:** **`withdraw(user, amount)` on the N3 NeoFS contract takes `amount` in whole GAS, and the user must sign with a scope that reaches the GAS contract.** The contract multiplies `amount` by 10^8, so `amount = 1000000` (meant as 0.01 GAS in datoshi) FAULTs `out of max amount limit`; you can't withdraw less than 1 GAS. With `CalledByEntry` alone it FAULTs `failed to transfer withdraw fee, aborting` (the contract itself calls `GAS.transfer(user, …)` for the fee). With `CustomContracts: [GAS]` alone it FAULTs `you should be the owner of the wallet` (its own `CheckWitness(user)`).
+
+**Fix:** Pass whole GAS. Sign with `CalledByEntry, CustomContracts` and `allowedcontracts: [GAS]`, or a WitnessRule allowing the NeoFS contract and GAS. Hold the fee (7 GAS, G147) in the user's N3 account, not in NeoFS. Test-invoke first: the cheque that returns the GAS comes later from the alphabet nodes, so a HALT on N3 isn't the end of it.
+
+**Confirmed:** test runs 2026-12-07 against TestNet NSPCC NeoGo 0.124.0: all four FAULT messages above, then HALT with both scopes for an account holding 36.8 GAS; one holding 0.096 GAS FAULTs on the fee. `scripts/probes/neofs-rest/withdraw_dryrun.py` repeats the scope checks (TestNet). Source: `neofs-contract` v0.29.0 `contracts/neofs/contract.go` `Withdraw` (`amount = amount * 100000000`).

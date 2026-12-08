@@ -1,0 +1,57 @@
+name: Problem report
+description: Something your agent got wrong or couldn't do with the Neo Field Guide skill
+labels: ["tester report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing. **Never paste a private key, seed phrase, keystore password or wallet file.** Issues are public once this repository is public.
+  - type: textarea
+    id: asked
+    attributes:
+      label: What you asked your agent to build
+      description: The request, roughly as you typed it.
+      placeholder: "Build me a NEP-17 token on N3 with a page where people connect NeoLine…"
+    validations:
+      required: true
+  - type: input
+    id: agent
+    attributes:
+      label: Which agent (and model, if you know it)
+      placeholder: "Claude Code with Opus / Codex / Cursor / …"
+    validations:
+      required: true
+  - type: textarea
+    id: wrong
+    attributes:
+      label: What went wrong
+      description: Wrong facts, a step that failed, code that didn't build, a page that confused you. What did you expect instead?
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Error or output
+      description: Paste the relevant part. Remove keys, passwords and anything private first.
+      render: text
+  - type: dropdown
+    id: network
+    attributes:
+      label: Where it ran
+      multiple: true
+      options:
+        - Local chain (Neo-Express, NeoGo privnet, Anvil…)
+        - N3 TestNet
+        - Neo X T4
+        - MainNet
+        - Didn't get that far
+  - type: input
+    id: release
+    attributes:
+      label: Release date
+      description: The `exported` date in your copy's RELEASE.json (or "don't know").
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else
+      description: What your agent noted as missing from the knowledge base, your OS, tool versions.

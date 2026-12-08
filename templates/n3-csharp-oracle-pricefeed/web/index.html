@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Oracle price feed</title>
+<script>
+  // Collect NEP-21 providers as early as possible (NeoLine announces on page load, before deferred modules run).
+  window.__neoProviders = [];
+  window.addEventListener("Neo.DapiProvider.ready", (e) => {
+    const p = e?.detail?.provider;
+    if (p && !window.__neoProviders.includes(p)) window.__neoProviders.push(p);
+    window.dispatchEvent(new Event("neo-providers-changed"));
+  });
+</script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Price feed <span class="muted" id="netLabel"></span></h1>
+  <div class="row">
+    <select id="providerSel" aria-label="Wallet"></select>
+    <button id="connect">Connect wallet</button>
+    <span id="account" class="mono muted"></span>
+  </div>
+</header>
+
+<section>
+  <h2 id="pair">Price</h2>
+  <p class="price" id="price">–</p>
+  <p id="feedState" data-kind="none" class="muted">Loading…</p>
+  <dl class="grid">
+    <dt>Updated</dt><dd id="updated">–</dd>
+    <dt>Last result</dt><dd id="lastCode">–</dd>
+    <dt>Pending request</dt><dd id="pending">–</dd>
+    <dt>Chain height</dt><dd id="height">–</dd>
+    <dt>Contract</dt><dd class="mono" id="contract"></dd>
+    <dt>Owner</dt><dd class="mono" id="owner">–</dd>
+  </dl>
+  <button id="refresh">Refresh</button>
+</section>
+
+<section id="ownerBox" hidden>
+  <h2>Owner</h2>
+  <p class="muted">Each request costs about 1.65 GAS (0.5 GAS oracle fee + 1 GAS for the response + execution), paid by your account.</p>
+  <button id="request" disabled>Request a new price</button>
+</section>
+
+<p id="status" data-state="idle" class="muted">Reading works without a wallet. The owner connects to request a price.</p>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,3482 @@
+{
+ "checked": "2026-12-07",
+ "examples": [
+  {
+   "call": "GasToken.symbol()",
+   "results": {
+    "mainnet-csharp": "HALT ByteString R0FT",
+    "mainnet-neogo": "HALT ByteString R0FT",
+    "privnet-neogo": "HALT ByteString R0FT",
+    "testnet-csharp": "HALT ByteString R0FT",
+    "testnet-neogo": "HALT ByteString R0FT"
+   }
+  },
+  {
+   "call": "GasToken.decimals()",
+   "results": {
+    "mainnet-csharp": "HALT Integer 8",
+    "mainnet-neogo": "HALT Integer 8",
+    "privnet-neogo": "HALT Integer 8",
+    "testnet-csharp": "HALT Integer 8",
+    "testnet-neogo": "HALT Integer 8"
+   }
+  },
+  {
+   "call": "GasToken.totalSupply()",
+   "results": {
+    "mainnet-csharp": "HALT Integer 9264879424635872",
+    "mainnet-neogo": "HALT Integer 9264879424635872",
+    "privnet-neogo": "HALT Integer 5200003700000000",
+    "testnet-csharp": "HALT Integer 7632168792971620",
+    "testnet-neogo": "HALT Integer 7632168782971620"
+   }
+  },
+  {
+   "call": "NeoToken.getGasPerBlock()",
+   "results": {
+    "mainnet-csharp": "HALT Integer 100000000",
+    "mainnet-neogo": "HALT Integer 100000000",
+    "privnet-neogo": "HALT Integer 500000000",
+    "testnet-csharp": "HALT Integer 100000000",
+    "testnet-neogo": "HALT Integer 100000000"
+   }
+  },
+  {
+   "call": "NeoToken.getRegisterPrice()",
+   "results": {
+    "mainnet-csharp": "HALT Integer 75000000000",
+    "mainnet-neogo": "HALT Integer 75000000000",
+    "privnet-neogo": "HALT Integer 100000000000",
+    "testnet-csharp": "HALT Integer 100000000000",
+    "testnet-neogo": "HALT Integer 100000000000"
+   }
+  },
+  {
+   "call": "NeoToken.getCommittee()",
+   "results": {
+    "mainnet-csharp": "HALT Array [21 items]",
+    "mainnet-neogo": "HALT Array [21 items]",
+    "privnet-neogo": "HALT Array [1 items]",
+    "testnet-csharp": "HALT Array [21 items]",
+    "testnet-neogo": "HALT Array [21 items]"
+   }
+  },
+  {
+   "call": "PolicyContract.getFeePerByte()",
+   "results": {
+    "mainnet-csharp": "HALT Integer 20",
+    "mainnet-neogo": "HALT Integer 20",
+    "privnet-neogo": "HALT Integer 1000",
+    "testnet-csharp": "HALT Integer 20",
+    "testnet-neogo": "HALT Integer 20"
+   }
+  },
+  {
+   "call": "PolicyContract.getExecFeeFactor()",
+   "results": {
+    "mainnet-csharp": "HALT Integer 1",
+    "mainnet-neogo": "HALT Integer 1",
+    "privnet-neogo": "HALT Integer 30",
+    "testnet-csharp": "HALT Integer 1",
+    "testnet-neogo": "HALT Integer 1"
+   }
+  },
+  {
+   "call": "PolicyContract.getStoragePrice()",
+   "results": {
+    "mainnet-csharp": "HALT Integer 1000",
+    "mainnet-neogo": "HALT Integer 1000",
+    "privnet-neogo": "HALT Integer 100000",
+    "testnet-csharp": "HALT Integer 1000",
+    "testnet-neogo": "HALT Integer 1000"
+   }
+  },
+  {
+   "call": "ContractManagement.getMinimumDeploymentFee()",
+   "results": {
+    "mainnet-csharp": "HALT Integer 1000000000",
+    "mainnet-neogo": "HALT Integer 1000000000",
+    "privnet-neogo": "HALT Integer 1000000000",
+    "testnet-csharp": "HALT Integer 1000000000",
+    "testnet-neogo": "HALT Integer 1000000000"
+   }
+  },
+  {
+   "call": "LedgerContract.currentIndex()",
+   "results": {
+    "mainnet-csharp": "HALT Integer 15520107",
+    "mainnet-neogo": "HALT Integer 15520107",
+    "privnet-neogo": "HALT Integer 75",
+    "testnet-csharp": "HALT Integer 21661605",
+    "testnet-neogo": "HALT Integer 21661605"
+   }
+  },
+  {
+   "call": "OracleContract.getPrice()",
+   "results": {
+    "mainnet-csharp": "HALT Integer 10000000",
+    "mainnet-neogo": "HALT Integer 10000000",
+    "privnet-neogo": "HALT Integer 50000000",
+    "testnet-csharp": "HALT Integer 10000000",
+    "testnet-neogo": "HALT Integer 10000000"
+   }
+  },
+  {
+   "call": "RoleManagement.getDesignatedByRole(4, 1)",
+   "results": {
+    "mainnet-csharp": "HALT Array [0 items]",
+    "mainnet-neogo": "HALT Array [0 items]",
+    "privnet-neogo": "HALT Array [0 items]",
+    "testnet-csharp": "HALT Array [0 items]",
+    "testnet-neogo": "HALT Array [0 items]"
+   }
+  },
+  {
+   "call": "StdLib.itoa(255, 16)",
+   "results": {
+    "mainnet-csharp": "HALT ByteString MGZm",
+    "mainnet-neogo": "HALT ByteString MGZm",
+    "privnet-neogo": "HALT ByteString MGZm",
+    "testnet-csharp": "HALT ByteString MGZm",
+    "testnet-neogo": "HALT ByteString MGZm"
+   }
+  },
+  {
+   "call": "CryptoLib.sha256(aGVsbG8=)",
+   "results": {
+    "mainnet-csharp": "HALT ByteString LPJNul+wow4m6Dsqxbni\u2026",
+    "mainnet-neogo": "HALT ByteString LPJNul+wow4m6Dsqxbni\u2026",
+    "privnet-neogo": "HALT ByteString LPJNul+wow4m6Dsqxbni\u2026",
+    "testnet-csharp": "HALT ByteString LPJNul+wow4m6Dsqxbni\u2026",
+    "testnet-neogo": "HALT ByteString LPJNul+wow4m6Dsqxbni\u2026"
+   }
+  }
+ ],
+ "n3_live": {
+  "mainnet-csharp": {
+   "natives": {
+    "ContractManagement": {
+     "events": [
+      "Deploy(Hash160)",
+      "Destroy(Hash160)",
+      "Update(Hash160)"
+     ],
+     "hash": "0xfffdc93764dbaddd97c48f252a53ea4643faa3fd",
+     "id": -1,
+     "methods": [
+      "deploy(ByteArray,ByteArray) -> Array",
+      "deploy(ByteArray,ByteArray,Any) -> Array",
+      "destroy() -> Void",
+      "getContract(Hash160) -> Array [safe]",
+      "getContractById(Integer) -> Array [safe]",
+      "getContractHashes() -> InteropInterface [safe]",
+      "getMinimumDeploymentFee() -> Integer [safe]",
+      "hasMethod(Hash160,String,Integer) -> Boolean [safe]",
+      "isContract(Hash160) -> Boolean [safe]",
+      "setMinimumDeploymentFee(Integer) -> Void",
+      "update(ByteArray,ByteArray) -> Void",
+      "update(ByteArray,ByteArray,Any) -> Void"
+     ]
+    },
+    "CryptoLib": {
+     "events": [],
+     "hash": "0x726cb6e0cd8628a1350a611384688911ab75f51b",
+     "id": -3,
+     "methods": [
+      "bls12381Add(InteropInterface,InteropInterface) -> InteropInterface [safe]",
+      "bls12381Deserialize(ByteArray) -> InteropInterface [safe]",
+      "bls12381Equal(InteropInterface,InteropInterface) -> Boolean [safe]",
+      "bls12381Mul(InteropInterface,ByteArray,Boolean) -> InteropInterface [safe]",
+      "bls12381Pairing(InteropInterface,InteropInterface) -> InteropInterface [safe]",
+      "bls12381Serialize(InteropInterface) -> ByteArray [safe]",
+      "keccak256(ByteArray) -> ByteArray [safe]",
+      "murmur32(ByteArray,Integer) -> ByteArray [safe]",
+      "recoverSecp256K1(ByteArray,ByteArray) -> ByteArray [safe]",
+      "ripemd160(ByteArray) -> ByteArray [safe]",
+      "sha256(ByteArray) -> ByteArray [safe]",
+      "verifyWithECDsa(ByteArray,ByteArray,ByteArray,Integer) -> Boolean [safe]",
+      "verifyWithEd25519(ByteArray,ByteArray,ByteArray) -> Boolean [safe]"
+     ]
+    },
+    "GasToken": {
+     "events": [
+      "Transfer(Hash160,Hash160,Integer)"
+     ],
+     "hash": "0xd2a4cff31913016155e38e474a2c06d08be276cf",
+     "id": -6,
+     "methods": [
+      "balanceOf(Hash160) -> Integer [safe]",
+      "decimals() -> Integer [safe]",
+      "symbol() -> String [safe]",
+      "totalSupply() -> Integer [safe]",
+      "transfer(Hash160,Hash160,Integer,Any) -> Boolean"
+     ]
+    },
+    "LedgerContract": {
+     "events": [],
+     "hash": "0xda65b600f7124ce6c79950c1772a36403104f2be",
+     "id": -4,
+     "methods": [
+      "currentHash() -> Hash256 [safe]",
+      "currentIndex() -> Integer [safe]",
+      "getBlock(ByteArray) -> Array [safe]",
+      "getTransaction(Hash256) -> Array [safe]",
+      "getTransactionFromBlock(ByteArray,Integer) -> Array [safe]",
+      "getTransactionHeight(Hash256) -> Integer [safe]",
+      "getTransactionSigners(Hash256) -> Array [safe]",
+      "getTransactionVMState(Hash256) -> Integer [safe]"
+     ]
+    },
+    "NeoToken": {
+     "events": [
+      "CandidateStateChanged(PublicKey,Boolean,Integer)",
+      "CommitteeChanged(Array,Array)",
+      "Transfer(Hash160,Hash160,Integer)",
+      "Vote(Hash160,PublicKey,PublicKey,Integer)"
+     ],
+     "hash": "0xef4073a0f2b305a38ec4050e4d3d28bc40ea63f5",
+     "id": -5,
+     "methods": [
+      "balanceOf(Hash160) -> Integer [safe]",
+      "decimals() -> Integer [safe]",
+      "getAccountState(Hash160) -> Array [safe]",
+      "getAllCandidates() -> InteropInterface [safe]",
+      "getCandidateVote(PublicKey) -> Integer [safe]",
+      "getCandidates() -> Array [safe]",
+      "getCommittee() -> Array [safe]",
+      "getCommitteeAddress() -> Hash160 [safe]",
+      "getGasPerBlock() -> Integer [safe]",
+      "getNextBlockValidators() -> Array [safe]",
+      "getRegisterPrice() -> Integer [safe]",
+      "onNEP17Payment(Hash160,Integer,Any) -> Void",
+      "registerCandidate(PublicKey) -> Boolean",
+      "setGasPerBlock(Integer) -> Void",
+      "setRegisterPrice(Integer) -> Void",
+      "symbol() -> String [safe]",
+      "totalSupply() -> Integer [safe]",
+      "transfer(Hash160,Hash160,Integer,Any) -> Boolean",
+      "unclaimedGas(Hash160,Integer) -> Integer [safe]",
+      "unregisterCandidate(PublicKey) -> Boolean",
+      "vote(Hash160,PublicKey) -> Boolean"
+     ]
+    },
+    "Notary": {
+     "events": [],
+     "hash": "0xc1e14f19c3e60d0b9244d06dd7ba9b113135ec3b",
+     "id": -10,
+     "methods": [
+      "balanceOf(Hash160) -> Integer [safe]",
+      "expirationOf(Hash160) -> Integer [safe]",
+      "getMaxNotValidBeforeDelta() -> Integer [safe]",
+      "lockDepositUntil(Hash160,Integer) -> Boolean",
+      "onNEP17Payment(Hash160,Integer,Any) -> Void",
+      "setMaxNotValidBeforeDelta(Integer) -> Void",
+      "verify(ByteArray) -> Boolean [safe]",
+      "withdraw(Hash160,Hash160) -> Boolean"
+     ]
+    },
+    "OracleContract": {
+     "events": [
+      "OracleRequest(Integer,Hash160,String,String)",
+      "OracleResponse(Integer,Hash256)"
+     ],
+     "hash": "0xfe924b7cfe89ddd271abaf7210a80a7e11178758",
+     "id": -9,
+     "methods": [
+      "finish() -> Void",
+      "getPrice() -> Integer [safe]",
+      "request(String,String,String,Any,Integer) -> Void",
+      "setPrice(Integer) -> Void",
+      "verify() -> Boolean [safe]"
+     ]
+    },
+    "PolicyContract": {
+     "events": [
+      "MillisecondsPerBlockChanged(Integer,Integer)",
+      "RecoveredFund(Hash160)",
+      "WhitelistFeeChanged(Hash160,String,Integer,Any)"
+     ],
+     "hash": "0xcc5e4edd9f5f8dba8bb65734541df7a1c081c67b",
+     "id": -7,
+     "methods": [
+      "blockAccount(Hash160) -> Boolean",
+      "getAttributeFee(Integer) -> Integer [safe]",
+      "getBlockedAccounts() -> InteropInterface [safe]",
+      "getExecFeeFactor() -> Integer [safe]",
+      "getExecPicoFeeFactor() -> Integer [safe]",
+      "getFeePerByte() -> Integer [safe]",
+      "getMaxTraceableBlocks() -> Integer [safe]",
+      "getMaxValidUntilBlockIncrement() -> Integer [safe]",
+      "getMillisecondsPerBlock() -> Integer [safe]",
+      "getStoragePrice() -> Integer [safe]",
+      "getWhitelistFeeContracts() -> InteropInterface [safe]",
+      "isBlocked(Hash160) -> Boolean [safe]",
+      "recoverFund(Hash160,Hash160) -> Boolean",
+      "removeWhitelistFeeContract(Hash160,String,Integer) -> Void",
+      "setAttributeFee(Integer,Integer) -> Void",
+      "setExecFeeFactor(Integer) -> Void",
+      "setFeePerByte(Integer) -> Void",
+      "setMaxTraceableBlocks(Integer) -> Void",
+      "setMaxValidUntilBlockIncrement(Integer) -> Void",
+      "setMillisecondsPerBlock(Integer) -> Void",
+      "setStoragePrice(Integer) -> Void",
+      "setWhitelistFeeContract(Hash160,String,Integer,Integer) -> Void",
+      "unblockAccount(Hash160) -> Boolean"
+     ]
+    },
+    "RoleManagement": {
+     "events": [
+      "Designation(Integer,Integer,Array,Array)"
+     ],
+     "hash": "0x49cf4e5378ffcd4dec034fd98a174c5491e395e2",
+     "id": -8,
+     "methods": [
+      "designateAsRole(Integer,Array) -> Void",
+      "getDesignatedByRole(Integer,Integer) -> Array [safe]"
+     ]
+    },
+    "StdLib": {
+     "events": [],
+     "hash": "0xacce6fd80d44e1796aa0c2c625e9e4e0ce39efc0",
+     "id": -2,
+     "methods": [
+      "atoi(String) -> Integer [safe]",
+      "atoi(String,Integer) -> Integer [safe]",
+      "base58CheckDecode(String) -> ByteArray [safe]",
+      "base58CheckEncode(ByteArray) -> String [safe]",
+      "base58Decode(String) -> ByteArray [safe]",
+      "base58Encode(ByteArray) -> String [safe]",
+      "base64Decode(String) -> ByteArray [safe]",
+      "base64Encode(ByteArray) -> String [safe]",
+      "base64UrlDecode(String) -> String [safe]",
+      "base64UrlEncode(String) -> String [safe]",
+      "deserialize(ByteArray) -> Any [safe]",
+      "hexDecode(String) -> ByteArray [safe]",
+      "hexEncode(ByteArray) -> String [safe]",
+      "itoa(Integer) -> String [safe]",
+      "itoa(Integer,Integer) -> String [safe]",
+      "jsonDeserialize(ByteArray) -> Any [safe]",
+      "jsonSerialize(Any) -> ByteArray [safe]",
+      "memoryCompare(ByteArray,ByteArray) -> Integer [safe]",
+      "memorySearch(ByteArray,ByteArray) -> Integer [safe]",
+      "memorySearch(ByteArray,ByteArray,Integer) -> Integer [safe]",
+      "memorySearch(ByteArray,ByteArray,Integer,Boolean) -> Integer [safe]",
+      "serialize(Any) -> ByteArray [safe]",
+      "strLen(String) -> Integer [safe]",
+      "stringSplit(String,String) -> Array [safe]",
+      "stringSplit(String,String,Boolean) -> Array [safe]"
+     ]
+    },
+    "Treasury": {
+     "events": [],
+     "hash": "0x156326f25b1b5d839a4d326aeaa75383c9563ac1",
+     "id": -11,
+     "methods": [
+      "onNEP11Payment(Hash160,Integer,ByteArray,Any) -> Void [safe]",
+      "onNEP17Payment(Hash160,Integer,Any) -> Void [safe]",
+      "verify() -> Boolean [safe]"
+     ]
+    }
+   },
+   "network": 860833102,
+   "plugins": [
+    "ApplicationLogs",
+    "LevelDBStore",
+    "RpcServer",
+    "StateService",
+    "TokensTracker"
+   ],
+   "rpc": {
+    "calculatenetworkfee": "present",
+    "canceltransaction": "present",
+    "closewallet": "present",
+    "dumpprivkey": "present",
+    "findstates": "present",
+    "findstorage": "present",
+    "findstoragehistoric": "missing",
+    "getapplicationlog": "present",
+    "getbestblockhash": "present",
+    "getblock": "present",
+    "getblockcount": "present",
+    "getblockhash": "present",
+    "getblockheader": "present",
+    "getblockheadercount": "present",
+    "getblocknotifications": "missing",
+    "getblocksysfee": "missing",
+    "getcandidates": "present",
+    "getcommittee": "present",
+    "getconnectioncount": "present",
+    "getcontractstate": "present",
+    "getnativecontracts": "present",
+    "getnep11balances": "present",
+    "getnep11properties": "present",
+    "getnep11transfers": "present",
+    "getnep17balances": "present",
+    "getnep17transfers": "present",
+    "getnewaddress": "present",
+    "getnextblockvalidators": "present",
+    "getpeers": "present",
+    "getpendingvaliduntilrelay": "missing",
+    "getproof": "present",
+    "getrawmempool": "present",
+    "getrawnotarypool": "missing",
+    "getrawnotarytransaction": "missing",
+    "getrawpendingtx": "missing",
+    "getrawtransaction": "present",
+    "getstate": "present",
+    "getstateheight": "present",
+    "getstateroot": "present",
+    "getstorage": "present",
+    "getstoragehistoric": "missing",
+    "gettransactionheight": "present",
+    "getunclaimedgas": "present",
+    "getversion": "present",
+    "getwalletbalance": "present",
+    "getwalletunclaimedgas": "present",
+    "importprivkey": "present",
+    "invokecontainedscript": "missing",
+    "invokecontractverify": "present",
+    "invokecontractverifyhistoric": "missing",
+    "invokefunction": "present",
+    "invokefunctionhistoric": "missing",
+    "invokescript": "present",
+    "invokescripthistoric": "missing",
+    "listaddress": "present",
+    "listplugins": "present",
+    "openwallet": "present",
+    "relay": "present",
+    "sendfrom": "present",
+    "sendmany": "present",
+    "sendrawtransaction": "present",
+    "sendtoaddress": "present",
+    "sign": "present",
+    "signmsg": "present",
+    "submitblock": "present",
+    "submitnotaryrequest": "missing",
+    "submitoracleresponse": "missing",
+    "subscribe": "missing",
+    "terminatesession": "present",
+    "traverseiterator": "present",
+    "unsubscribe": "missing",
+    "validateaddress": "present",
+    "verifymsg": "present",
+    "verifyproof": "present"
+   },
+   "url": "http://seed1.neo.org:10332",
+   "useragent": "/Neo:3.10.2/"
+  },
+  "mainnet-neogo": {
+   "natives": {
+    "ContractManagement": {
+     "events": [
+      "Deploy(Hash160)",
+      "Destroy(Hash160)",
+      "Update(Hash160)"
+     ],
+     "hash": "0xfffdc93764dbaddd97c48f252a53ea4643faa3fd",
+     "id": -1,
+     "methods": [
+      "deploy(ByteArray,ByteArray) -> Array",
+      "deploy(ByteArray,ByteArray,Any) -> Array",
+      "destroy() -> Void",
+      "getContract(Hash160) -> Array [safe]",
+      "getContractById(Integer) -> Array [safe]",
+      "getContractHashes() -> InteropInterface [safe]",
+      "getMinimumDeploymentFee() -> Integer [safe]",
+      "hasMethod(Hash160,String,Integer) -> Boolean [safe]",
+      "isContract(Hash160) -> Boolean [safe]",
+      "setMinimumDeploymentFee(Integer) -> Void",
+      "update(ByteArray,ByteArray) -> Void",
+      "update(ByteArray,ByteArray,Any) -> Void"
+     ]
+    },
+    "CryptoLib": {
+     "events": [],
+     "hash": "0x726cb6e0cd8628a1350a611384688911ab75f51b",
+     "id": -3,
+     "methods": [
+      "bls12381Add(InteropInterface,InteropInterface) -> InteropInterface [safe]",
+      "bls12381Deserialize(ByteArray) -> InteropInterface [safe]",
+      "bls12381Equal(InteropInterface,InteropInterface) -> Boolean [safe]",
+      "bls12381Mul(InteropInterface,ByteArray,Boolean) -> InteropInterface [safe]",
+      "bls12381Pairing(InteropInterface,InteropInterface) -> InteropInterface [safe]",
+      "bls12381Serialize(InteropInterface) -> ByteArray [safe]",
+      "keccak256(ByteArray) -> ByteArray [safe]",
+      "murmur32(ByteArray,Integer) -> ByteArray [safe]",
+      "recoverSecp256K1(ByteArray,ByteArray) -> ByteArray [safe]",
+      "ripemd160(ByteArray) -> ByteArray [safe]",
+      "sha256(ByteArray) -> ByteArray [safe]",
+      "verifyWithECDsa(ByteArray,ByteArray,ByteArray,Integer) -> Boolean [safe]",
+      "verifyWithEd25519(ByteArray,ByteArray,ByteArray) -> Boolean [safe]"
+     ]
+    },
+    "GasToken": {
+     "events": [
+      "Transfer(Hash160,Hash160,Integer)"
+     ],
+     "hash": "0xd2a4cff31913016155e38e474a2c06d08be276cf",
+     "id": -6,
+     "methods": [
+      "balanceOf(Hash160) -> Integer [safe]",
+      "decimals() -> Integer [safe]",
+      "symbol() -> String [safe]",
+      "totalSupply() -> Integer [safe]",
+      "transfer(Hash160,Hash160,Integer,Any) -> Boolean"
+     ]
+    },
+    "LedgerContract": {
+     "events": [],
+     "hash": "0xda65b600f7124ce6c79950c1772a36403104f2be",
+     "id": -4,
+     "methods": [
+      "currentHash() -> Hash256 [safe]",
+      "currentIndex() -> Integer [safe]",
+      "getBlock(ByteArray) -> Array [safe]",
+      "getTransaction(Hash256) -> Array [safe]",
+      "getTransactionFromBlock(ByteArray,Integer) -> Array [safe]",
+      "getTransactionHeight(Hash256) -> Integer [safe]",
+      "getTransactionSigners(Hash256) -> Array [safe]",
+      "getTransactionVMState(Hash256) -> Integer [safe]"
+     ]
+    },
+    "NeoToken": {
+     "events": [
+      "CandidateStateChanged(PublicKey,Boolean,Integer)",
+      "CommitteeChanged(Array,Array)",
+      "Transfer(Hash160,Hash160,Integer)",
+      "Vote(Hash160,PublicKey,PublicKey,Integer)"
+     ],
+     "hash": "0xef4073a0f2b305a38ec4050e4d3d28bc40ea63f5",
+     "id": -5,
+     "methods": [
+      "balanceOf(Hash160) -> Integer [safe]",
+      "decimals() -> Integer [safe]",
+      "getAccountState(Hash160) -> Array [safe]",
+      "getAllCandidates() -> InteropInterface [safe]",
+      "getCandidateVote(PublicKey) -> Integer [safe]",
+      "getCandidates() -> Array [safe]",
+      "getCommittee() -> Array [safe]",
+      "getCommitteeAddress() -> Hash160 [safe]",
+      "getGasPerBlock() -> Integer [safe]",
+      "getNextBlockValidators() -> Array [safe]",
+      "getRegisterPrice() -> Integer [safe]",
+      "onNEP17Payment(Hash160,Integer,Any) -> Void",
+      "registerCandidate(PublicKey) -> Boolean",
+      "setGasPerBlock(Integer) -> Void",
+      "setRegisterPrice(Integer) -> Void",
+      "symbol() -> String [safe]",
+      "totalSupply() -> Integer [safe]",
+      "transfer(Hash160,Hash160,Integer,Any) -> Boolean",
+      "unclaimedGas(Hash160,Integer) -> Integer [safe]",
+      "unregisterCandidate(PublicKey) -> Boolean",
+      "vote(Hash160,PublicKey) -> Boolean"
+     ]
+    },
+    "Notary": {
+     "events": [],
+     "hash": "0xc1e14f19c3e60d0b9244d06dd7ba9b113135ec3b",
+     "id": -10,
+     "methods": [
+      "balanceOf(Hash160) -> Integer [safe]",
+      "expirationOf(Hash160) -> Integer [safe]",
+      "getMaxNotValidBeforeDelta() -> Integer [safe]",
+      "lockDepositUntil(Hash160,Integer) -> Boolean",
+      "onNEP17Payment(Hash160,Integer,Any) -> Void",
+      "setMaxNotValidBeforeDelta(Integer) -> Void",
+      "verify(ByteArray) -> Boolean [safe]",
+      "withdraw(Hash160,Hash160) -> Boolean"
+     ]
+    },
+    "OracleContract": {
+     "events": [
+      "OracleRequest(Integer,Hash160,String,String)",
+      "OracleResponse(Integer,Hash256)"
+     ],
+     "hash": "0xfe924b7cfe89ddd271abaf7210a80a7e11178758",
+     "id": -9,
+     "methods": [
+      "finish() -> Void",
+      "getPrice() -> Integer [safe]",
+      "request(String,String,String,Any,Integer) -> Void",
+      "setPrice(Integer) -> Void",
+      "verify() -> Boolean [safe]"
+     ]
+    },
+    "PolicyContract": {
+     "events": [
+      "MillisecondsPerBlockChanged(Integer,Integer)",
+      "RecoveredFund(Hash160)",
+      "WhitelistFeeChanged(Hash160,String,Integer,Any)"
+     ],
+     "hash": "0xcc5e4edd9f5f8dba8bb65734541df7a1c081c67b",
+     "id": -7,
+     "methods": [
+      "blockAccount(Hash160) -> Boolean",
+      "getAttributeFee(Integer) -> Integer [safe]",
+      "getBlockedAccounts() -> InteropInterface [safe]",
+      "getExecFeeFactor() -> Integer [safe]",
+      "getExecPicoFeeFactor() -> Integer [safe]",
+      "getFeePerByte() -> Integer [safe]",
+      "getMaxTraceableBlocks() -> Integer [safe]",
+      "getMaxValidUntilBlockIncrement() -> Integer [safe]",
+      "getMillisecondsPerBlock() -> Integer [safe]",
+      "getStoragePrice() -> Integer [safe]",
+      "getWhitelistFeeContracts() -> InteropInterface [safe]",
+      "isBlocked(Hash160) -> Boolean [safe]",
+      "recoverFund(Hash160,Hash160) -> Boolean",
+      "removeWhitelistFeeContract(Hash160,String,Integer) -> Void",
+      "setAttributeFee(Integer,Integer) -> Void",
+      "setExecFeeFactor(Integer) -> Void",
+      "setFeePerByte(Integer) -> Void",
+      "setMaxTraceableBlocks(Integer) -> Void",
+      "setMaxValidUntilBlockIncrement(Integer) -> Void",
+      "setMillisecondsPerBlock(Integer) -> Void",
+      "setStoragePrice(Integer) -> Void",
+      "setWhitelistFeeContract(Hash160,String,Integer,Integer) -> Void",
+      "unblockAccount(Hash160) -> Boolean"
+     ]
+    },
+    "RoleManagement": {
+     "events": [
+      "Designation(Integer,Integer,Array,Array)"
+     ],
+     "hash": "0x49cf4e5378ffcd4dec034fd98a174c5491e395e2",
+     "id": -8,
+     "methods": [
+      "designateAsRole(Integer,Array) -> Void",
+      "getDesignatedByRole(Integer,Integer) -> Array [safe]"
+     ]
+    },
+    "StdLib": {
+     "events": [],
+     "hash": "0xacce6fd80d44e1796aa0c2c625e9e4e0ce39efc0",
+     "id": -2,
+     "methods": [
+      "atoi(String) -> Integer [safe]",
+      "atoi(String,Integer) -> Integer [safe]",
+      "base58CheckDecode(String) -> ByteArray [safe]",
+      "base58CheckEncode(ByteArray) -> String [safe]",
+      "base58Decode(String) -> ByteArray [safe]",
+      "base58Encode(ByteArray) -> String [safe]",
+      "base64Decode(String) -> ByteArray [safe]",
+      "base64Encode(ByteArray) -> String [safe]",
+      "base64UrlDecode(String) -> String [safe]",
+      "base64UrlEncode(String) -> String [safe]",
+      "deserialize(ByteArray) -> Any [safe]",
+      "hexDecode(String) -> ByteArray [safe]",
+      "hexEncode(ByteArray) -> String [safe]",
+      "itoa(Integer) -> String [safe]",
+      "itoa(Integer,Integer) -> String [safe]",
+      "jsonDeserialize(ByteArray) -> Any [safe]",
+      "jsonSerialize(Any) -> ByteArray [safe]",
+      "memoryCompare(ByteArray,ByteArray) -> Integer [safe]",
+      "memorySearch(ByteArray,ByteArray) -> Integer [safe]",
+      "memorySearch(ByteArray,ByteArray,Integer) -> Integer [safe]",
+      "memorySearch(ByteArray,ByteArray,Integer,Boolean) -> Integer [safe]",
+      "serialize(Any) -> ByteArray [safe]",
+      "strLen(String) -> Integer [safe]",
+      "stringSplit(String,String) -> Array [safe]",
+      "stringSplit(String,String,Boolean) -> Array [safe]"
+     ]
+    },
+    "Treasury": {
+     "events": [],
+     "hash": "0x156326f25b1b5d839a4d326aeaa75383c9563ac1",
+     "id": -11,
+     "methods": [
+      "onNEP11Payment(Hash160,Integer,ByteArray,Any) -> Void [safe]",
+      "onNEP17Payment(Hash160,Integer,Any) -> Void [safe]",
+      "verify() -> Boolean [safe]"
+     ]
+    }
+   },
+   "network": 860833102,
+   "plugins": null,
+   "rpc": {
+    "calculatenetworkfee": "present",
+    "canceltransaction": "missing",
+    "closewallet": "missing",
+    "dumpprivkey": "missing",
+    "findstates": "present",
+    "findstorage": "present",
+    "findstoragehistoric": "present",
+    "getapplicationlog": "present",
+    "getbestblockhash": "present",
+    "getblock": "present",
+    "getblockcount": "present",
+    "getblockhash": "present",
+    "getblockheader": "present",
+    "getblockheadercount": "present",
+    "getblocknotifications": "present",
+    "getblocksysfee": "present",
+    "getcandidates": "present",
+    "getcommittee": "present",
+    "getconnectioncount": "present",
+    "getcontractstate": "present",
+    "getnativecontracts": "present",
+    "getnep11balances": "present",
+    "getnep11properties": "present",
+    "getnep11transfers": "present",
+    "getnep17balances": "present",
+    "getnep17transfers": "present",
+    "getnewaddress": "missing",
+    "getnextblockvalidators": "present",
+    "getpeers": "present",
+    "getpendingvaliduntilrelay": "missing",
+    "getproof": "present",
+    "getrawmempool": "present",
+    "getrawnotarypool": "present",
+    "getrawnotarytransaction": "present",
+    "getrawpendingtx": "missing",
+    "getrawtransaction": "present",
+    "getstate": "present",
+    "getstateheight": "present",
+    "getstateroot": "present",
+    "getstorage": "present",
+    "getstoragehistoric": "present",
+    "gettransactionheight": "present",
+    "getunclaimedgas": "present",
+    "getversion": "present",
+    "getwalletbalance": "missing",
+    "getwalletunclaimedgas": "missing",
+    "importprivkey": "missing",
+    "invokecontainedscript": "present",
+    "invokecontractverify": "present",
+    "invokecontractverifyhistoric": "present",
+    "invokefunction": "present",
+    "invokefunctionhistoric": "present",
+    "invokescript": "present",
+    "invokescripthistoric": "present",
+    "listaddress": "missing",
+    "listplugins": "missing",
+    "openwallet": "missing",
+    "relay": "missing",
+    "sendfrom": "missing",
+    "sendmany": "missing",
+    "sendrawtransaction": "present",
+    "sendtoaddress": "missing",
+    "sign": "missing",
+    "signmsg": "missing",
+    "submitblock": "present",
+    "submitnotaryrequest": "present",
+    "submitoracleresponse": "present",
+    "subscribe": "missing",
+    "terminatesession": "present",
+    "traverseiterator": "present",
+    "unsubscribe": "missing",
+    "validateaddress": "present",
+    "verifymsg": "missing",
+    "verifyproof": "present"
+   },
+   "url": "https://mainnet1.neo.coz.io:443",
+   "useragent": "/NEO-GO:0.124.0/"
+  },
+  "privnet-neogo": {
+   "natives": {
+    "ContractManagement": {
+     "events": [
+      "Deploy(Hash160)",
+      "Destroy(Hash160)",
+      "Update(Hash160)"
+     ],
+     "hash": "0xfffdc93764dbaddd97c48f252a53ea4643faa3fd",
+     "id": -1,
+     "methods": [
+      "deploy(ByteArray,ByteArray) -> Array",
+      "deploy(ByteArray,ByteArray,Any) -> Array",
+      "destroy() -> Void",
+      "getContract(Hash160) -> Array [safe]",
+      "getContractById(Integer) -> Array [safe]",
+      "getContractHashes() -> InteropInterface [safe]",
+      "getMinimumDeploymentFee() -> Integer [safe]",
+      "hasMethod(Hash160,String,Integer) -> Boolean [safe]",
+      "isContract(Hash160) -> Boolean [safe]",
+      "setMinimumDeploymentFee(Integer) -> Void",
+      "update(ByteArray,ByteArray) -> Void",
+      "update(ByteArray,ByteArray,Any) -> Void"
+     ]
+    },
+    "CryptoLib": {
+     "events": [],
+     "hash": "0x726cb6e0cd8628a1350a611384688911ab75f51b",
+     "id": -3,
+     "methods": [
+      "bls12381Add(InteropInterface,InteropInterface) -> InteropInterface [safe]",
+      "bls12381Deserialize(ByteArray) -> InteropInterface [safe]",
+      "bls12381Equal(InteropInterface,InteropInterface) -> Boolean [safe]",
+      "bls12381Mul(InteropInterface,ByteArray,Boolean) -> InteropInterface [safe]",
+      "bls12381Pairing(InteropInterface,InteropInterface) -> InteropInterface [safe]",
+      "bls12381Serialize(InteropInterface) -> ByteArray [safe]",
+      "keccak256(ByteArray) -> ByteArray [safe]",
+      "murmur32(ByteArray,Integer) -> ByteArray [safe]",
+      "recoverSecp256K1(ByteArray,ByteArray) -> ByteArray [safe]",
+      "ripemd160(ByteArray) -> ByteArray [safe]",
+      "sha256(ByteArray) -> ByteArray [safe]",
+      "verifyWithECDsa(ByteArray,ByteArray,ByteArray,Integer) -> Boolean [safe]",
+      "verifyWithEd25519(ByteArray,ByteArray,ByteArray) -> Boolean [safe]"
+     ]
+    },
+    "GasToken": {
+     "events": [
+      "Transfer(Hash160,Hash160,Integer)"
+     ],
+     "hash": "0xd2a4cff31913016155e38e474a2c06d08be276cf",
+     "id": -6,
+     "methods": [
+      "balanceOf(Hash160) -> Integer [safe]",
+      "decimals() -> Integer [safe]",
+      "symbol() -> String [safe]",
+      "totalSupply() -> Integer [safe]",
+      "transfer(Hash160,Hash160,Integer,Any) -> Boolean"
+     ]
+    },
+    "LedgerContract": {
+     "events": [],
+     "hash": "0xda65b600f7124ce6c79950c1772a36403104f2be",
+     "id": -4,
+     "methods": [
+      "currentHash() -> Hash256 [safe]",
+      "currentIndex() -> Integer [safe]",
+      "getBlock(ByteArray) -> Array [safe]",
+      "getTransaction(Hash256) -> Array [safe]",
+      "getTransactionFromBlock(ByteArray,Integer) -> Array [safe]",
+      "getTransactionHeight(Hash256) -> Integer [safe]",
+      "getTransactionSigners(Hash256) -> Array [safe]",
+      "getTransactionVMState(Hash256) -> Integer [safe]"
+     ]
+    },
+    "NeoToken": {
+     "events": [
+      "CandidateStateChanged(PublicKey,Boolean,Integer)",
+      "CommitteeChanged(Array,Array)",
+      "Transfer(Hash160,Hash160,Integer)",
+      "Vote(Hash160,PublicKey,PublicKey,Integer)"
+     ],
+     "hash": "0xef4073a0f2b305a38ec4050e4d3d28bc40ea63f5",
+     "id": -5,
+     "methods": [
+      "balanceOf(Hash160) -> Integer [safe]",
+      "decimals() -> Integer [safe]",
+      "getAccountState(Hash160) -> Array [safe]",
+      "getAllCandidates() -> InteropInterface [safe]",
+      "getCandidateVote(PublicKey) -> Integer [safe]",
+      "getCandidates() -> Array [safe]",
+      "getCommittee() -> Array [safe]",
+      "getCommitteeAddress() -> Hash160 [safe]",
+      "getGasPerBlock() -> Integer [safe]",
+      "getNextBlockValidators() -> Array [safe]",
+      "getRegisterPrice() -> Integer [safe]",
+      "onNEP17Payment(Hash160,Integer,Any) -> Void",
+      "registerCandidate(PublicKey) -> Boolean",
+      "setGasPerBlock(Integer) -> Void",
+      "setRegisterPrice(Integer) -> Void",
+      "symbol() -> String [safe]",
+      "totalSupply() -> Integer [safe]",
+      "transfer(Hash160,Hash160,Integer,Any) -> Boolean",
+      "unclaimedGas(Hash160,Integer) -> Integer [safe]",
+      "unregisterCandidate(PublicKey) -> Boolean",
+      "vote(Hash160,PublicKey) -> Boolean"
+     ]
+    },
+    "Notary": {
+     "events": [],
+     "hash": "0xc1e14f19c3e60d0b9244d06dd7ba9b113135ec3b",
+     "id": -10,
+     "methods": [
+      "balanceOf(Hash160) -> Integer [safe]",
+      "expirationOf(Hash160) -> Integer [safe]",
+      "getMaxNotValidBeforeDelta() -> Integer [safe]",
+      "lockDepositUntil(Hash160,Integer) -> Boolean",
+      "onNEP17Payment(Hash160,Integer,Any) -> Void",
+      "setMaxNotValidBeforeDelta(Integer) -> Void",
+      "verify(ByteArray) -> Boolean [safe]",
+      "withdraw(Hash160,Hash160) -> Boolean"
+     ]
+    },
+    "OracleContract": {
+     "events": [
+      "OracleRequest(Integer,Hash160,String,String)",
+      "OracleResponse(Integer,Hash256)"
+     ],
+     "hash": "0xfe924b7cfe89ddd271abaf7210a80a7e11178758",
+     "id": -9,
+     "methods": [
+      "finish() -> Void",
+      "getPrice() -> Integer [safe]",
+      "request(String,String,String,Any,Integer) -> Void",
+      "setPrice(Integer) -> Void",
+      "verify() -> Boolean [safe]"
+     ]
+    },
+    "PolicyContract": {
+     "events": [
+      "HardforkActivationScheduled(String,Integer)",
+      "MillisecondsPerBlockChanged(Integer,Integer)",
+      "RecoveredFund(Hash160)",
+      "WhitelistFeeChanged(Hash160,String,Integer,Any)"
+     ],
+     "hash": "0xcc5e4edd9f5f8dba8bb65734541df7a1c081c67b",
+     "id": -7,
+     "methods": [
+      "activateHardfork(String,Integer) -> Void",
+      "blockAccount(Hash160) -> Boolean",
+      "getAttributeFee(Integer) -> Integer [safe]",
+      "getBlockedAccounts() -> InteropInterface [safe]",
+      "getExecFeeFactor() -> Integer [safe]",
+      "getExecPicoFeeFactor() -> Integer [safe]",
+      "getFeePerByte() -> Integer [safe]",
+      "getHardforkActivationHeight(String) -> Integer [safe]",
+      "getMaxTraceableBlocks() -> Integer [safe]",
+      "getMaxValidUntilBlockIncrement() -> Integer [safe]",
+      "getMillisecondsPerBlock() -> Integer [safe]",
+      "getStoragePrice() -> Integer [safe]",
+      "getTemporaryStorageMaxTTL() -> Integer [safe]",
+      "getWhitelistFeeContracts() -> InteropInterface [safe]",
+      "isBlocked(Hash160) -> Boolean [safe]",
+      "recoverFund(Hash160,Hash160) -> Boolean",
+      "removeWhitelistFeeContract(Hash160,String,Integer) -> Void",
+      "setAttributeFee(Integer,Integer) -> Void",
+      "setExecFeeFactor(Integer) -> Void",
+      "setFeePerByte(Integer) -> Void",
+      "setMaxTraceableBlocks(Integer) -> Void",
+      "setMaxValidUntilBlockIncrement(Integer) -> Void",
+      "setMillisecondsPerBlock(Integer) -> Void",
+      "setStoragePrice(Integer) -> Void",
+      "setTemporaryStorageMaxTTL(Integer) -> Void",
+      "setWhitelistFeeContract(Hash160,String,Integer,Integer) -> Void",
+      "unblockAccount(Hash160) -> Boolean"
+     ]
+    },
+    "RoleManagement": {
+     "events": [
+      "Designation(Integer,Integer,Array,Array)"
+     ],
+     "hash": "0x49cf4e5378ffcd4dec034fd98a174c5491e395e2",
+     "id": -8,
+     "methods": [
+      "designateAsRole(Integer,Array) -> Void",
+      "getDesignatedByRole(Integer,Integer) -> Array [safe]"
+     ]
+    },
+    "StdLib": {
+     "events": [],
+     "hash": "0xacce6fd80d44e1796aa0c2c625e9e4e0ce39efc0",
+     "id": -2,
+     "methods": [
+      "atoi(String) -> Integer [safe]",
+      "atoi(String,Integer) -> Integer [safe]",
+      "base58CheckDecode(String) -> ByteArray [safe]",
+      "base58CheckEncode(ByteArray) -> String [safe]",
+      "base58Decode(String) -> ByteArray [safe]",
+      "base58Encode(ByteArray) -> String [safe]",
+      "base64Decode(String) -> ByteArray [safe]",
+      "base64Encode(ByteArray) -> String [safe]",
+      "base64UrlDecode(String) -> String [safe]",
+      "base64UrlEncode(String) -> String [safe]",
+      "deserialize(ByteArray) -> Any [safe]",
+      "hexDecode(String) -> ByteArray [safe]",
+      "hexEncode(ByteArray) -> String [safe]",
+      "itoa(Integer) -> String [safe]",
+      "itoa(Integer,Integer) -> String [safe]",
+      "jsonDeserialize(ByteArray) -> Any [safe]",
+      "jsonSerialize(Any) -> ByteArray [safe]",
+      "memoryCompare(ByteArray,ByteArray) -> Integer [safe]",
+      "memorySearch(ByteArray,ByteArray) -> Integer [safe]",
+      "memorySearch(ByteArray,ByteArray,Integer) -> Integer [safe]",
+      "memorySearch(ByteArray,ByteArray,Integer,Boolean) -> Integer [safe]",
+      "serialize(Any) -> ByteArray [safe]",
+      "strLen(String) -> Integer [safe]",
+      "stringSplit(String,String) -> Array [safe]",
+      "stringSplit(String,String,Boolean) -> Array [safe]"
+     ]
+    },
+    "TemporaryStorage": {
+     "events": [],
+     "hash": "0x93463501fc72d6a55ba38ead9c8b1ae91b15c2bb",
+     "id": -12,
+     "methods": [
+      "delete(ByteArray) -> Void",
+      "find(ByteArray,Integer) -> InteropInterface [safe]",
+      "find(Hash160,ByteArray,Integer) -> InteropInterface [safe]",
+      "get(ByteArray) -> ByteArray [safe]",
+      "get(Hash160,ByteArray) -> ByteArray [safe]",
+      "getExpiration(ByteArray) -> Integer [safe]",
+      "getExpiration(Hash160,ByteArray) -> Integer [safe]",
+      "put(ByteArray,ByteArray,Integer) -> Void",
+      "renew(ByteArray,Integer) -> Void"
+     ]
+    },
+    "Treasury": {
+     "events": [],
+     "hash": "0x156326f25b1b5d839a4d326aeaa75383c9563ac1",
+     "id": -11,
+     "methods": [
+      "onNEP11Payment(Hash160,Integer,ByteArray,Any) -> Void [safe]",
+      "onNEP17Payment(Hash160,Integer,Any) -> Void [safe]",
+      "verify() -> Boolean [safe]"
+     ]
+    }
+   },
+   "network": 56753,
+   "plugins": null,
+   "rpc": {
+    "calculatenetworkfee": "present",
+    "canceltransaction": "missing",
+    "closewallet": "missing",
+    "dumpprivkey": "missing",
+    "findstates": "present",
+    "findstorage": "present",
+    "findstoragehistoric": "present",
+    "getapplicationlog": "present",
+    "getbestblockhash": "present",
+    "getblock": "present",
+    "getblockcount": "present",
+    "getblockhash": "present",
+    "getblockheader": "present",
+    "getblockheadercount": "present",
+    "getblocknotifications": "present",
+    "getblocksysfee": "present",
+    "getcandidates": "present",
+    "getcommittee": "present",
+    "getconnectioncount": "present",
+    "getcontractstate": "present",
+    "getnativecontracts": "present",
+    "getnep11balances": "present",
+    "getnep11properties": "present",
+    "getnep11transfers": "present",
+    "getnep17balances": "present",
+    "getnep17transfers": "present",
+    "getnewaddress": "missing",
+    "getnextblockvalidators": "present",
+    "getpeers": "present",
+    "getpendingvaliduntilrelay": "missing",
+    "getproof": "present",
+    "getrawmempool": "present",
+    "getrawnotarypool": "present",
+    "getrawnotarytransaction": "present",
+    "getrawpendingtx": "missing",
+    "getrawtransaction": "present",
+    "getstate": "present",
+    "getstateheight": "present",
+    "getstateroot": "present",
+    "getstorage": "present",
+    "getstoragehistoric": "present",
+    "gettransactionheight": "present",
+    "getunclaimedgas": "present",
+    "getversion": "present",
+    "getwalletbalance": "missing",
+    "getwalletunclaimedgas": "missing",
+    "importprivkey": "missing",
+    "invokecontainedscript": "present",
+    "invokecontractverify": "present",
+    "invokecontractverifyhistoric": "present",
+    "invokefunction": "present",
+    "invokefunctionhistoric": "present",
+    "invokescript": "present",
+    "invokescripthistoric": "present",
+    "listaddress": "missing",
+    "listplugins": "missing",
+    "openwallet": "missing",
+    "relay": "missing",
+    "sendfrom": "missing",
+    "sendmany": "missing",
+    "sendrawtransaction": "present",
+    "sendtoaddress": "missing",
+    "sign": "missing",
+    "signmsg": "missing",
+    "submitblock": "present",
+    "submitnotaryrequest": "present",
+    "submitoracleresponse": "present",
+    "subscribe": "missing",
+    "terminatesession": "present",
+    "traverseiterator": "present",
+    "unsubscribe": "missing",
+    "validateaddress": "present",
+    "verifymsg": "missing",
+    "verifyproof": "present"
+   },
+   "url": "http://127.0.0.1:31433",
+   "useragent": "/NEO-GO:/"
+  },
+  "testnet-csharp": {
+   "natives": {
+    "ContractManagement": {
+     "events": [
+      "Deploy(Hash160)",
+      "Destroy(Hash160)",
+      "Update(Hash160)"
+     ],
+     "hash": "0xfffdc93764dbaddd97c48f252a53ea4643faa3fd",
+     "id": -1,
+     "methods": [
+      "deploy(ByteArray,ByteArray) -> Array",
+      "deploy(ByteArray,ByteArray,Any) -> Array",
+      "destroy() -> Void",
+      "getContract(Hash160) -> Array [safe]",
+      "getContractById(Integer) -> Array [safe]",
+      "getContractHashes() -> InteropInterface [safe]",
+      "getMinimumDeploymentFee() -> Integer [safe]",
+      "hasMethod(Hash160,String,Integer) -> Boolean [safe]",
+      "isContract(Hash160) -> Boolean [safe]",
+      "setMinimumDeploymentFee(Integer) -> Void",
+      "update(ByteArray,ByteArray) -> Void",
+      "update(ByteArray,ByteArray,Any) -> Void"
+     ]
+    },
+    "CryptoLib": {
+     "events": [],
+     "hash": "0x726cb6e0cd8628a1350a611384688911ab75f51b",
+     "id": -3,
+     "methods": [
+      "bls12381Add(InteropInterface,InteropInterface) -> InteropInterface [safe]",
+      "bls12381Deserialize(ByteArray) -> InteropInterface [safe]",
+      "bls12381Equal(InteropInterface,InteropInterface) -> Boolean [safe]",
+      "bls12381Mul(InteropInterface,ByteArray,Boolean) -> InteropInterface [safe]",
+      "bls12381Pairing(InteropInterface,InteropInterface) -> InteropInterface [safe]",
+      "bls12381Serialize(InteropInterface) -> ByteArray [safe]",
+      "keccak256(ByteArray) -> ByteArray [safe]",
+      "murmur32(ByteArray,Integer) -> ByteArray [safe]",
+      "recoverSecp256K1(ByteArray,ByteArray) -> ByteArray [safe]",
+      "ripemd160(ByteArray) -> ByteArray [safe]",
+      "sha256(ByteArray) -> ByteArray [safe]",
+      "verifyWithECDsa(ByteArray,ByteArray,ByteArray,Integer) -> Boolean [safe]",
+      "verifyWithEd25519(ByteArray,ByteArray,ByteArray) -> Boolean [safe]"
+     ]
+    },
+    "GasToken": {
+     "events": [
+      "Transfer(Hash160,Hash160,Integer)"
+     ],
+     "hash": "0xd2a4cff31913016155e38e474a2c06d08be276cf",
+     "id": -6,
+     "methods": [
+      "balanceOf(Hash160) -> Integer [safe]",
+      "decimals() -> Integer [safe]",
+      "symbol() -> String [safe]",
+      "totalSupply() -> Integer [safe]",
+      "transfer(Hash160,Hash160,Integer,Any) -> Boolean"
+     ]
+    },
+    "LedgerContract": {
+     "events": [],
+     "hash": "0xda65b600f7124ce6c79950c1772a36403104f2be",
+     "id": -4,
+     "methods": [
+      "currentHash() -> Hash256 [safe]",
+      "currentIndex() -> Integer [safe]",
+      "getBlock(ByteArray) -> Array [safe]",
+      "getTransaction(Hash256) -> Array [safe]",
+      "getTransactionFromBlock(ByteArray,Integer) -> Array [safe]",
+      "getTransactionHeight(Hash256) -> Integer [safe]",
+      "getTransactionSigners(Hash256) -> Array [safe]",
+      "getTransactionVMState(Hash256) -> Integer [safe]"
+     ]
+    },
+    "NeoToken": {
+     "events": [
+      "CandidateStateChanged(PublicKey,Boolean,Integer)",
+      "CommitteeChanged(Array,Array)",
+      "Transfer(Hash160,Hash160,Integer)",
+      "Vote(Hash160,PublicKey,PublicKey,Integer)"
+     ],
+     "hash": "0xef4073a0f2b305a38ec4050e4d3d28bc40ea63f5",
+     "id": -5,
+     "methods": [
+      "balanceOf(Hash160) -> Integer [safe]",
+      "decimals() -> Integer [safe]",
+      "getAccountState(Hash160) -> Array [safe]",
+      "getAllCandidates() -> InteropInterface [safe]",
+      "getCandidateVote(PublicKey) -> Integer [safe]",
+      "getCandidates() -> Array [safe]",
+      "getCommittee() -> Array [safe]",
+      "getCommitteeAddress() -> Hash160 [safe]",
+      "getGasPerBlock() -> Integer [safe]",
+      "getNextBlockValidators() -> Array [safe]",
+      "getRegisterPrice() -> Integer [safe]",
+      "onNEP17Payment(Hash160,Integer,Any) -> Void",
+      "registerCandidate(PublicKey) -> Boolean",
+      "setGasPerBlock(Integer) -> Void",
+      "setRegisterPrice(Integer) -> Void",
+      "symbol() -> String [safe]",
+      "totalSupply() -> Integer [safe]",
+      "transfer(Hash160,Hash160,Integer,Any) -> Boolean",
+      "unclaimedGas(Hash160,Integer) -> Integer [safe]",
+      "unregisterCandidate(PublicKey) -> Boolean",
+      "vote(Hash160,PublicKey) -> Boolean"
+     ]
+    },
+    "Notary": {
+     "events": [],
+     "hash": "0xc1e14f19c3e60d0b9244d06dd7ba9b113135ec3b",
+     "id": -10,
+     "methods": [
+      "balanceOf(Hash160) -> Integer [safe]",
+      "expirationOf(Hash160) -> Integer [safe]",
+      "getMaxNotValidBeforeDelta() -> Integer [safe]",
+      "lockDepositUntil(Hash160,Integer) -> Boolean",
+      "onNEP17Payment(Hash160,Integer,Any) -> Void",
+      "setMaxNotValidBeforeDelta(Integer) -> Void",
+      "verify(ByteArray) -> Boolean [safe]",
+      "withdraw(Hash160,Hash160) -> Boolean"
+     ]
+    },
+    "OracleContract": {
+     "events": [
+      "OracleRequest(Integer,Hash160,String,String)",
+      "OracleResponse(Integer,Hash256)"
+     ],
+     "hash": "0xfe924b7cfe89ddd271abaf7210a80a7e11178758",
+     "id": -9,
+     "methods": [
+      "finish() -> Void",
+      "getPrice() -> Integer [safe]",
+      "request(String,String,String,Any,Integer) -> Void",
+      "setPrice(Integer) -> Void",
+      "verify() -> Boolean [safe]"
+     ]
+    },
+    "PolicyContract": {
+     "events": [
+      "HardforkActivationScheduled(String,Integer)",
+      "MillisecondsPerBlockChanged(Integer,Integer)",
+      "RecoveredFund(Hash160)",
+      "WhitelistFeeChanged(Hash160,String,Integer,Any)"
+     ],
+     "hash": "0xcc5e4edd9f5f8dba8bb65734541df7a1c081c67b",
+     "id": -7,
+     "methods": [
+      "activateHardfork(String,Integer) -> Void",
+      "blockAccount(Hash160) -> Boolean",
+      "getAttributeFee(Integer) -> Integer [safe]",
+      "getBlockedAccounts() -> InteropInterface [safe]",
+      "getExecFeeFactor() -> Integer [safe]",
+      "getExecPicoFeeFactor() -> Integer [safe]",
+      "getFeePerByte() -> Integer [safe]",
+      "getHardforkActivationHeight(String) -> Integer [safe]",
+      "getMaxTraceableBlocks() -> Integer [safe]",
+      "getMaxValidUntilBlockIncrement() -> Integer [safe]",
+      "getMillisecondsPerBlock() -> Integer [safe]",
+      "getStoragePrice() -> Integer [safe]",
+      "getTemporaryStorageMaxTTL() -> Integer [safe]",
+      "getWhitelistFeeContracts() -> InteropInterface [safe]",
+      "isBlocked(Hash160) -> Boolean [safe]",
+      "recoverFund(Hash160,Hash160) -> Boolean",
+      "removeWhitelistFeeContract(Hash160,String,Integer) -> Void",
+      "setAttributeFee(Integer,Integer) -> Void",
+      "setExecFeeFactor(Integer) -> Void",
+      "setFeePerByte(Integer) -> Void",
+      "setMaxTraceableBlocks(Integer) -> Void",
+      "setMaxValidUntilBlockIncrement(Integer) -> Void",
+      "setMillisecondsPerBlock(Integer) -> Void",
+      "setStoragePrice(Integer) -> Void",
+      "setTemporaryStorageMaxTTL(Integer) -> Void",
+      "setWhitelistFeeContract(Hash160,String,Integer,Integer) -> Void",
+      "unblockAccount(Hash160) -> Boolean"
+     ]
+    },
+    "RoleManagement": {
+     "events": [
+      "Designation(Integer,Integer,Array,Array)"
+     ],
+     "hash": "0x49cf4e5378ffcd4dec034fd98a174c5491e395e2",
+     "id": -8,
+     "methods": [
+      "designateAsRole(Integer,Array) -> Void",
+      "getDesignatedByRole(Integer,Integer) -> Array [safe]"
+     ]
+    },
+    "StdLib": {
+     "events": [],
+     "hash": "0xacce6fd80d44e1796aa0c2c625e9e4e0ce39efc0",
+     "id": -2,
+     "methods": [
+      "atoi(String) -> Integer [safe]",
+      "atoi(String,Integer) -> Integer [safe]",
+      "base58CheckDecode(String) -> ByteArray [safe]",
+      "base58CheckEncode(ByteArray) -> String [safe]",
+      "base58Decode(String) -> ByteArray [safe]",
+      "base58Encode(ByteArray) -> String [safe]",
+      "base64Decode(String) -> ByteArray [safe]",
+      "base64Encode(ByteArray) -> String [safe]",
+      "base64UrlDecode(String) -> String [safe]",
+      "base64UrlEncode(String) -> String [safe]",
+      "deserialize(ByteArray) -> Any [safe]",
+      "hexDecode(String) -> ByteArray [safe]",
+      "hexEncode(ByteArray) -> String [safe]",
+      "itoa(Integer) -> String [safe]",
+      "itoa(Integer,Integer) -> String [safe]",
+      "jsonDeserialize(ByteArray) -> Any [safe]",
+      "jsonSerialize(Any) -> ByteArray [safe]",
+      "memoryCompare(ByteArray,ByteArray) -> Integer [safe]",
+      "memorySearch(ByteArray,ByteArray) -> Integer [safe]",
+      "memorySearch(ByteArray,ByteArray,Integer) -> Integer [safe]",
+      "memorySearch(ByteArray,ByteArray,Integer,Boolean) -> Integer [safe]",
+      "serialize(Any) -> ByteArray [safe]",
+      "strLen(String) -> Integer [safe]",
+      "stringSplit(String,String) -> Array [safe]",
+      "stringSplit(String,String,Boolean) -> Array [safe]"
+     ]
+    },
+    "TemporaryStorage": {
+     "events": [],
+     "hash": "0x93463501fc72d6a55ba38ead9c8b1ae91b15c2bb",
+     "id": -12,
+     "methods": [
+      "delete(ByteArray) -> Void",
+      "find(ByteArray,Integer) -> InteropInterface [safe]",
+      "find(Hash160,ByteArray,Integer) -> InteropInterface [safe]",
+      "get(ByteArray) -> ByteArray [safe]",
+      "get(Hash160,ByteArray) -> ByteArray [safe]",
+      "getExpiration(ByteArray) -> Integer [safe]",
+      "getExpiration(Hash160,ByteArray) -> Integer [safe]",
+      "put(ByteArray,ByteArray,Integer) -> Void",
+      "renew(ByteArray,Integer) -> Void"
+     ]
+    },
+    "Treasury": {
+     "events": [],
+     "hash": "0x156326f25b1b5d839a4d326aeaa75383c9563ac1",
+     "id": -11,
+     "methods": [
+      "onNEP11Payment(Hash160,Integer,ByteArray,Any) -> Void [safe]",
+      "onNEP17Payment(Hash160,Integer,Any) -> Void [safe]",
+      "verify() -> Boolean [safe]"
+     ]
+    }
+   },
+   "network": 894710606,
+   "plugins": [
+    "ApplicationLogs",
+    "LevelDBStore",
+    "RpcServer",
+    "StateService",
+    "TokensTracker"
+   ],
+   "rpc": {
+    "calculatenetworkfee": "present",
+    "canceltransaction": "present",
+    "closewallet": "present",
+    "dumpprivkey": "present",
+    "findstates": "present",
+    "findstorage": "present",
+    "findstoragehistoric": "missing",
+    "getapplicationlog": "present",
+    "getbestblockhash": "present",
+    "getblock": "present",
+    "getblockcount": "present",
+    "getblockhash": "present",
+    "getblockheader": "present",
+    "getblockheadercount": "present",
+    "getblocknotifications": "missing",
+    "getblocksysfee": "missing",
+    "getcandidates": "present",
+    "getcommittee": "present",
+    "getconnectioncount": "present",
+    "getcontractstate": "present",
+    "getnativecontracts": "present",
+    "getnep11balances": "present",
+    "getnep11properties": "present",
+    "getnep11transfers": "present",
+    "getnep17balances": "present",
+    "getnep17transfers": "present",
+    "getnewaddress": "present",
+    "getnextblockvalidators": "present",
+    "getpeers": "present",
+    "getpendingvaliduntilrelay": "missing",
+    "getproof": "present",
+    "getrawmempool": "present",
+    "getrawnotarypool": "missing",
+    "getrawnotarytransaction": "missing",
+    "getrawpendingtx": "missing",
+    "getrawtransaction": "present",
+    "getstate": "present",
+    "getstateheight": "present",
+    "getstateroot": "present",
+    "getstorage": "present",
+    "getstoragehistoric": "missing",
+    "gettransactionheight": "present",
+    "getunclaimedgas": "present",
+    "getversion": "present",
+    "getwalletbalance": "present",
+    "getwalletunclaimedgas": "present",
+    "importprivkey": "present",
+    "invokecontainedscript": "missing",
+    "invokecontractverify": "present",
+    "invokecontractverifyhistoric": "missing",
+    "invokefunction": "present",
+    "invokefunctionhistoric": "missing",
+    "invokescript": "present",
+    "invokescripthistoric": "missing",
+    "listaddress": "present",
+    "listplugins": "present",
+    "openwallet": "present",
+    "relay": "present",
+    "sendfrom": "present",
+    "sendmany": "present",
+    "sendrawtransaction": "present",
+    "sendtoaddress": "present",
+    "sign": "present",
+    "signmsg": "present",
+    "submitblock": "present",
+    "submitnotaryrequest": "missing",
+    "submitoracleresponse": "missing",
+    "subscribe": "missing",
+    "terminatesession": "present",
+    "traverseiterator": "present",
+    "unsubscribe": "missing",
+    "validateaddress": "present",
+    "verifymsg": "present",
+    "verifyproof": "present"
+   },
+   "url": "http://seed1t5.neo.org:20332",
+   "useragent": "/Neo:3.11.3/"
+  },
+  "testnet-neogo": {
+   "natives": {
+    "ContractManagement": {
+     "events": [
+      "Deploy(Hash160)",
+      "Destroy(Hash160)",
+      "Update(Hash160)"
+     ],
+     "hash": "0xfffdc93764dbaddd97c48f252a53ea4643faa3fd",
+     "id": -1,
+     "methods": [
+      "deploy(ByteArray,ByteArray) -> Array",
+      "deploy(ByteArray,ByteArray,Any) -> Array",
+      "destroy() -> Void",
+      "getContract(Hash160) -> Array [safe]",
+      "getContractById(Integer) -> Array [safe]",
+      "getContractHashes() -> InteropInterface [safe]",
+      "getMinimumDeploymentFee() -> Integer [safe]",
+      "hasMethod(Hash160,String,Integer) -> Boolean [safe]",
+      "isContract(Hash160) -> Boolean [safe]",
+      "setMinimumDeploymentFee(Integer) -> Void",
+      "update(ByteArray,ByteArray) -> Void",
+      "update(ByteArray,ByteArray,Any) -> Void"
+     ]
+    },
+    "CryptoLib": {
+     "events": [],
+     "hash": "0x726cb6e0cd8628a1350a611384688911ab75f51b",
+     "id": -3,
+     "methods": [
+      "bls12381Add(InteropInterface,InteropInterface) -> InteropInterface [safe]",
+      "bls12381Deserialize(ByteArray) -> InteropInterface [safe]",
+      "bls12381Equal(InteropInterface,InteropInterface) -> Boolean [safe]",
+      "bls12381Mul(InteropInterface,ByteArray,Boolean) -> InteropInterface [safe]",
+      "bls12381Pairing(InteropInterface,InteropInterface) -> InteropInterface [safe]",
+      "bls12381Serialize(InteropInterface) -> ByteArray [safe]",
+      "keccak256(ByteArray) -> ByteArray [safe]",
+      "murmur32(ByteArray,Integer) -> ByteArray [safe]",
+      "recoverSecp256K1(ByteArray,ByteArray) -> ByteArray [safe]",
+      "ripemd160(ByteArray) -> ByteArray [safe]",
+      "sha256(ByteArray) -> ByteArray [safe]",
+      "verifyWithECDsa(ByteArray,ByteArray,ByteArray,Integer) -> Boolean [safe]",
+      "verifyWithEd25519(ByteArray,ByteArray,ByteArray) -> Boolean [safe]"
+     ]
+    },
+    "GasToken": {
+     "events": [
+      "Transfer(Hash160,Hash160,Integer)"
+     ],
+     "hash": "0xd2a4cff31913016155e38e474a2c06d08be276cf",
+     "id": -6,
+     "methods": [
+      "balanceOf(Hash160) -> Integer [safe]",
+      "decimals() -> Integer [safe]",
+      "symbol() -> String [safe]",
+      "totalSupply() -> Integer [safe]",
+      "transfer(Hash160,Hash160,Integer,Any) -> Boolean"
+     ]
+    },
+    "LedgerContract": {
+     "events": [],
+     "hash": "0xda65b600f7124ce6c79950c1772a36403104f2be",
+     "id": -4,
+     "methods": [
+      "currentHash() -> Hash256 [safe]",
+      "currentIndex() -> Integer [safe]",
+      "getBlock(ByteArray) -> Array [safe]",
+      "getTransaction(Hash256) -> Array [safe]",
+      "getTransactionFromBlock(ByteArray,Integer) -> Array [safe]",
+      "getTransactionHeight(Hash256) -> Integer [safe]",
+      "getTransactionSigners(Hash256) -> Array [safe]",
+      "getTransactionVMState(Hash256) -> Integer [safe]"
+     ]
+    },
+    "NeoToken": {
+     "events": [
+      "CandidateStateChanged(PublicKey,Boolean,Integer)",
+      "CommitteeChanged(Array,Array)",
+      "Transfer(Hash160,Hash160,Integer)",
+      "Vote(Hash160,PublicKey,PublicKey,Integer)"
+     ],
+     "hash": "0xef4073a0f2b305a38ec4050e4d3d28bc40ea63f5",
+     "id": -5,
+     "methods": [
+      "balanceOf(Hash160) -> Integer [safe]",
+      "decimals() -> Integer [safe]",
+      "getAccountState(Hash160) -> Array [safe]",
+      "getAllCandidates() -> InteropInterface [safe]",
+      "getCandidateVote(PublicKey) -> Integer [safe]",
+      "getCandidates() -> Array [safe]",
+      "getCommittee() -> Array [safe]",
+      "getCommitteeAddress() -> Hash160 [safe]",
+      "getGasPerBlock() -> Integer [safe]",
+      "getNextBlockValidators() -> Array [safe]",
+      "getRegisterPrice() -> Integer [safe]",
+      "onNEP17Payment(Hash160,Integer,Any) -> Void",
+      "registerCandidate(PublicKey) -> Boolean",
+      "setGasPerBlock(Integer) -> Void",
+      "setRegisterPrice(Integer) -> Void",
+      "symbol() -> String [safe]",
+      "totalSupply() -> Integer [safe]",
+      "transfer(Hash160,Hash160,Integer,Any) -> Boolean",
+      "unclaimedGas(Hash160,Integer) -> Integer [safe]",
+      "unregisterCandidate(PublicKey) -> Boolean",
+      "vote(Hash160,PublicKey) -> Boolean"
+     ]
+    },
+    "Notary": {
+     "events": [],
+     "hash": "0xc1e14f19c3e60d0b9244d06dd7ba9b113135ec3b",
+     "id": -10,
+     "methods": [
+      "balanceOf(Hash160) -> Integer [safe]",
+      "expirationOf(Hash160) -> Integer [safe]",
+      "getMaxNotValidBeforeDelta() -> Integer [safe]",
+      "lockDepositUntil(Hash160,Integer) -> Boolean",
+      "onNEP17Payment(Hash160,Integer,Any) -> Void",
+      "setMaxNotValidBeforeDelta(Integer) -> Void",
+      "verify(ByteArray) -> Boolean [safe]",
+      "withdraw(Hash160,Hash160) -> Boolean"
+     ]
+    },
+    "OracleContract": {
+     "events": [
+      "OracleRequest(Integer,Hash160,String,String)",
+      "OracleResponse(Integer,Hash256)"
+     ],
+     "hash": "0xfe924b7cfe89ddd271abaf7210a80a7e11178758",
+     "id": -9,
+     "methods": [
+      "finish() -> Void",
+      "getPrice() -> Integer [safe]",
+      "request(String,String,String,Any,Integer) -> Void",
+      "setPrice(Integer) -> Void",
+      "verify() -> Boolean [safe]"
+     ]
+    },
+    "PolicyContract": {
+     "events": [
+      "HardforkActivationScheduled(String,Integer)",
+      "MillisecondsPerBlockChanged(Integer,Integer)",
+      "RecoveredFund(Hash160)",
+      "WhitelistFeeChanged(Hash160,String,Integer,Any)"
+     ],
+     "hash": "0xcc5e4edd9f5f8dba8bb65734541df7a1c081c67b",
+     "id": -7,
+     "methods": [
+      "activateHardfork(String,Integer) -> Void",
+      "blockAccount(Hash160) -> Boolean",
+      "getAttributeFee(Integer) -> Integer [safe]",
+      "getBlockedAccounts() -> InteropInterface [safe]",
+      "getExecFeeFactor() -> Integer [safe]",
+      "getExecPicoFeeFactor() -> Integer [safe]",
+      "getFeePerByte() -> Integer [safe]",
+      "getHardforkActivationHeight(String) -> Integer [safe]",
+      "getMaxTraceableBlocks() -> Integer [safe]",
+      "getMaxValidUntilBlockIncrement() -> Integer [safe]",
+      "getMillisecondsPerBlock() -> Integer [safe]",
+      "getStoragePrice() -> Integer [safe]",
+      "getTemporaryStorageMaxTTL() -> Integer [safe]",
+      "getWhitelistFeeContracts() -> InteropInterface [safe]",
+      "isBlocked(Hash160) -> Boolean [safe]",
+      "recoverFund(Hash160,Hash160) -> Boolean",
+      "removeWhitelistFeeContract(Hash160,String,Integer) -> Void",
+      "setAttributeFee(Integer,Integer) -> Void",
+      "setExecFeeFactor(Integer) -> Void",
+      "setFeePerByte(Integer) -> Void",
+      "setMaxTraceableBlocks(Integer) -> Void",
+      "setMaxValidUntilBlockIncrement(Integer) -> Void",
+      "setMillisecondsPerBlock(Integer) -> Void",
+      "setStoragePrice(Integer) -> Void",
+      "setTemporaryStorageMaxTTL(Integer) -> Void",
+      "setWhitelistFeeContract(Hash160,String,Integer,Integer) -> Void",
+      "unblockAccount(Hash160) -> Boolean"
+     ]
+    },
+    "RoleManagement": {
+     "events": [
+      "Designation(Integer,Integer,Array,Array)"
+     ],
+     "hash": "0x49cf4e5378ffcd4dec034fd98a174c5491e395e2",
+     "id": -8,
+     "methods": [
+      "designateAsRole(Integer,Array) -> Void",
+      "getDesignatedByRole(Integer,Integer) -> Array [safe]"
+     ]
+    },
+    "StdLib": {
+     "events": [],
+     "hash": "0xacce6fd80d44e1796aa0c2c625e9e4e0ce39efc0",
+     "id": -2,
+     "methods": [
+      "atoi(String) -> Integer [safe]",
+      "atoi(String,Integer) -> Integer [safe]",
+      "base58CheckDecode(String) -> ByteArray [safe]",
+      "base58CheckEncode(ByteArray) -> String [safe]",
+      "base58Decode(String) -> ByteArray [safe]",
+      "base58Encode(ByteArray) -> String [safe]",
+      "base64Decode(String) -> ByteArray [safe]",
+      "base64Encode(ByteArray) -> String [safe]",
+      "base64UrlDecode(String) -> String [safe]",
+      "base64UrlEncode(String) -> String [safe]",
+      "deserialize(ByteArray) -> Any [safe]",
+      "hexDecode(String) -> ByteArray [safe]",
+      "hexEncode(ByteArray) -> String [safe]",
+      "itoa(Integer) -> String [safe]",
+      "itoa(Integer,Integer) -> String [safe]",
+      "jsonDeserialize(ByteArray) -> Any [safe]",
+      "jsonSerialize(Any) -> ByteArray [safe]",
+      "memoryCompare(ByteArray,ByteArray) -> Integer [safe]",
+      "memorySearch(ByteArray,ByteArray) -> Integer [safe]",
+      "memorySearch(ByteArray,ByteArray,Integer) -> Integer [safe]",
+      "memorySearch(ByteArray,ByteArray,Integer,Boolean) -> Integer [safe]",
+      "serialize(Any) -> ByteArray [safe]",
+      "strLen(String) -> Integer [safe]",
+      "stringSplit(String,String) -> Array [safe]",
+      "stringSplit(String,String,Boolean) -> Array [safe]"
+     ]
+    },
+    "TemporaryStorage": {
+     "events": [],
+     "hash": "0x93463501fc72d6a55ba38ead9c8b1ae91b15c2bb",
+     "id": -12,
+     "methods": [
+      "delete(ByteArray) -> Void",
+      "find(ByteArray,Integer) -> InteropInterface [safe]",
+      "find(Hash160,ByteArray,Integer) -> InteropInterface [safe]",
+      "get(ByteArray) -> ByteArray [safe]",
+      "get(Hash160,ByteArray) -> ByteArray [safe]",
+      "getExpiration(ByteArray) -> Integer [safe]",
+      "getExpiration(Hash160,ByteArray) -> Integer [safe]",
+      "put(ByteArray,ByteArray,Integer) -> Void",
+      "renew(ByteArray,Integer) -> Void"
+     ]
+    },
+    "Treasury": {
+     "events": [],
+     "hash": "0x156326f25b1b5d839a4d326aeaa75383c9563ac1",
+     "id": -11,
+     "methods": [
+      "onNEP11Payment(Hash160,Integer,ByteArray,Any) -> Void [safe]",
+      "onNEP17Payment(Hash160,Integer,Any) -> Void [safe]",
+      "verify() -> Boolean [safe]"
+     ]
+    }
+   },
+   "network": 894710606,
+   "plugins": null,
+   "rpc": {
+    "calculatenetworkfee": "present",
+    "canceltransaction": "missing",
+    "closewallet": "missing",
+    "dumpprivkey": "missing",
+    "findstates": "present",
+    "findstorage": "present",
+    "findstoragehistoric": "present",
+    "getapplicationlog": "present",
+    "getbestblockhash": "present",
+    "getblock": "present",
+    "getblockcount": "present",
+    "getblockhash": "present",
+    "getblockheader": "present",
+    "getblockheadercount": "present",
+    "getblocknotifications": "present",
+    "getblocksysfee": "present",
+    "getcandidates": "present",
+    "getcommittee": "present",
+    "getconnectioncount": "present",
+    "getcontractstate": "present",
+    "getnativecontracts": "present",
+    "getnep11balances": "present",
+    "getnep11properties": "present",
+    "getnep11transfers": "present",
+    "getnep17balances": "present",
+    "getnep17transfers": "present",
+    "getnewaddress": "missing",
+    "getnextblockvalidators": "present",
+    "getpeers": "present",
+    "getpendingvaliduntilrelay": "missing",
+    "getproof": "present",
+    "getrawmempool": "present",
+    "getrawnotarypool": "present",
+    "getrawnotarytransaction": "present",
+    "getrawpendingtx": "missing",
+    "getrawtransaction": "present",
+    "getstate": "present",
+    "getstateheight": "present",
+    "getstateroot": "present",
+    "getstorage": "present",
+    "getstoragehistoric": "present",
+    "gettransactionheight": "present",
+    "getunclaimedgas": "present",
+    "getversion": "present",
+    "getwalletbalance": "missing",
+    "getwalletunclaimedgas": "missing",
+    "importprivkey": "missing",
+    "invokecontainedscript": "present",
+    "invokecontractverify": "present",
+    "invokecontractverifyhistoric": "present",
+    "invokefunction": "present",
+    "invokefunctionhistoric": "present",
+    "invokescript": "present",
+    "invokescripthistoric": "present",
+    "listaddress": "missing",
+    "listplugins": "missing",
+    "openwallet": "missing",
+    "relay": "missing",
+    "sendfrom": "missing",
+    "sendmany": "missing",
+    "sendrawtransaction": "present",
+    "sendtoaddress": "missing",
+    "sign": "missing",
+    "signmsg": "missing",
+    "submitblock": "present",
+    "submitnotaryrequest": "present",
+    "submitoracleresponse": "present",
+    "subscribe": "missing",
+    "terminatesession": "present",
+    "traverseiterator": "present",
+    "unsubscribe": "missing",
+    "validateaddress": "present",
+    "verifymsg": "missing",
+    "verifyproof": "present"
+   },
+   "url": "https://testnet1.neo.coz.io:443",
+   "useragent": "/NEO-GO:0.124.0/"
+  }
+ },
+ "neox_live": {
+  "neox-mainnet": {
+   "Bridge": {
+    "address": "0x1212000000000000000000000000000000000004",
+    "code_bytes": 22092,
+    "code_sha256": "ec83a829a47ea4eb",
+    "implementation": "0x671bcb1b24e75a37adb283ffa509620c02eb35c6",
+    "missing": [
+     "setMinTokenWithdrawalAmount(address[],uint256[])"
+    ],
+    "not_checked": [
+     "depositNative(bytes32,BridgeLib.Signature[],BridgeLib.DepositData[])",
+     "depositToken(address,bytes32,BridgeLib.Signature[],BridgeLib.DepositData[])",
+     "registerToken(address,StorageTypes.TokenConfig)"
+    ],
+    "selectors_found": 22,
+    "selectors_total": 23
+   },
+   "BridgeManagement": {
+    "address": "0x1212000000000000000000000000000000000005",
+    "code_bytes": 7166,
+    "code_sha256": "44a9c7233ca673c0",
+    "implementation": "0x7e2e875a1d8f2ec784c2ab95cd12fc9d95e830f8",
+    "missing": [],
+    "not_checked": [
+     "verifyValidatorSignatures(bytes32,BridgeLib.Signature[])"
+    ],
+    "selectors_found": 15,
+    "selectors_total": 15
+   },
+   "CommitteeMultiSig": {
+    "address": "0x1212000000000000000000000000000000000007",
+    "code_bytes": 3522,
+    "code_sha256": "4a26a40b0184ff25",
+    "implementation": "0x1212100000000000000000000000000000000007",
+    "missing": [],
+    "not_checked": [],
+    "selectors_found": 1,
+    "selectors_total": 1
+   },
+   "GovPaymaster": {
+    "address": "0x121200000000000000000000000000000000000a",
+    "code_bytes": 2460,
+    "code_sha256": "7f8c2520c3f1feac",
+    "implementation": "0xec56188868f812fba5f85c67c7ed0b202ad754b1",
+    "missing": [],
+    "not_checked": [],
+    "selectors_found": 0,
+    "selectors_total": 0
+   },
+   "GovProxyAdmin": {
+    "address": "0x1212000000000000000000000000000000000000",
+    "code_bytes": 8911,
+    "code_sha256": "457c99a80d6d5837",
+    "implementation": null,
+    "missing": [],
+    "not_checked": [],
+    "selectors_found": 2,
+    "selectors_total": 2
+   },
+   "GovReward": {
+    "address": "0x1212000000000000000000000000000000000003",
+    "code_bytes": 2556,
+    "code_sha256": "32d5c88ae0c6de66",
+    "implementation": "0xa95b297250ea7bb32940e1ba6718a20b30b27c06",
+    "missing": [],
+    "not_checked": [],
+    "selectors_found": 3,
+    "selectors_total": 3
+   },
+   "Governance": {
+    "address": "0x1212000000000000000000000000000000000001",
+    "code_bytes": 10288,
+    "code_sha256": "7650f597babdc856",
+    "implementation": "0x2843f5b72fd962301f72d68964df419ff2325c55",
+    "missing": [],
+    "not_checked": [],
+    "selectors_found": 18,
+    "selectors_total": 18
+   },
+   "KeyManagement": {
+    "address": "0x1212000000000000000000000000000000000008",
+    "code_bytes": 12902,
+    "code_sha256": "5c31a4df956e1b09",
+    "implementation": "0x10011788d01fa25c247070abee6d13c34d394a3d",
+    "missing": [],
+    "not_checked": [],
+    "selectors_found": 22,
+    "selectors_total": 22
+   },
+   "MessageBridge": {
+    "address": "0x1212000000000000000000000000000000000009",
+    "code_bytes": 15509,
+    "code_sha256": "891e6b44e350d042",
+    "implementation": "0x255bcd77c03801779b322cca859d78d08a00bb32",
+    "missing": [],
+    "not_checked": [
+     "storeMessages(bytes32,BridgeLib.Signature[],AMBTypes.MessageData[])"
+    ],
+    "selectors_found": 35,
+    "selectors_total": 35
+   },
+   "Policy": {
+    "address": "0x1212000000000000000000000000000000000002",
+    "code_bytes": 11984,
+    "code_sha256": "86c7a07046bfc57f",
+    "implementation": "0xe329540c1c02a2f4368516332dcea15531fc0a93",
+    "missing": [],
+    "not_checked": [],
+    "selectors_found": 16,
+    "selectors_total": 16
+   },
+   "Treasury": {
+    "address": "0x1212000000000000000000000000000000000006",
+    "code_bytes": 1764,
+    "code_sha256": "29886fd03c7eb3b4",
+    "implementation": null,
+    "missing": [],
+    "not_checked": [],
+    "selectors_found": 1,
+    "selectors_total": 1
+   }
+  },
+  "neox-t4": {
+   "Bridge": {
+    "address": "0x1212000000000000000000000000000000000004",
+    "code_bytes": 22092,
+    "code_sha256": "5fd71d43d38054ab",
+    "implementation": "0x7ad472d4cf6d7e79ee2ec2158c4fbd83623fb3ca",
+    "missing": [
+     "setMinTokenWithdrawalAmount(address[],uint256[])"
+    ],
+    "not_checked": [
+     "depositNative(bytes32,BridgeLib.Signature[],BridgeLib.DepositData[])",
+     "depositToken(address,bytes32,BridgeLib.Signature[],BridgeLib.DepositData[])",
+     "registerToken(address,StorageTypes.TokenConfig)"
+    ],
+    "selectors_found": 22,
+    "selectors_total": 23
+   },
+   "BridgeManagement": {
+    "address": "0x1212000000000000000000000000000000000005",
+    "code_bytes": 7166,
+    "code_sha256": "5352dbce78bbb4e7",
+    "implementation": "0x2fc4233ea36ecdea33b967586b8e5158945d22a0",
+    "missing": [],
+    "not_checked": [
+     "verifyValidatorSignatures(bytes32,BridgeLib.Signature[])"
+    ],
+    "selectors_found": 15,
+    "selectors_total": 15
+   },
+   "CommitteeMultiSig": {
+    "address": "0x1212000000000000000000000000000000000007",
+    "code_bytes": 3702,
+    "code_sha256": "dbdf989eb9a07a98",
+    "implementation": "0x642aeb65859100841b149f695643758d80d2541b",
+    "missing": [],
+    "not_checked": [],
+    "selectors_found": 1,
+    "selectors_total": 1
+   },
+   "GovPaymaster": {
+    "address": "0x121200000000000000000000000000000000000a",
+    "code_bytes": 2460,
+    "code_sha256": "22807336d20c1988",
+    "implementation": "0x4ea3122cc01d3d8386dc17d43211d62a351aba68",
+    "missing": [],
+    "not_checked": [],
+    "selectors_found": 0,
+    "selectors_total": 0
+   },
+   "GovProxyAdmin": {
+    "address": "0x1212000000000000000000000000000000000000",
+    "code_bytes": 8924,
+    "code_sha256": "1b562e087ccd30bf",
+    "implementation": null,
+    "missing": [],
+    "not_checked": [],
+    "selectors_found": 2,
+    "selectors_total": 2
+   },
+   "GovReward": {
+    "address": "0x1212000000000000000000000000000000000003",
+    "code_bytes": 2556,
+    "code_sha256": "3ac8802cc43678a6",
+    "implementation": "0xdf76bf75e0394f964c63b3ea467c94d150515735",
+    "missing": [],
+    "not_checked": [],
+    "selectors_found": 3,
+    "selectors_total": 3
+   },
+   "Governance": {
+    "address": "0x1212000000000000000000000000000000000001",
+    "code_bytes": 10288,
+    "code_sha256": "2a85679c533d01cd",
+    "implementation": "0x36243de1d53f1a36aa9e0fe799b5b3530f7ec511",
+    "missing": [],
+    "not_checked": [],
+    "selectors_found": 18,
+    "selectors_total": 18
+   },
+   "KeyManagement": {
+    "address": "0x1212000000000000000000000000000000000008",
+    "code_bytes": 12902,
+    "code_sha256": "ade37ac30f996a4e",
+    "implementation": "0x352e04100798a6c9ec6be41f2eba26f43e9e3d73",
+    "missing": [],
+    "not_checked": [],
+    "selectors_found": 22,
+    "selectors_total": 22
+   },
+   "MessageBridge": {
+    "address": "0x1212000000000000000000000000000000000009",
+    "code_bytes": 15509,
+    "code_sha256": "527cba94762e7834",
+    "implementation": "0xc28b004025e3ff7a8f524896a0bf2aea8e2fa16d",
+    "missing": [],
+    "not_checked": [
+     "storeMessages(bytes32,BridgeLib.Signature[],AMBTypes.MessageData[])"
+    ],
+    "selectors_found": 35,
+    "selectors_total": 35
+   },
+   "Policy": {
+    "address": "0x1212000000000000000000000000000000000002",
+    "code_bytes": 11984,
+    "code_sha256": "688060bcd8d456e7",
+    "implementation": "0x36ce7f0bf1dc9a93cc36e997fc28b56307159896",
+    "missing": [],
+    "not_checked": [],
+    "selectors_found": 16,
+    "selectors_total": 16
+   },
+   "Treasury": {
+    "address": "0x1212000000000000000000000000000000000006",
+    "code_bytes": 1804,
+    "code_sha256": "4b26a9267b6998e9",
+    "implementation": null,
+    "missing": [],
+    "not_checked": [],
+    "selectors_found": 1,
+    "selectors_total": 1
+   }
+  }
+ },
+ "neox_sources": {
+  "Bridge": {
+   "address": "0x1212000000000000000000000000000000000004",
+   "file": "bane-labs/bridge-evm-contracts contracts/bridge/BridgeImpl.sol",
+   "functions": {
+    "claimNative(uint256)": {
+     "elementary": true,
+     "file": "bridge/BridgeImpl.sol",
+     "payable": false,
+     "selector": "0xdc9b262e",
+     "view": false
+    },
+    "claimToken(address,uint256)": {
+     "elementary": true,
+     "file": "bridge/BridgeImpl.sol",
+     "payable": false,
+     "selector": "0x1698755f",
+     "view": false
+    },
+    "depositNative(bytes32,BridgeLib.Signature[],BridgeLib.DepositData[])": {
+     "elementary": false,
+     "file": "bridge/BridgeImpl.sol",
+     "payable": false,
+     "selector": "n/a (struct/enum/contract type)",
+     "view": false
+    },
+    "depositToken(address,bytes32,BridgeLib.Signature[],BridgeLib.DepositData[])": {
+     "elementary": false,
+     "file": "bridge/BridgeImpl.sol",
+     "payable": false,
+     "selector": "n/a (struct/enum/contract type)",
+     "view": false
+    },
+    "isRegisteredToken(address)": {
+     "elementary": true,
+     "file": "bridge/BridgeImpl.sol",
+     "payable": false,
+     "selector": "0x7639a230",
+     "view": true
+    },
+    "nativeBridgeIsSet()": {
+     "elementary": true,
+     "file": "bridge/BridgeImpl.sol",
+     "payable": false,
+     "selector": "0xd81fff96",
+     "view": true
+    },
+    "pauseBridge()": {
+     "elementary": true,
+     "file": "bridge/BridgeImpl.sol",
+     "payable": false,
+     "selector": "0x7dd0480f",
+     "view": false
+    },
+    "pauseNativeBridge()": {
+     "elementary": true,
+     "file": "bridge/BridgeImpl.sol",
+     "payable": false,
+     "selector": "0xfd4a21d7",
+     "view": false
+    },
+    "pauseTokenBridge(address)": {
+     "elementary": true,
+     "file": "bridge/BridgeImpl.sol",
+     "payable": false,
+     "selector": "0x0df2bb93",
+     "view": false
+    },
+    "pauseWithdrawals()": {
+     "elementary": true,
+     "file": "bridge/BridgeImpl.sol",
+     "payable": false,
+     "selector": "0x56bb54a7",
+     "view": false
+    },
+    "registerToken(address,StorageTypes.TokenConfig)": {
+     "elementary": false,
+     "file": "bridge/BridgeImpl.sol",
+     "payable": false,
+     "selector": "n/a (struct/enum/contract type)",
+     "view": false
+    },
+    "setMaxNativeDeposits(uint256)": {
+     "elementary": true,
+     "file": "bridge/BridgeImpl.sol",
+     "payable": false,
+     "selector": "0x7329d7ba",
+     "view": false
+    },
+    "setMaxNativeWithdrawalAmount(uint256)": {
+     "elementary": true,
+     "file": "bridge/BridgeImpl.sol",
+     "payable": false,
+     "selector": "0x77c74893",
+     "view": false
+    },
+    "setMaxTokenDeposits(address[],uint256[])": {
+     "elementary": true,
+     "file": "bridge/BridgeImpl.sol",
+     "payable": false,
+     "selector": "0x4a5d0d42",
+     "view": false
+    },
+    "setMaxTokenWithdrawalAmount(address[],uint256[])": {
+     "elementary": true,
+     "file": "bridge/BridgeImpl.sol",
+     "payable": false,
+     "selector": "0xc254fb7f",
+     "view": false
+    },
+    "setMinNativeWithdrawalAmount(uint256)": {
+     "elementary": true,
+     "file": "bridge/BridgeImpl.sol",
+     "payable": false,
+     "selector": "0xbb7f56fb",
+     "view": false
+    },
+    "setMinTokenWithdrawalAmount(address[],uint256[])": {
+     "elementary": true,
+     "file": "bridge/BridgeImpl.sol",
+     "payable": false,
+     "selector": "0x003c7491",
+     "view": false
+    },
+    "setNativeBridge(uint256,uint256,uint256,uint256,uint256,uint256)": {
+     "elementary": true,
+     "file": "bridge/BridgeImpl.sol",
+     "payable": false,
+     "selector": "0x834110fe",
+     "view": false
+    },
+    "setNativeWithdrawalFee(uint256)": {
+     "elementary": true,
+     "file": "bridge/BridgeImpl.sol",
+     "payable": false,
+     "selector": "0x85bf8674",
+     "view": false
+    },
+    "setTokenWithdrawalFee(address[],uint256[])": {
+     "elementary": true,
+     "file": "bridge/BridgeImpl.sol",
+     "payable": false,
+     "selector": "0x4b889dac",
+     "view": false
+    },
+    "unpauseBridge()": {
+     "elementary": true,
+     "file": "bridge/BridgeImpl.sol",
+     "payable": false,
+     "selector": "0xa82f143c",
+     "view": false
+    },
+    "unpauseNativeBridge()": {
+     "elementary": true,
+     "file": "bridge/BridgeImpl.sol",
+     "payable": false,
+     "selector": "0x89066e54",
+     "view": false
+    },
+    "unpauseTokenBridge(address)": {
+     "elementary": true,
+     "file": "bridge/BridgeImpl.sol",
+     "payable": false,
+     "selector": "0xbe8a6f7d",
+     "view": false
+    },
+    "unpauseWithdrawals()": {
+     "elementary": true,
+     "file": "bridge/BridgeImpl.sol",
+     "payable": false,
+     "selector": "0xe4c4be58",
+     "view": false
+    },
+    "withdrawNative(address,uint256)": {
+     "elementary": true,
+     "file": "bridge/BridgeImpl.sol",
+     "payable": true,
+     "selector": "0x07b18bde",
+     "view": false
+    },
+    "withdrawToken(address,address,uint256)": {
+     "elementary": true,
+     "file": "bridge/BridgeImpl.sol",
+     "payable": true,
+     "selector": "0x01e33667",
+     "view": false
+    }
+   }
+  },
+  "BridgeManagement": {
+   "address": "0x1212000000000000000000000000000000000005",
+   "file": "bane-labs/bridge-evm-contracts contracts/management/BridgeManagementImpl.sol",
+   "functions": {
+    "addValidator(address,bool)": {
+     "elementary": true,
+     "file": "management/BridgeManagementImpl.sol",
+     "payable": false,
+     "selector": "0x21a3fb85",
+     "view": false
+    },
+    "getFunder()": {
+     "elementary": true,
+     "file": "management/BridgeManagementImpl.sol",
+     "payable": false,
+     "selector": "0x8abb9845",
+     "view": true
+    },
+    "getGovernor()": {
+     "elementary": true,
+     "file": "management/BridgeManagementImpl.sol",
+     "payable": false,
+     "selector": "0x4fc07d75",
+     "view": true
+    },
+    "getRelayer()": {
+     "elementary": true,
+     "file": "management/BridgeManagementImpl.sol",
+     "payable": false,
+     "selector": "0xbdc50373",
+     "view": true
+    },
+    "getSecurityGuard()": {
+     "elementary": true,
+     "file": "management/BridgeManagementImpl.sol",
+     "payable": false,
+     "selector": "0xc5a3c16f",
+     "view": true
+    },
+    "getValidatorThreshold()": {
+     "elementary": true,
+     "file": "management/BridgeManagementImpl.sol",
+     "payable": false,
+     "selector": "0xfe434e0c",
+     "view": true
+    },
+    "getValidators()": {
+     "elementary": true,
+     "file": "management/BridgeManagementImpl.sol",
+     "payable": false,
+     "selector": "0xb7ab4db5",
+     "view": true
+    },
+    "isValidator(address)": {
+     "elementary": true,
+     "file": "management/BridgeManagementImpl.sol",
+     "payable": false,
+     "selector": "0xfacd743b",
+     "view": true
+    },
+    "removeValidator(address,bool)": {
+     "elementary": true,
+     "file": "management/BridgeManagementImpl.sol",
+     "payable": false,
+     "selector": "0xf89a77b1",
+     "view": false
+    },
+    "replaceValidator(address,address)": {
+     "elementary": true,
+     "file": "management/BridgeManagementImpl.sol",
+     "payable": false,
+     "selector": "0x53149d72",
+     "view": false
+    },
+    "setFunder(address)": {
+     "elementary": true,
+     "file": "management/BridgeManagementImpl.sol",
+     "payable": false,
+     "selector": "0x0acc8cd1",
+     "view": false
+    },
+    "setGovernor(address)": {
+     "elementary": true,
+     "file": "management/BridgeManagementImpl.sol",
+     "payable": false,
+     "selector": "0xc42cf535",
+     "view": false
+    },
+    "setRelayer(address)": {
+     "elementary": true,
+     "file": "management/BridgeManagementImpl.sol",
+     "payable": false,
+     "selector": "0x6548e9bc",
+     "view": false
+    },
+    "setSecurityGuard(address)": {
+     "elementary": true,
+     "file": "management/BridgeManagementImpl.sol",
+     "payable": false,
+     "selector": "0xbb2a51d1",
+     "view": false
+    },
+    "setValidatorThreshold(uint256)": {
+     "elementary": true,
+     "file": "management/BridgeManagementImpl.sol",
+     "payable": false,
+     "selector": "0x5bc0fbc7",
+     "view": false
+    },
+    "verifyValidatorSignatures(bytes32,BridgeLib.Signature[])": {
+     "elementary": false,
+     "file": "management/BridgeManagementImpl.sol",
+     "payable": false,
+     "selector": "n/a (struct/enum/contract type)",
+     "view": true
+    }
+   }
+  },
+  "CommitteeMultiSig": {
+   "address": "0x1212000000000000000000000000000000000007",
+   "file": "bane-labs/go-ethereum contracts/solidity/CommitteeMultiSig.sol",
+   "functions": {
+    "execute(address,bytes)": {
+     "elementary": true,
+     "file": "CommitteeMultiSig.sol",
+     "payable": false,
+     "selector": "0x1cff79cd",
+     "view": false
+    }
+   }
+  },
+  "GovPaymaster": {
+   "address": "0x121200000000000000000000000000000000000a",
+   "file": "bane-labs/go-ethereum contracts/solidity/GovPaymaster.sol",
+   "functions": {}
+  },
+  "GovProxyAdmin": {
+   "address": "0x1212000000000000000000000000000000000000",
+   "file": "bane-labs/go-ethereum contracts/solidity/GovProxyAdmin.sol",
+   "functions": {
+    "executeUpgrade(address,address,bytes)": {
+     "elementary": true,
+     "file": "GovProxyAdmin.sol",
+     "payable": true,
+     "selector": "0xc6abe97f",
+     "view": false
+    },
+    "scheduleUpgrade(address,address,bytes)": {
+     "elementary": true,
+     "file": "GovProxyAdmin.sol",
+     "payable": true,
+     "selector": "0x6a994e10",
+     "view": false
+    }
+   }
+  },
+  "GovReward": {
+   "address": "0x1212000000000000000000000000000000000003",
+   "file": "bane-labs/go-ethereum contracts/solidity/GovReward.sol",
+   "functions": {
+    "_wasteGas()": {
+     "elementary": true,
+     "file": "GovReward.sol",
+     "payable": false,
+     "selector": "0xc97abae8",
+     "view": true
+    },
+    "getMiners()": {
+     "elementary": true,
+     "file": "GovReward.sol",
+     "payable": false,
+     "selector": "0x1633da6e",
+     "view": true
+    },
+    "withdraw()": {
+     "elementary": true,
+     "file": "GovReward.sol",
+     "payable": false,
+     "selector": "0x3ccfd60b",
+     "view": false
+    }
+   }
+  },
+  "Governance": {
+   "address": "0x1212000000000000000000000000000000000001",
+   "file": "bane-labs/go-ethereum contracts/solidity/Governance.sol",
+   "functions": {
+    "activateCandidate(address)": {
+     "elementary": true,
+     "file": "Governance.sol",
+     "payable": false,
+     "selector": "0xef6bdade",
+     "view": false
+    },
+    "claimReward()": {
+     "elementary": true,
+     "file": "Governance.sol",
+     "payable": false,
+     "selector": "0xb88a802f",
+     "view": false
+    },
+    "consensusSize()": {
+     "elementary": true,
+     "file": "interfaces/IGovernance.sol",
+     "payable": false,
+     "selector": "0xa6580de8",
+     "view": true
+    },
+    "deactivateCandidate(address)": {
+     "elementary": true,
+     "file": "Governance.sol",
+     "payable": false,
+     "selector": "0x171a6cdc",
+     "view": false
+    },
+    "exitCandidate()": {
+     "elementary": true,
+     "file": "Governance.sol",
+     "payable": false,
+     "selector": "0x9690293b",
+     "view": false
+    },
+    "getCandidates()": {
+     "elementary": true,
+     "file": "Governance.sol",
+     "payable": false,
+     "selector": "0x06a49fce",
+     "view": true
+    },
+    "getCurrentConsensus()": {
+     "elementary": true,
+     "file": "Governance.sol",
+     "payable": false,
+     "selector": "0x9f9d7f81",
+     "view": true
+    },
+    "getPendingConsensus()": {
+     "elementary": true,
+     "file": "Governance.sol",
+     "payable": false,
+     "selector": "0x0e4ec2fe",
+     "view": true
+    },
+    "nextEpochStartHeight()": {
+     "elementary": true,
+     "file": "Governance.sol",
+     "payable": false,
+     "selector": "0x2f5aa601",
+     "view": true
+    },
+    "onPersist()": {
+     "elementary": true,
+     "file": "Governance.sol",
+     "payable": false,
+     "selector": "0xa681dfec",
+     "view": false
+    },
+    "onPersistV2()": {
+     "elementary": true,
+     "file": "Governance.sol",
+     "payable": false,
+     "selector": "0xf46754a1",
+     "view": false
+    },
+    "registerCandidate(uint256,bytes)": {
+     "elementary": true,
+     "file": "Governance.sol",
+     "payable": true,
+     "selector": "0xd3ab058e",
+     "view": false
+    },
+    "revokeVote(uint256)": {
+     "elementary": true,
+     "file": "Governance.sol",
+     "payable": false,
+     "selector": "0xf73a8b4a",
+     "view": false
+    },
+    "sharePeriodDuration()": {
+     "elementary": true,
+     "file": "interfaces/IGovernance.sol",
+     "payable": false,
+     "selector": "0x945068e0",
+     "view": true
+    },
+    "transferVote(address)": {
+     "elementary": true,
+     "file": "Governance.sol",
+     "payable": false,
+     "selector": "0x2efa6c1d",
+     "view": false
+    },
+    "unclaimedRewardOf(address)": {
+     "elementary": true,
+     "file": "Governance.sol",
+     "payable": false,
+     "selector": "0x73c7fbe9",
+     "view": true
+    },
+    "vote(address)": {
+     "elementary": true,
+     "file": "Governance.sol",
+     "payable": true,
+     "selector": "0x6dd7d8ea",
+     "view": false
+    },
+    "withdrawRegisterFee()": {
+     "elementary": true,
+     "file": "Governance.sol",
+     "payable": false,
+     "selector": "0x61190533",
+     "view": false
+    }
+   }
+  },
+  "KeyManagement": {
+   "address": "0x1212000000000000000000000000000000000008",
+   "file": "bane-labs/go-ethereum contracts/solidity/KeyManagementV1.sol",
+   "functions": {
+    "ZK_VERSION()": {
+     "elementary": true,
+     "file": "interfaces/IKeyManagement.sol",
+     "payable": false,
+     "selector": "0x604a0902",
+     "view": true
+    },
+    "aggregatedCommitments(uint256)": {
+     "elementary": true,
+     "file": "interfaces/IKeyManagement.sol",
+     "payable": false,
+     "selector": "0x8f560076",
+     "view": true
+    },
+    "getReshareMsgs(uint256,uint256)": {
+     "elementary": true,
+     "file": "KeyManagementV1.sol",
+     "payable": false,
+     "selector": "0x0efa69bd",
+     "view": true
+    },
+    "getShareMsgs(uint256,uint256)": {
+     "elementary": true,
+     "file": "KeyManagementV1.sol",
+     "payable": false,
+     "selector": "0x13b7e908",
+     "view": true
+    },
+    "indexCurrentNeedRecovering()": {
+     "elementary": true,
+     "file": "KeyManagementV1.sol",
+     "payable": false,
+     "selector": "0xa73a5de7",
+     "view": true
+    },
+    "indexOfResharing(address)": {
+     "elementary": true,
+     "file": "KeyManagementV1.sol",
+     "payable": false,
+     "selector": "0x7fb7b629",
+     "view": true
+    },
+    "indexOfSharing(address)": {
+     "elementary": true,
+     "file": "KeyManagementV1.sol",
+     "payable": false,
+     "selector": "0xf272cc2b",
+     "view": true
+    },
+    "isRoundNumberIncreased(uint256,uint256)": {
+     "elementary": true,
+     "file": "KeyManagementV1.sol",
+     "payable": false,
+     "selector": "0xa9ee635b",
+     "view": true
+    },
+    "isShareReady()": {
+     "elementary": true,
+     "file": "KeyManagementV1.sol",
+     "payable": false,
+     "selector": "0x3c86eb2a",
+     "view": true
+    },
+    "messagePubkeys(address)": {
+     "elementary": true,
+     "file": "interfaces/IKeyManagement.sol",
+     "payable": false,
+     "selector": "0xba67e139",
+     "view": true
+    },
+    "numberAndThreshold()": {
+     "elementary": true,
+     "file": "KeyManagementV1.sol",
+     "payable": false,
+     "selector": "0x14576c18",
+     "view": true
+    },
+    "onPersistV2()": {
+     "elementary": true,
+     "file": "KeyManagementV1.sol",
+     "payable": false,
+     "selector": "0xf46754a1",
+     "view": false
+    },
+    "recover(uint256[],bytes[],uint256[8],uint256[2],uint256[2])": {
+     "elementary": true,
+     "file": "KeyManagementV1.sol",
+     "payable": false,
+     "selector": "0x1ae3feed",
+     "view": false
+    },
+    "recoverMsgs(uint256,uint256,uint256)": {
+     "elementary": true,
+     "file": "interfaces/IKeyManagement.sol",
+     "payable": false,
+     "selector": "0x8ea4ca8b",
+     "view": true
+    },
+    "registerMessageKey(address,bytes)": {
+     "elementary": true,
+     "file": "KeyManagementV1.sol",
+     "payable": false,
+     "selector": "0x39154925",
+     "view": false
+    },
+    "reshare(bytes,bytes[],uint256[8],uint256[2],uint256[2])": {
+     "elementary": true,
+     "file": "KeyManagementV1.sol",
+     "payable": false,
+     "selector": "0x1d619b13",
+     "view": false
+    },
+    "reshareRecovered(bytes,bytes[],uint256[8],uint256[2],uint256[2])": {
+     "elementary": true,
+     "file": "KeyManagementV1.sol",
+     "payable": false,
+     "selector": "0x15e70aa5",
+     "view": false
+    },
+    "roundNumber()": {
+     "elementary": true,
+     "file": "interfaces/IKeyManagement.sol",
+     "payable": false,
+     "selector": "0x4e2786fb",
+     "view": true
+    },
+    "rpvsses(uint256,uint256)": {
+     "elementary": true,
+     "file": "interfaces/IKeyManagement.sol",
+     "payable": false,
+     "selector": "0xd0653b3b",
+     "view": true
+    },
+    "share(bytes,bytes[],uint256[8],uint256[2],uint256[2])": {
+     "elementary": true,
+     "file": "KeyManagementV1.sol",
+     "payable": false,
+     "selector": "0xa86e37d3",
+     "view": false
+    },
+    "sharedPubs(uint256,uint256)": {
+     "elementary": true,
+     "file": "interfaces/IKeyManagement.sol",
+     "payable": false,
+     "selector": "0x5aeafab7",
+     "view": true
+    },
+    "spvsses(uint256,uint256)": {
+     "elementary": true,
+     "file": "interfaces/IKeyManagement.sol",
+     "payable": false,
+     "selector": "0x76a38053",
+     "view": true
+    }
+   }
+  },
+  "MessageBridge": {
+   "address": "0x1212000000000000000000000000000000000009",
+   "file": "bane-labs/bridge-evm-contracts contracts/messageBridge/MessageBridge.sol",
+   "functions": {
+    "evmToNeoState()": {
+     "elementary": true,
+     "file": "messageBridge/AMBStorage.sol",
+     "payable": false,
+     "selector": "0xc7cc80e4",
+     "view": true
+    },
+    "executeMessage(uint256)": {
+     "elementary": true,
+     "file": "messageBridge/MessageBridge.sol",
+     "payable": true,
+     "selector": "0xbefc574b",
+     "view": false
+    },
+    "executingPaused()": {
+     "elementary": true,
+     "file": "messageBridge/AMBStorage.sol",
+     "payable": false,
+     "selector": "0x371e2e92",
+     "view": true
+    },
+    "executionManager()": {
+     "elementary": true,
+     "file": "messageBridge/AMBStorage.sol",
+     "payable": false,
+     "selector": "0x483abb9f",
+     "view": true
+    },
+    "executionWindowSeconds()": {
+     "elementary": true,
+     "file": "messageBridge/AMBStorage.sol",
+     "payable": false,
+     "selector": "0xdf665f8d",
+     "view": true
+    },
+    "getEvmExecutableState(uint256)": {
+     "elementary": true,
+     "file": "messageBridge/AMBStorage.sol",
+     "payable": false,
+     "selector": "0x27aa6623",
+     "view": true
+    },
+    "getEvmExecutionResult(uint256)": {
+     "elementary": true,
+     "file": "messageBridge/MessageBridge.sol",
+     "payable": false,
+     "selector": "0xee618a35",
+     "view": true
+    },
+    "getEvmMessage(uint256)": {
+     "elementary": true,
+     "file": "messageBridge/AMBStorage.sol",
+     "payable": false,
+     "selector": "0x352889b1",
+     "view": true
+    },
+    "getExecutableState(uint256)": {
+     "elementary": true,
+     "file": "messageBridge/MessageBridge.sol",
+     "payable": false,
+     "selector": "0xb3e7fb53",
+     "view": true
+    },
+    "getNeoExecutionResult(uint256)": {
+     "elementary": true,
+     "file": "messageBridge/MessageBridge.sol",
+     "payable": false,
+     "selector": "0xa5100571",
+     "view": true
+    },
+    "getNeoExecutionResultNonce(uint256)": {
+     "elementary": true,
+     "file": "messageBridge/AMBStorage.sol",
+     "payable": false,
+     "selector": "0x9268388a",
+     "view": true
+    },
+    "initialize(address,uint256,uint256,uint256,uint256)": {
+     "elementary": true,
+     "file": "messageBridge/MessageBridge.sol",
+     "payable": false,
+     "selector": "0xf92ad219",
+     "view": false
+    },
+    "management()": {
+     "elementary": true,
+     "file": "messageBridge/AMBStorage.sol",
+     "payable": false,
+     "selector": "0x88a8d602",
+     "view": true
+    },
+    "maxMessageSize()": {
+     "elementary": true,
+     "file": "messageBridge/AMBStorage.sol",
+     "payable": false,
+     "selector": "0xab9ec22c",
+     "view": true
+    },
+    "maxNrMessages()": {
+     "elementary": true,
+     "file": "messageBridge/AMBStorage.sol",
+     "payable": false,
+     "selector": "0x464bbb1c",
+     "view": true
+    },
+    "messageBridgePaused()": {
+     "elementary": true,
+     "file": "messageBridge/AMBStorage.sol",
+     "payable": false,
+     "selector": "0x94211a23",
+     "view": true
+    },
+    "messageBridgeState()": {
+     "elementary": true,
+     "file": "messageBridge/AMBStorage.sol",
+     "payable": false,
+     "selector": "0x9475b5b6",
+     "view": true
+    },
+    "neoToEvmState()": {
+     "elementary": true,
+     "file": "messageBridge/AMBStorage.sol",
+     "payable": false,
+     "selector": "0xb81d7598",
+     "view": true
+    },
+    "pause()": {
+     "elementary": true,
+     "file": "messageBridge/MessageBridge.sol",
+     "payable": false,
+     "selector": "0x8456cb59",
+     "view": false
+    },
+    "pauseExecuting()": {
+     "elementary": true,
+     "file": "messageBridge/MessageBridge.sol",
+     "payable": false,
+     "selector": "0x87019509",
+     "view": false
+    },
+    "pauseSending()": {
+     "elementary": true,
+     "file": "messageBridge/MessageBridge.sol",
+     "payable": false,
+     "selector": "0xd77938e4",
+     "view": false
+    },
+    "sendExecutableMessage(bytes,bool)": {
+     "elementary": true,
+     "file": "messageBridge/MessageBridge.sol",
+     "payable": true,
+     "selector": "0xfc881354",
+     "view": false
+    },
+    "sendResultMessage(uint256)": {
+     "elementary": true,
+     "file": "messageBridge/MessageBridge.sol",
+     "payable": true,
+     "selector": "0x8910d653",
+     "view": false
+    },
+    "sendStoreOnlyMessage(bytes)": {
+     "elementary": true,
+     "file": "messageBridge/MessageBridge.sol",
+     "payable": true,
+     "selector": "0x06f1e1bd",
+     "view": false
+    },
+    "sendingFee()": {
+     "elementary": true,
+     "file": "messageBridge/AMBStorage.sol",
+     "payable": false,
+     "selector": "0xaf5c4ca6",
+     "view": true
+    },
+    "sendingPaused()": {
+     "elementary": true,
+     "file": "messageBridge/AMBStorage.sol",
+     "payable": false,
+     "selector": "0x34fa029a",
+     "view": true
+    },
+    "setExecutionManager(address)": {
+     "elementary": true,
+     "file": "messageBridge/MessageBridge.sol",
+     "payable": false,
+     "selector": "0x1381ba4d",
+     "view": false
+    },
+    "setExecutionWindowSeconds(uint256)": {
+     "elementary": true,
+     "file": "messageBridge/MessageBridge.sol",
+     "payable": false,
+     "selector": "0x07d4d480",
+     "view": false
+    },
+    "setMaxMessageSize(uint256)": {
+     "elementary": true,
+     "file": "messageBridge/MessageBridge.sol",
+     "payable": false,
+     "selector": "0x6ad3257e",
+     "view": false
+    },
+    "setMaxNrMessages(uint256)": {
+     "elementary": true,
+     "file": "messageBridge/MessageBridge.sol",
+     "payable": false,
+     "selector": "0x092a7138",
+     "view": false
+    },
+    "setSendingFee(uint256)": {
+     "elementary": true,
+     "file": "messageBridge/MessageBridge.sol",
+     "payable": false,
+     "selector": "0x17365cd7",
+     "view": false
+    },
+    "storeMessages(bytes32,BridgeLib.Signature[],AMBTypes.MessageData[])": {
+     "elementary": false,
+     "file": "messageBridge/MessageBridge.sol",
+     "payable": false,
+     "selector": "n/a (struct/enum/contract type)",
+     "view": false
+    },
+    "unclaimedFees()": {
+     "elementary": true,
+     "file": "messageBridge/AMBStorage.sol",
+     "payable": false,
+     "selector": "0x734d8287",
+     "view": true
+    },
+    "unpause()": {
+     "elementary": true,
+     "file": "messageBridge/MessageBridge.sol",
+     "payable": false,
+     "selector": "0x3f4ba83a",
+     "view": false
+    },
+    "unpauseExecuting()": {
+     "elementary": true,
+     "file": "messageBridge/MessageBridge.sol",
+     "payable": false,
+     "selector": "0x0c5f22c1",
+     "view": false
+    },
+    "unpauseSending()": {
+     "elementary": true,
+     "file": "messageBridge/MessageBridge.sol",
+     "payable": false,
+     "selector": "0xe7a64a80",
+     "view": false
+    }
+   }
+  },
+  "Policy": {
+   "address": "0x1212000000000000000000000000000000000002",
+   "file": "bane-labs/go-ethereum contracts/solidity/Policy.sol",
+   "functions": {
+    "addBlackList(address)": {
+     "elementary": true,
+     "file": "Policy.sol",
+     "payable": false,
+     "selector": "0x0ecb93c0",
+     "view": false
+    },
+    "baseFee()": {
+     "elementary": true,
+     "file": "interfaces/IPolicy.sol",
+     "payable": false,
+     "selector": "0x6ef25c3a",
+     "view": true
+    },
+    "getCandidateLimit()": {
+     "elementary": true,
+     "file": "Policy.sol",
+     "payable": false,
+     "selector": "0x6f7f8b70",
+     "view": true
+    },
+    "isBlackListed(address)": {
+     "elementary": true,
+     "file": "interfaces/IPolicy.sol",
+     "payable": false,
+     "selector": "0xe47d6060",
+     "view": true
+    },
+    "maxEnvelopeGasLimit()": {
+     "elementary": true,
+     "file": "interfaces/IPolicy.sol",
+     "payable": false,
+     "selector": "0x490d41eb",
+     "view": true
+    },
+    "maxEnvelopesPerBlock()": {
+     "elementary": true,
+     "file": "interfaces/IPolicy.sol",
+     "payable": false,
+     "selector": "0x59d9bbf0",
+     "view": true
+    },
+    "minGasTipCap()": {
+     "elementary": true,
+     "file": "interfaces/IPolicy.sol",
+     "payable": false,
+     "selector": "0xc8ad845f",
+     "view": true
+    },
+    "removeBlackList(address)": {
+     "elementary": true,
+     "file": "Policy.sol",
+     "payable": false,
+     "selector": "0xe4997dc5",
+     "view": false
+    },
+    "setBaseFee(uint256)": {
+     "elementary": true,
+     "file": "Policy.sol",
+     "payable": false,
+     "selector": "0x46860698",
+     "view": false
+    },
+    "setCandidateLimit(uint256)": {
+     "elementary": true,
+     "file": "Policy.sol",
+     "payable": false,
+     "selector": "0x8997d2e5",
+     "view": false
+    },
+    "setEnvelopeFee(uint256)": {
+     "elementary": true,
+     "file": "Policy.sol",
+     "payable": false,
+     "selector": "0x454d0bc6",
+     "view": false
+    },
+    "setMaxEnvelopeGasLimit(uint256)": {
+     "elementary": true,
+     "file": "Policy.sol",
+     "payable": false,
+     "selector": "0xcdbac404",
+     "view": false
+    },
+    "setMaxEnvelopesPerBlock(uint256)": {
+     "elementary": true,
+     "file": "Policy.sol",
+     "payable": false,
+     "selector": "0x4d8c295d",
+     "view": false
+    },
+    "setMinGasTipCap(uint256)": {
+     "elementary": true,
+     "file": "Policy.sol",
+     "payable": false,
+     "selector": "0x0b9076eb",
+     "view": false
+    },
+    "setSponsorRate(uint256)": {
+     "elementary": true,
+     "file": "Policy.sol",
+     "payable": false,
+     "selector": "0x9c02ec09",
+     "view": false
+    },
+    "sponsorRate()": {
+     "elementary": true,
+     "file": "interfaces/IPolicy.sol",
+     "payable": false,
+     "selector": "0xe3f9e352",
+     "view": true
+    }
+   }
+  },
+  "Treasury": {
+   "address": "0x1212000000000000000000000000000000000006",
+   "file": "bane-labs/go-ethereum contracts/solidity/Treasury.sol",
+   "functions": {
+    "fundBridge(uint256)": {
+     "elementary": true,
+     "file": "Treasury.sol",
+     "payable": false,
+     "selector": "0x0558839d",
+     "view": false
+    }
+   }
+  }
+ },
+ "rpc_csharp": {
+  "calculatenetworkfee": {
+   "plugin": "RpcServer",
+   "src": "plugins/RpcServer/RpcServer.Wallet.cs"
+  },
+  "canceltransaction": {
+   "plugin": "RpcServer",
+   "src": "plugins/RpcServer/RpcServer.Wallet.cs"
+  },
+  "closewallet": {
+   "plugin": "RpcServer",
+   "src": "plugins/RpcServer/RpcServer.Wallet.cs"
+  },
+  "dumpprivkey": {
+   "plugin": "RpcServer",
+   "src": "plugins/RpcServer/RpcServer.Wallet.cs"
+  },
+  "findstates": {
+   "plugin": "StateService",
+   "src": "plugins/StateService/StatePlugin.cs"
+  },
+  "findstorage": {
+   "plugin": "RpcServer",
+   "src": "plugins/RpcServer/RpcServer.Blockchain.cs"
+  },
+  "getapplicationlog": {
+   "plugin": "ApplicationLogs",
+   "src": "plugins/ApplicationLogs/LogReader.cs"
+  },
+  "getbestblockhash": {
+   "plugin": "RpcServer",
+   "src": "plugins/RpcServer/RpcServer.Blockchain.cs"
+  },
+  "getblock": {
+   "plugin": "RpcServer",
+   "src": "plugins/RpcServer/RpcServer.Blockchain.cs"
+  },
+  "getblockcount": {
+   "plugin": "RpcServer",
+   "src": "plugins/RpcServer/RpcServer.Blockchain.cs"
+  },
+  "getblockhash": {
+   "plugin": "RpcServer",
+   "src": "plugins/RpcServer/RpcServer.Blockchain.cs"
+  },
+  "getblockheader": {
+   "plugin": "RpcServer",
+   "src": "plugins/RpcServer/RpcServer.Blockchain.cs"
+  },
+  "getblockheadercount": {
+   "plugin": "RpcServer",
+   "src": "plugins/RpcServer/RpcServer.Blockchain.cs"
+  },
+  "getcandidates": {
+   "plugin": "RpcServer",
+   "src": "plugins/RpcServer/RpcServer.Blockchain.cs"
+  },
+  "getcommittee": {
+   "plugin": "RpcServer",
+   "src": "plugins/RpcServer/RpcServer.Blockchain.cs"
+  },
+  "getconnectioncount": {
+   "plugin": "RpcServer",
+   "src": "plugins/RpcServer/RpcServer.Node.cs"
+  },
+  "getcontractstate": {
+   "plugin": "RpcServer",
+   "src": "plugins/RpcServer/RpcServer.Blockchain.cs"
+  },
+  "getnativecontracts": {
+   "plugin": "RpcServer",
+   "src": "plugins/RpcServer/RpcServer.Blockchain.cs"
+  },
+  "getnep11balances": {
+   "plugin": "TokensTracker",
+   "src": "plugins/TokensTracker/Trackers/NEP-11/Nep11Tracker.cs"
+  },
+  "getnep11properties": {
+   "plugin": "TokensTracker",
+   "src": "plugins/TokensTracker/Trackers/NEP-11/Nep11Tracker.cs"
+  },
+  "getnep11transfers": {
+   "plugin": "TokensTracker",
+   "src": "plugins/TokensTracker/Trackers/NEP-11/Nep11Tracker.cs"
+  },
+  "getnep17balances": {
+   "plugin": "TokensTracker",
+   "src": "plugins/TokensTracker/Trackers/NEP-17/Nep17Tracker.cs"
+  },
+  "getnep17transfers": {
+   "plugin": "TokensTracker",
+   "src": "plugins/TokensTracker/Trackers/NEP-17/Nep17Tracker.cs"
+  },
+  "getnewaddress": {
+   "plugin": "RpcServer",
+   "src": "plugins/RpcServer/RpcServer.Wallet.cs"
+  },
+  "getnextblockvalidators": {
+   "plugin": "RpcServer",
+   "src": "plugins/RpcServer/RpcServer.Blockchain.cs"
+  },
+  "getpeers": {
+   "plugin": "RpcServer",
+   "src": "plugins/RpcServer/RpcServer.Node.cs"
+  },
+  "getpendingvaliduntilrelay": {
+   "plugin": "DeferredRelay",
+   "src": "plugins/DeferredRelay/DeferredRelayPlugin.cs"
+  },
+  "getproof": {
+   "plugin": "StateService",
+   "src": "plugins/StateService/StatePlugin.cs"
+  },
+  "getrawmempool": {
+   "plugin": "RpcServer",
+   "src": "plugins/RpcServer/RpcServer.Blockchain.cs"
+  },
+  "getrawpendingtx": {
+   "plugin": "DeferredRelay",
+   "src": "plugins/DeferredRelay/DeferredRelayPlugin.cs"
+  },
+  "getrawtransaction": {
+   "plugin": "RpcServer",
+   "src": "plugins/RpcServer/RpcServer.Blockchain.cs"
+  },
+  "getstate": {
+   "plugin": "StateService",
+   "src": "plugins/StateService/StatePlugin.cs"
+  },
+  "getstateheight": {
+   "plugin": "StateService",
+   "src": "plugins/StateService/StatePlugin.cs"
+  },
+  "getstateroot": {
+   "plugin": "StateService",
+   "src": "plugins/StateService/StatePlugin.cs"
+  },
+  "getstorage": {
+   "plugin": "RpcServer",
+   "src": "plugins/RpcServer/RpcServer.Blockchain.cs"
+  },
+  "gettransactionheight": {
+   "plugin": "RpcServer",
+   "src": "plugins/RpcServer/RpcServer.Blockchain.cs"
+  },
+  "getunclaimedgas": {
+   "plugin": "RpcServer",
+   "src": "plugins/RpcServer/RpcServer.SmartContract.cs"
+  },
+  "getversion": {
+   "plugin": "RpcServer",
+   "src": "plugins/RpcServer/RpcServer.Node.cs"
+  },
+  "getwalletbalance": {
+   "plugin": "RpcServer",
+   "src": "plugins/RpcServer/RpcServer.Wallet.cs"
+  },
+  "getwalletunclaimedgas": {
+   "plugin": "RpcServer",
+   "src": "plugins/RpcServer/RpcServer.Wallet.cs"
+  },
+  "importprivkey": {
+   "plugin": "RpcServer",
+   "src": "plugins/RpcServer/RpcServer.Wallet.cs"
+  },
+  "invokecontractverify": {
+   "plugin": "RpcServer",
+   "src": "plugins/RpcServer/RpcServer.Wallet.cs"
+  },
+  "invokefunction": {
+   "plugin": "RpcServer",
+   "src": "plugins/RpcServer/RpcServer.SmartContract.cs"
+  },
+  "invokescript": {
+   "plugin": "RpcServer",
+   "src": "plugins/RpcServer/RpcServer.SmartContract.cs"
+  },
+  "listaddress": {
+   "plugin": "RpcServer",
+   "src": "plugins/RpcServer/RpcServer.Wallet.cs"
+  },
+  "listplugins": {
+   "plugin": "RpcServer",
+   "src": "plugins/RpcServer/RpcServer.Utilities.cs"
+  },
+  "openwallet": {
+   "plugin": "RpcServer",
+   "src": "plugins/RpcServer/RpcServer.Wallet.cs"
+  },
+  "relay": {
+   "plugin": "RpcServer",
+   "src": "plugins/RpcServer/RpcServer.Node.cs"
+  },
+  "sendfrom": {
+   "plugin": "RpcServer",
+   "src": "plugins/RpcServer/RpcServer.Wallet.cs"
+  },
+  "sendmany": {
+   "plugin": "RpcServer",
+   "src": "plugins/RpcServer/RpcServer.Wallet.cs"
+  },
+  "sendrawtransaction": {
+   "plugin": "RpcServer",
+   "src": "plugins/RpcServer/RpcServer.Node.cs"
+  },
+  "sendtoaddress": {
+   "plugin": "RpcServer",
+   "src": "plugins/RpcServer/RpcServer.Wallet.cs"
+  },
+  "sign": {
+   "plugin": "RpcServer",
+   "src": "plugins/RpcServer/RpcServer.Wallet.cs"
+  },
+  "signmsg": {
+   "plugin": "RpcServer",
+   "src": "plugins/RpcServer/RpcServer.Wallet.cs"
+  },
+  "submitblock": {
+   "plugin": "RpcServer",
+   "src": "plugins/RpcServer/RpcServer.Node.cs"
+  },
+  "submitoracleresponse": {
+   "plugin": "OracleService",
+   "src": "plugins/OracleService/OracleService.cs"
+  },
+  "terminatesession": {
+   "plugin": "RpcServer",
+   "src": "plugins/RpcServer/RpcServer.SmartContract.cs"
+  },
+  "traverseiterator": {
+   "plugin": "RpcServer",
+   "src": "plugins/RpcServer/RpcServer.SmartContract.cs"
+  },
+  "validateaddress": {
+   "plugin": "RpcServer",
+   "src": "plugins/RpcServer/RpcServer.Utilities.cs"
+  },
+  "verifymsg": {
+   "plugin": "RpcServer",
+   "src": "plugins/RpcServer/RpcServer.Wallet.cs"
+  },
+  "verifyproof": {
+   "plugin": "StateService",
+   "src": "plugins/StateService/StatePlugin.cs"
+  }
+ },
+ "rpc_neogo": {
+  "calculatenetworkfee": {
+   "ws_only": false
+  },
+  "findstates": {
+   "ws_only": false
+  },
+  "findstorage": {
+   "ws_only": false
+  },
+  "findstoragehistoric": {
+   "ws_only": false
+  },
+  "getapplicationlog": {
+   "ws_only": false
+  },
+  "getbestblockhash": {
+   "ws_only": false
+  },
+  "getblock": {
+   "ws_only": false
+  },
+  "getblockcount": {
+   "ws_only": false
+  },
+  "getblockhash": {
+   "ws_only": false
+  },
+  "getblockheader": {
+   "ws_only": false
+  },
+  "getblockheadercount": {
+   "ws_only": false
+  },
+  "getblocknotifications": {
+   "ws_only": false
+  },
+  "getblocksysfee": {
+   "ws_only": false
+  },
+  "getcandidates": {
+   "ws_only": false
+  },
+  "getcommittee": {
+   "ws_only": false
+  },
+  "getconnectioncount": {
+   "ws_only": false
+  },
+  "getcontractstate": {
+   "ws_only": false
+  },
+  "getnativecontracts": {
+   "ws_only": false
+  },
+  "getnep11balances": {
+   "ws_only": false
+  },
+  "getnep11properties": {
+   "ws_only": false
+  },
+  "getnep11transfers": {
+   "ws_only": false
+  },
+  "getnep17balances": {
+   "ws_only": false
+  },
+  "getnep17transfers": {
+   "ws_only": false
+  },
+  "getnextblockvalidators": {
+   "ws_only": false
+  },
+  "getpeers": {
+   "ws_only": false
+  },
+  "getproof": {
+   "ws_only": false
+  },
+  "getrawmempool": {
+   "ws_only": false
+  },
+  "getrawnotarypool": {
+   "ws_only": false
+  },
+  "getrawnotarytransaction": {
+   "ws_only": false
+  },
+  "getrawtransaction": {
+   "ws_only": false
+  },
+  "getstate": {
+   "ws_only": false
+  },
+  "getstateheight": {
+   "ws_only": false
+  },
+  "getstateroot": {
+   "ws_only": false
+  },
+  "getstorage": {
+   "ws_only": false
+  },
+  "getstoragehistoric": {
+   "ws_only": false
+  },
+  "gettransactionheight": {
+   "ws_only": false
+  },
+  "getunclaimedgas": {
+   "ws_only": false
+  },
+  "getversion": {
+   "ws_only": false
+  },
+  "invokecontainedscript": {
+   "ws_only": false
+  },
+  "invokecontractverify": {
+   "ws_only": false
+  },
+  "invokecontractverifyhistoric": {
+   "ws_only": false
+  },
+  "invokefunction": {
+   "ws_only": false
+  },
+  "invokefunctionhistoric": {
+   "ws_only": false
+  },
+  "invokescript": {
+   "ws_only": false
+  },
+  "invokescripthistoric": {
+   "ws_only": false
+  },
+  "sendrawtransaction": {
+   "ws_only": false
+  },
+  "submitblock": {
+   "ws_only": false
+  },
+  "submitnotaryrequest": {
+   "ws_only": false
+  },
+  "submitoracleresponse": {
+   "ws_only": false
+  },
+  "subscribe": {
+   "ws_only": true
+  },
+  "terminatesession": {
+   "ws_only": false
+  },
+  "traverseiterator": {
+   "ws_only": false
+  },
+  "unsubscribe": {
+   "ws_only": true
+  },
+  "validateaddress": {
+   "ws_only": false
+  },
+  "verifyproof": {
+   "ws_only": false
+  }
+ },
+ "sources": {
+  "bridge": "message-bridge/1.0.0 a70b698 2025-11-19",
+  "neo": "v3.11.3 f63b141 2026-11-26",
+  "neo-go": "v0.124.0",
+  "neo-node": "v3.11.3 832f61d 2026-11-30",
+  "neox-geth": "v0.7.0 0e43a82 2026-11-25"
+ }
+}

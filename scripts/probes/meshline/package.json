@@ -1,0 +1,12 @@
+{
+  "name": "meshline-probe",
+  "private": true,
+  "type": "module",
+  "description": "Probes: Meshline messaging between two of your own throwaway accounts, and which wallet signature formats Meshline accepts",
+  "engines": { "node": ">=24" },
+  "dependencies": {
+    "@meshline/sdk": "0.1.0-alpha.8",
+    "@meshline/storage-node": "0.1.0-alpha.8",
+    "@meshline/transport-node": "0.1.0-alpha.8"
+  }
+}

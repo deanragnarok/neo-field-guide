@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neo X guestbook</title>
+<script>
+  // EIP-6963 wallet discovery, started as early as possible (a classic script in <head>): wallets answer
+  // eip6963:requestProvider and may also announce on their own. window.ethereum is the fallback.
+  window.__wallets = [];
+  window.addEventListener("eip6963:announceProvider", (e) => {
+    const d = e.detail;
+    if (d?.provider && !window.__wallets.some((w) => w.info?.uuid === d.info?.uuid)) window.__wallets.push(d);
+    window.dispatchEvent(new Event("wallets-changed"));
+  });
+  window.dispatchEvent(new Event("eip6963:requestProvider"));
+</script>
+<!-- viem is bundled once into vendor/viem.js, WalletConnect into vendor/walletconnect.js (`cd ../test && npm install && npm run vendor`). -->
+<script type="importmap">{ "imports": { "viem": "./vendor/viem.js" } }</script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Guestbook <span class="muted" id="netLabel"></span></h1>
+  <div class="row">
+    <select id="walletSel" aria-label="Wallet"></select>
+    <button id="connect">Connect wallet</button>
+    <button id="disconnect" hidden>Disconnect</button>
+    <span id="account" class="mono muted"></span>
+  </div>
+  <!-- WalletConnect pairing: shown while waiting for a phone wallet to scan (walletconnect.js). -->
+  <div id="wcBox" class="wc" hidden>
+    <p>Scan with <b>MetaMask mobile</b> (or another WalletConnect wallet) and approve the connection. On the same device, copy the link into the wallet instead.</p>
+    <div id="wcQr" aria-label="WalletConnect QR code"></div>
+    <div class="row">
+      <input id="wcUri" class="mono" readonly aria-label="WalletConnect link">
+      <button id="wcCopy" type="button">Copy link</button>
+      <button id="wcCancel" type="button">Cancel</button>
+    </div>
+  </div>
+  <p id="netWarn" class="warn" hidden>
+    <span id="netWarnText"></span>
+    <button id="switchNet">Switch network</button>
+  </p>
+</header>
+
+<section>
+  <h2>Contract</h2>
+  <dl class="grid">
+    <dt>Address</dt><dd class="mono" id="contract"></dd>
+    <dt>Entries</dt><dd id="count">–</dd>
+    <dt>Minimum tip</dt><dd id="minTip">–</dd>
+    <dt>Tips held</dt><dd id="held">–</dd>
+    <dt>Owner</dt><dd class="mono" id="owner">–</dd>
+    <dt>Your balance</dt><dd id="balance">–</dd>
+    <dt>Read via</dt><dd class="mono muted" id="rpcUsed">–</dd>
+  </dl>
+  <button id="refresh">Refresh</button>
+</section>
+
+<section>
+  <h2>Sign the guestbook</h2>
+  <form id="signForm">
+    <label>Message <textarea id="message" rows="2" maxlength="400" placeholder="Hello from Neo X" required></textarea></label>
+    <span class="muted" id="msgLen">0 / 280 bytes</span>
+    <label>Tip (GAS) <input id="tip" inputmode="decimal" autocomplete="off" placeholder="0.001" required></label>
+    <button id="send" type="submit" disabled>Sign</button>
+  </form>
+  <p id="status" data-state="idle" class="muted">Connect a wallet to sign. Reading works without one.</p>
+</section>
+
+<section id="ownerBox" hidden>
+  <h2>Owner</h2>
+  <button id="withdraw">Withdraw all tips to my account</button>
+</section>
+
+<section>
+  <h2>Entries <span class="muted" id="eventsNote"></span></h2>
+  <table>
+    <thead><tr><th>#</th><th>Block</th><th>Author</th><th>Tip (GAS)</th><th>Message</th><th>Tx</th></tr></thead>
+    <tbody id="events"></tbody>
+  </table>
+</section>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

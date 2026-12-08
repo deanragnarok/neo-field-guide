@@ -1,0 +1,11 @@
+{
+  "name": "bridge-relay-probe",
+  "private": true,
+  "type": "module",
+  "description": "Hand relay for AxLabs/neox-bridge-devnet (no relayer is public): signs bridge roots with the devnet's public validator wallets. Devnet only.",
+  "dependencies": {
+    "@cityofzion/neon-js": "^5.10.1",
+    "viem": "^2.58.8",
+    "tsx": "^4.23.15"
+  }
+}

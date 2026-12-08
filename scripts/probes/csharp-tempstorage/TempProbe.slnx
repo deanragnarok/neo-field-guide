@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="TempProbe.UnitTests/TempProbe.UnitTests.csproj" />
+  <Project Path="TempProbe/TempProbe.csproj" />
+</Solution>

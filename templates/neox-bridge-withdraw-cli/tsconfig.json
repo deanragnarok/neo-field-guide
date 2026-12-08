@@ -1,0 +1,7 @@
+{
+  "compilerOptions": {
+    "strict": true, "module": "nodenext", "target": "es2022", "skipLibCheck": true,
+    "types": ["node"], "noEmit": true
+  },
+  "files": ["withdraw.ts"]
+}

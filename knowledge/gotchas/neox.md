@@ -1,0 +1,159 @@
+# Gotchas: Neo X: chain, Foundry, viem, ERC-8004
+
+Read this when the task involves any Neo X (EVM) contract, script or client. Read the core list in [`../gotchas.md`](../gotchas.md) first.
+
+Each entry: **Gotcha** (symptom and cause) → **Fix** → **Confirmed** (how and when it was checked). G-numbers never change; [`index.md`](index.md) finds any of them.
+
+**Also relevant, in other files:** [G6](../gotchas.md#g6), [G7](../gotchas.md#g7), [G66](../gotchas.md#g66).
+
+<a id="g14"></a>
+### G14 · Neo X
+**Gotcha:** Chainlist and some third-party docs list the block gas limit as 30,000,000.
+
+**Fix:** Live value is **60,000,000** on MainNet and TestNet. Read it from `eth_getBlockByNumber` rather than trusting chain registries.
+
+**Confirmed:** Live RPC, 2026-11-17
+
+<a id="g16"></a>
+### G16 · Neo X
+**Gotcha:** `web3_clientVersion` reports the Neo X release (`v0.6.2`), not the upstream geth version, so it can't tell you the EVM fork.
+
+**Fix:** Read the fork schedule from the node repo's `config/genesis_{mainnet,testnet}.json` (`cancunTime`, `pragueTime`, `osakaTime`).
+
+**Confirmed:** Live RPC + node source, 2026-11-18
+
+<a id="g35"></a>
+### G35 · Neo X
+**Gotcha:** The docs list Multicall3 at non-canonical addresses (MainNet `0xD6010D102015fEa9cB3a9AbFBB51994c0Fd6E672`, TestNet `0x82096F92248dF7afDdef72E545F06e5be0cf0F99`). The **canonical `0xcA11bde05977b3631167028862bE2a173976CA11` is also deployed** on both networks (3,808 bytes of code), so libraries that assume it work.
+
+**Fix:** Either works. Prefer the canonical address for library compatibility.
+
+**Confirmed:** Live `eth_getCode`, MainNet + T4, 2026-11-18
+
+<a id="g36"></a>
+### G36 · Neo X
+**Gotcha:** viem's built-in `neoxT4` chain uses RPC `https://testnet.rpc.banelabs.org/`, which isn't in the official docs list.
+
+**Fix:** **Verified working** (returns chain id 12227332). No override needed. The docs RPCs (`neoxt4seed1-3.ngd.network`) also work.
+
+**Confirmed:** Live RPC, 2026-11-18
+
+<a id="g37"></a>
+### G37 · Neo X
+**Gotcha:** Observed MainNet block interval ≈ **9 s**, not the configured 5 s (`dbft.period`). TestNet ≈ 4.9 s.
+
+**Fix:** Never derive time from block counts. Use `block.timestamp`. Finality is still one block.
+
+**Confirmed:** Two live readings 335 s apart, 2026-11-17 (small sample). **Over a full week:** 68,045 MainNet blocks between 2026-11-30 and 2026-12-07 00:00 UTC = **8.89 s** average (boundary blocks 8,452,508 / 8,520,553, timestamps read with `cast block -f timestamp`); N3 MainNet the same week 190,101 blocks = 3.18 s.
+
+<a id="g59"></a>
+### G59 · Foundry
+**Gotcha:** **`forge create --with-gas-price` is rejected** (`error: unexpected argument '--with-gas-price' found`) in Foundry 1.9.0. That flag only exists on `forge script`. `forge create` and `cast send` take **`--gas-price`** (max fee per gas for EIP-1559 txs). Older Neo X snippets use `--with-gas-price` with `forge create`: change it to `--gas-price`.
+
+**Fix:** `forge create … --priority-gas-price 20gwei --gas-price 40gwei`. `forge script … --priority-gas-price 20gwei --with-gas-price 40gwei`. `cast send … --priority-gas-price 20gwei --gas-price 40gwei`.
+
+**Confirmed:** 2026-11-19, Foundry 1.9.0 (6056c58): error above, then deploy succeeded with `--gas-price`; flags checked in `forge create --help` / `forge script --help`
+
+<a id="g60"></a>
+### G60 · Neo X local testing
+**Gotcha:** **Anvil doesn't model Neo X's fee policy.** With `--block-base-fee-per-gas 20000000000` the base fee still falls block by block (EIP-1559 on empty blocks: 20 → ~17.6 → ~15.4 gwei), and a **1 gwei tip is accepted**. The same happens with `--fork-url` on T4. A tx that works locally can fail on Neo X with `transaction underpriced` (G7).
+
+**Fix:** Always pass the Neo X fee flags explicitly (tip ≥ 20 gwei, max fee ≥ 40 gwei) even locally, so the same commands work on T4. Don't use local gas *prices* as estimates; gas *used* matches. Cost on Neo X ≈ gasUsed × 40 gwei.
+
+**Confirmed:** 2026-11-19, anvil 1.9.0 with `--hardfork osaka`: plain and T4-fork runs, low-tip send status 1, effectiveGasPrice 16.4 gwei
+
+<a id="g75"></a>
+### G75 · Neo X / viem
+**Gotcha:** **`client.multicall()` throws on viem's Neo X chains**: `Chain "Neo X Testnet T4" does not support contract "multicall3".` (same for `neoxMainnet`). viem 2.58.4's `neoxMainnet`/`neoxT4` definitions have no `contracts.multicall3`, even though canonical Multicall3 is deployed on both (G35). `batch: { multicall: true }` doesn't throw; it silently falls back to one `eth_call` per read.
+
+**Fix:** Extend the chain: `{ ...neoxT4, contracts: { ...neoxT4.contracts, multicall3: { address: "0xcA11bde05977b3631167028862bE2a173976CA11" } } }`, or pass `multicallAddress` to each `multicall()` call. Fee estimation is fine: viem picked tip 20 gwei, max fee 44 gwei on both networks (it uses `eth_maxPriorityFeePerGas`, unlike `forge script`, G66).
+
+**Confirmed:** 2026-11-23, viem 2.58.4 (npm latest), live T4 + MainNet RPCs: stock chain throws, override and `multicallAddress` both return chain ids 12227332 / 47763. `scripts/verify_neox_erc721.sh` step 4
+
+<a id="g76"></a>
+### G76 · Foundry deps
+**Gotcha:** **A copied Foundry project doesn't restore its dependencies from `foundry.lock`.** `forge install` with no arguments reads `.gitmodules`, so in a copy without git it fails (`git submodule exited with code 128: fatal: not a git repository`), and after `git init` it fails with `pathspec … did not match any file(s) known to git`. `forge install <dep>` also fails outside a git repo. Matters for templates copied out of this repo (and for zips/`cp -R` of any project).
+
+**Fix:** In the copy: `git init`, then install the pinned tags explicitly, e.g. `forge install foundry-rs/forge-std@v1.17.0 OpenZeppelin/openzeppelin-contracts@v5.7.0`. Or `forge install --no-git <dep>@<tag>` (clones into `lib/` without submodules; worked). Don't run it inside another repo's subfolder unless you want submodules added to that repo. Foundry 1.10 doesn't need `--no-commit`.
+
+**Confirmed:** 2026-11-23, Foundry 1.10.0, all three cases run in `/tmp`
+
+<a id="g79"></a>
+### G79 · Neo X / eth_call
+**Gotcha:** **Simulating a payable call with fee fields fails with `insufficient funds` even though the account (or state-override balance) covers `value`**: `insufficient funds for gas * price + value: address 0x… have 1000000000000000000 want 3210000000000000000 (supplied gas 50000000)`. When `eth_call` gets `maxFeePerGas` but no `gas`, the node uses its gas cap (50,000,000 on Neo X T4) and requires `value + cap × maxFeePerGas`. With Neo X's ≥ 40–60 gwei fee cap (G7) that's **2–3 GAS extra**. Bites when simulating from a dummy address with a balance override, or from a lightly funded wallet.
+
+**Fix:** Give the override balance `value` + a few GAS (the template uses +100 GAS), or pass an explicit `gas` limit to the call, or leave the fee fields out of the simulation.
+
+**Confirmed:** live T4, 2026-11-24: raw `eth_call` to `withdrawNative` with a 1 GAS override → the error above; 100 GAS → OK (`templates/neox-bridge-withdraw-cli`)
+
+<a id="g97"></a>
+### G97 · Neo X / ERC-8004
+**Gotcha:** **ERC-8004 registries (canonical v2.0.0 on Neo X): three traps when reading reputation.** (1) **`agentId` starts at 0**: the first `register()` on an empty registry returns 0 (`_lastId++`), so 0 is a real agent, not "none"; on 2026-12-01 Neo X MainNet and T4 had **no agents yet** (`ownerOf(0)` reverts `ERC721NonexistentToken(0)`), so your first agent there will be id 0. (2) **`getSummary` averages in 18-decimal math, then truncates to the most frequent `valueDecimals`** (ties go to the lowest): feedback 95 (0 decimals) + 98.75 (2 decimals) summarises as **96 with 0 decimals**, not 96.875. (3) **`getSummary` reverts `clientAddresses required` with an empty list**, and the owner or an approved operator can't rate their own agent (`Self-feedback not allowed`); feedback for an unknown id reverts with the ERC-721 custom error `ERC721NonexistentToken(uint256)` (add it to your ABI or viem shows no reason). Feedback indexes start at **1**.
+
+**Fix:** Never use 0 as a "no agent" sentinel; take the id from the `Registered` event. Pick one `valueDecimals` per tag for all your feedback, or compute summaries off-chain from `readAllFeedback`. Fetch the client list with `getClients(agentId)` (and filter to clients you trust) before `getSummary`.
+
+**Confirmed:** 2026-12-01: `scripts/verify_neox_erc8004.sh` on an Anvil fork of T4 against the live registries (viem 2.58.8, Foundry 1.10.1), plus source `erc-8004/erc-8004-contracts` `b9e466c` (`ReputationRegistryUpgradeable.getSummary`, `IdentityRegistryUpgradeable.register`); live `ownerOf(0)` on MainNet and T4 read 2026-12-01.
+
+<a id="g99"></a>
+### G99 · Neo X / ERC-8004 / NeoFS
+**Gotcha:** **`neofs:` agent URIs don't say which NeoFS network, and Neo X T4 agents' files live on NeoFS MainNet.** The first two agents on T4 (ids 0, 1, 2026-12-01) have `tokenURI` = `neofs:<containerID>/<objectID>`. The ERC-8004 spec only names `ipfs://`, `https://` and `data:` ("MAY use any URI scheme"), so generic ERC-8004 clients can't open them. Fetched from `https://rest.fs.neo.org/v1/objects/<cid>/by_id/<oid>` (**NeoFS MainNet**) → 200 `application/json`; the NeoFS TestNet gateway `rest.t5.fs.neo.org` → 404 `container not found`. So you can't pick the NeoFS network from the Neo X network. The container (`agentory-managed-metadata-staging`) is `eacl-public-read-write`. Also: agent 0's file has `"agentId": "0"` (string), agent 1's `1` (number); the spec's example uses a number.
+
+**Fix:** Resolve `neofs:` through the NeoFS REST gateways, **MainNet first** then TestNet (`templates/neox-erc8004-agent/resolve.ts`), cap the size and only `JSON.parse` (untrusted content). Compare `registrations[].agentId` as `BigInt(String(x))`, accept both types. When writing your own file, use a number. Objects are immutable, so a `neofs:<cid>/<oid>` reference can't change under you, even in a public-write container.
+
+**Confirmed:** 2026-12-02 (chain reads 2026-12-01): `cast call` `ownerOf`/`tokenURI` on T4 (`neoxt4seed1.ngd.network`), `curl` both REST gateways (`/v1/objects/…/by_id/…`, `/v1/containers/<cid>`), and `scripts/verify_neox_erc8004.sh` step 4 resolving agents 0, 1 (neofs) and the fork's own agent (data:). Spec: `ethereum/ERCs` `ERCS/erc-8004.md` master. MainNet registry: no agents
+
+<a id="g103"></a>
+### G103 · Foundry
+**Gotcha:** **After a refused `forge script --broadcast` (e.g. the G66 low tip), the next broadcast of the same script fails at once:** `Error: the previous broadcast …/broadcast/<Script>.s.sol/<chainId>/run-latest.json has unfinished operations; finish it with --resume, or pass --start-fresh to archive it and broadcast anew`. Adding the right fee flags isn't enough. `--resume` would resend the transactions already recorded, i.e. the same 1 wei tip. An Anvil T4 fork and real T4 share chain id 12227332, so both write to the same `broadcast/…/12227332/` folder.
+
+**Fix:** Re-run with **`--start-fresh`** (archives the unfinished run) plus the fee flags `--priority-gas-price 20gwei --with-gas-price 40gwei`. Scripts that may retry should always pass `--start-fresh`. Don't read a fork run's `run-latest.json` as the real deploy.
+
+**Confirmed:** 2026-12-03, Foundry 1.10.1, `verify_neox_erc721.sh` step 5 on T4: G66 attempt refused, the next deploy with fee flags failed with the error above; with `--start-fresh` it deployed (`0x93d3ae0e…455a`). Flag text from `forge script --help`
+
+<a id="g104"></a>
+### G104 · Foundry
+**Gotcha:** **Foundry 1.10.1 wraps some `cast … --json` output in an envelope, others not.** `cast send --json`, `cast tx --json` and `cast block --json` print `{"schema_version":1,"success":…,"data":{…},"errors":[…],"warnings":[…]}`, so `jq .transactionHash` / `['contractAddress']` read null or KeyError; `cast receipt --json` still prints the bare receipt. Errors also come back inside the envelope (`success: false`, `errors[].message`) on stdout.
+
+**Fix:** Unwrap: `j = JSON.parse(out); r = j.schema_version !== undefined ? j.data : j` (`scripts/probes/bridge-relay/relay.ts castJson`), or use `cast receipt <hash> --json` / `cast receipt <hash> <field>` after a plain `cast send`. Check `success` before reading `data`. **Single fields:** `cast block <n> timestamp` fails in 1.10.1 (`error: unexpected argument 'timestamp' found`); use `cast block <n> -f timestamp` (re-checked 2026-12-07).
+
+**Confirmed:** 2026-12-03, cast 1.10.1 (`7c15a1d`), against live T4 and the bridge devnet: keys of `cast tx --json` and `cast block --json` = `schema_version, success, data, errors, warnings`; `cast receipt --json` = `status, cumulativeGasUsed, logs, …`
+
+<a id="g119"></a>
+### G119 · Neo X / viem
+**Gotcha:** **A dApp that re-reads events right after a transaction misses the new event.** viem caches `getBlockNumber()` for the client's `cacheTime`, which defaults to `min(pollingInterval, blockTime / 2)`. viem's `neoxT4`/`neoxMainnet` (2.58.8) and a `defineChain` without `blockTime` fall back to 12 s blocks, so the cache lasts **4 s**. `waitForTransactionReceipt` polls the block number, so the cached value is the block *before* the receipt's. A refresh that runs `getLogs({ toBlock: await getBlockNumber() })` straight after the receipt stops one block short. The counters (`readContract`) already show the new state, but the event list doesn't.
+
+**Fix:** `getBlockNumber({ cacheTime: 0 })` before a log scan (or use `toBlock: "latest"`, or the receipt's `blockNumber` as the upper bound), or create the client with `cacheTime: 0`. Optionally set `blockTime` on the chain (Neo X T4 ≈ 5 s, MainNet ≈ 9 s, G37), but that only shortens the window.
+
+**Confirmed:** 2026-12-03, viem 2.58.8 (`clients/createClient.ts`: `blockTime ?? 12_000`, `cacheTime = min(pollingInterval, blockTime/2)`; `actions/public/getBlockNumber.ts` `withCache`). In `scripts/verify_neox_dapp.sh` (Anvil, headless page), the entry count went 3 → 4 but the list still showed the old top entry. With `{ cacheTime: 0 }` the new entry is listed (also with live T4 reads)
+
+<a id="g124"></a>
+### G124 · Neo X / Anvil
+**Gotcha:** **`anvil --port N &` on a busy port fails, but the script keeps going against someone else's chain.** The second `anvil` prints `Error: Address already in use (os error 48)` and exits. A script that started it in the background then runs `forge create`, `cast send` and `evm_increaseTime` against whatever already listens on that port. It deploys there, uses up the dev accounts' nonces and moves that chain's clock, and the other user's tests break in strange ways. Two agents or two scripts that take the same fixed port from a recipe (8545, or 8551 in `recipes/neox-dapp-guestbook.md`) hit this.
+
+**Fix:** before starting Anvil, check that nothing answers on the port (`cast chain-id --rpc-url http://127.0.0.1:$PORT` must fail), or pick a free port. After starting it, check that the background process is still alive (`kill -0 $PID`) before using it. Never reuse a node you didn't start.
+
+**Confirmed:** 2026-12-07, with two builds run in parallel: the second one's `verify_local.sh` used port 8551 from the recipe while the first one's Anvil already held it. The second Anvil exited, and the second build deployed at block 3 of the first one's chain and moved its clock ~19.4 h (seen in its log and on the first node). Reproduced with Anvil 1.10.1: a second `anvil --port P --chain-id 999` exits with os error 48, and `cast chain-id` on P still answers 31337 from the first. `scripts/verify_neox_dapp.sh` and `verify_neox_erc8004.sh` already refuse a busy port.
+
+<a id="g125"></a>
+### G125 · Neo X / x402
+**Gotcha:** **The x402 TypeScript SDK (`@x402/*` 2.33.0) has no Neo X entries, and its client refuses to pay in any non-default token.** `x402Client` spend controls allow only the SDK's built-in USD stablecoins by default. Paying an agent in **xGAS** on T4 fails *after* the 402 with `Failed to create payment payload: All payment requirements were rejected by spendControls: only default assets or entries in spendControls.allowedAssets are allowed`. The server side also can't use `price: "$0.10"` on `eip155:12227332`/`47763` (no default asset), and the EIP-3009 client needs the token's EIP-712 `name`/`version` in `extra`.
+
+**Fix:** Server: give an explicit `AssetAmount`: `price: { amount: "1000000000000000", asset: "0x3eE9da67D85475a250423138cBf56aF511277958", extra: { name: "Extended GAS", version: "1" } }` (T4 xGAS). Client: `x402Client.fromConfig({ schemes: [...], spendControls: { allowedAssets: [{ network: "eip155:12227332", asset: <xGAS>, maxAmountPerPayment: "<atomic cap>" }] } })`. Keep a policy that pins `payTo` to the agent's ERC-8004 `getAgentWallet`. xGAS on T4 is EIP-3009 (`transferWithAuthorization` v/r/s and bytes forms, `receiveWithAuthorization`, `authorizationState`), `eip712Domain()` = `"Extended GAS"`, `"1"`, 12227332, and `deposit()` wraps GAS 1:1. So the x402 default `exact`/EIP-3009 path works and the buyer pays no gas per request. WGAS10 has no `eip712Domain()` and needs the Permit2 path (`x402ExactPermit2Proxy` `0x4020…0001`, the same address the SDK hard-codes). There's no hosted facilitator without an account (Ax402 needs an API key); a self-hosted one is `x402Facilitator` + `@x402/evm/exact/facilitator` `ExactEvmScheme` behind `/supported`, `/verify`, `/settle`.
+
+**Confirmed:** 2026-12-07 (SDK error string, no Neo X chain ids in `@x402/*`, xGAS `eip712Domain()` on T4 re-checked separately), `@x402/core|evm|express|fetch` 2.33.0, viem 2.58.8. The spendControls error was hit on an Anvil T4 fork. With the fix: a full x402 round trip on the fork (plus replay/tamper/no-funds refusals) and on **live T4**: agent #3, settlements `0x02a38428…be2c` (82,996 gas) and `0x2671f3f2…0c50` (65,884 gas), paid by the facilitator, buyer native GAS unchanged. xGAS functions checked by selector in the code and by `cast call`
+
+<a id="g138"></a>
+### G138 · Neo X / WalletConnect
+**Gotcha:** **Bundling `@walletconnect/ethereum-provider` for a no-build page pulls in Reown AppKit: ~2.0 MB instead of ~0.5 MB.** `ethereum-provider` 2.26.1 depends on `@reown/appkit` 1.8.19 and loads `@reown/appkit/core` with a dynamic `import()` for its QR modal; esbuild without code splitting inlines all of it (Lit UI, a second `@walletconnect/universal-provider` 2.23.7). With `showQrModal: true` the page also needs that modal's assets and Reown's hosted wallet list.
+
+**Fix:** Use `EthereumProvider.init({ projectId, showQrModal: false, optionalChains: [12227332, 47763], rpcMap: {…} })`, listen for `display_uri` and draw your own QR code; bundle with `--external:@reown/appkit/core` (never loaded when the modal is off). `templates/neox-dapp-guestbook` does this (`test/wc-entry.mjs`, `web/walletconnect.js`).
+
+**Confirmed:** 2026-12-07, esbuild 0.28.2: the same entry bundles to 2.0 MB without the flag and 500 KB with it (`--splitting` instead gives 76 chunk files); with the flag, `scripts/verify_neox_dapp.sh` step 4b pairs, signs, switches chains and disconnects over the real relay with no console errors (no failed `import()`).
+
+<a id="g161"></a>
+### G161 · Neo X / Nethereum (.NET)
+**Gotcha:** **Nethereum's default fee suggestion picks a 2 gwei tip on Neo X**, below the 20 gwei minimum (G7). `web3.FeeSuggestion.GetSimpleFeeSuggestionStrategy()` (what Nethereum's transaction manager uses for EIP-1559 unless told otherwise) returned **tip 2 gwei, max 42 gwei on T4** and tip 2 / max 4 on Anvil. `GetTimePreferenceFeeSuggestionStrategy()` (fee-history based) gave tip 22.5 / max 52.5 gwei on T4, but only 20.9 gwei max on Anvil (below base + tip). The same family of bug as G66 (Foundry) for .NET callers, including Godot and Unity games.
+
+**Fix:** Set both fields yourself on every `TransactionInput`: `Type = 2`, `MaxPriorityFeePerGas = max(20 gwei, eth_gasPrice − baseFee)`, `MaxFeePerGas = max(40 gwei, 2·baseFee + tip)` (`templates/godot-neo-game/game/scripts/NeoXChain.cs` `FeesAsync`). Don't rely on a strategy's output without checking it against 20/40 gwei.
+
+**Confirmed:** Read-only probe 2026-12-08, Nethereum.Web3 7.1.0 on .NET 11 inside Godot 4.7.2 (`verify_godot_game_live.sh t4`, `[probe]` lines): T4 SimpleFee tip 2 / max 42 gwei, TimePreference 22.50 / 52.48; Anvil 1.10.1 SimpleFee 2 / 4. The 2 gwei tip was **not sent** (by G7 T4 refuses it at the RPC); the game's explicit 20/60 gwei payment mined first time on T4.
