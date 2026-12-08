@@ -1,18 +1,18 @@
 # Agents on Neo X: session wallets, x402 gateways, ERC-8004 registration tools
 
-Three tools that agent builders on Neo X meet, and how they fit with what this knowledge base already covers (x402 in `neox-core.md` §10 and G125, ERC-8004 in `recipes/neox-erc8004-agent.md`, account abstraction in `neox-core.md` §7). Checked 2026-12-08.
+Three tools that agent builders on Neo X meet, and how they fit with what this knowledge base already covers (x402 in `neox-core.md` §10 and G125, ERC-8004 in `recipes/neox-erc8004-agent.md`, account abstraction in `neox-core.md` §7). Checked 2026-12-08 and 2026-12-09.
 
 | Section | Tool | What was checked |
 |---|---|---|
-| §1 | **onesig** (City of Zion): one signature → a session wallet | Source and spec of v0.2.0 read; the spec's derivation re-implemented with viem and probed (`scripts/probes/onesig/spec-probe.mjs`). The library itself was **not run** here (GitHub-only package whose install runs a build script, G168). |
+| §1 | **onesig** (City of Zion): one signature → a session wallet | **Run** (v0.2.0) on Anvil and live T4 with a keystore owner, and in a page in headless Chromium (`scripts/verify_onesig_t4.sh`, `recipes/neox-onesig-session-wallet.md`). Real MetaMask click-through not done yet. |
 | §2 | **Launa** (AxLabs): hosted x402 gateway, SDKs, CLI, MCP server | **Buyer side run on live T4** through Launa's public testnet facilitator, no account (`scripts/verify_launa_t4.sh`, `recipes/neox-x402-launa.md`). Seller side not run (needs a Launa account). |
-| §3 | **Agentory CLI** (AxLabs): scaffold and register ERC-8004 agents | Source read at `717f7d8`. **Not run** here (built from a GitHub checkout; see §3.4). |
+| §3 | **Agentory CLI** (AxLabs): scaffold and register ERC-8004 agents | **Run** at `717f7d8`: generated, registered on live T4 and listed on Agentory staging; the generated A2A server checked locally (`scripts/verify_agentory_t4.sh`, `recipes/neox-agentory-register.md`). |
 
 ---
 
 ## 1. Session wallets from one signature: onesig
 
-**Source:** github.com/CityOfZion/onesig, tag **v0.2.0** = `8e1f323` (2026-10-29), MIT. Not on npm (checked 2026-12-08). Peer dependency viem ^2; optional React hook. `README.md` and `SPEC.md` (v1) are short and worth reading whole.
+**Source:** github.com/CityOfZion/onesig, tag **v0.2.0** = `8e1f323` (2026-10-29), MIT. Not on npm (checked 2026-12-09). Peer dependency viem ^2; optional React hook. `README.md` and `SPEC.md` (v1) are short and worth reading whole.
 
 ### 1.1 What it does
 The owner signs one fixed, human-readable message with their normal wallet (`personal_sign`). The library hashes the **signature** into a secp256k1 key and returns a viem account. The same owner, app, version and index give the same wallet every time, so nothing has to be stored. Built on Neo X for the WhisperDark agent game; works on any EVM chain.
@@ -28,27 +28,34 @@ privateKey = keccak256(signature bytes)   (re-hashed until it is a valid key)
 | `deriveFromSignature(sig, params)` | pure derivation from a signature you already have |
 | `buildMessage(params)` | the exact text the owner signs (validates `owner`, `index`, control characters, the ` · ` separator) |
 | `assertDeterministic(params)` | signs twice and throws `NonDeterministicWalletError` if the two wallets differ |
-| `useSessionWallet(opts)` from `@cityofzion/onesig/react` | caches `{ privateKey, … }` in `localStorage` per (owner, app, version, index); on a cold start signs **twice** by default (`verifyOnFirstDerive: true`) |
+| `useSessionWallet(opts)` from `@cityofzion/onesig/react` | caches `{ privateKey, … }` in `localStorage` per (owner, app, version, index) unless you pass `storage: null` (G175); on a cold start signs **twice** by default (`verifyOnFirstDerive: true`) |
 
-Install, pinned: `npm i github:CityOfZion/onesig#v0.2.0 viem`. The package has no committed `dist/`; npm builds it with the `prepare` script during install, so an install with scripts turned off gives an empty package (G168).
+Install, pinned: `npm i github:CityOfZion/onesig#v0.2.0 viem`. The package has no committed `dist/`; npm builds it with the `prepare` script during install, so an install with scripts turned off gives an empty package (G168). npm 11.19 prints `install-scripts … not yet covered by allowScripts` for it and still builds it.
 
-### 1.2 Properties checked (spec probe)
-`scripts/probes/onesig/spec-probe.mjs` (viem 2.58.8, @noble/curves 1.9.7, Node 24.22.3; run 2026-12-08, RESULT PASS) re-implements SPEC §3–§4 and checks:
-- An RFC-6979 signer (viem local account, the same kind of ECDSA MetaMask and Ledger use) gives byte-identical signatures, so the same session wallet comes back. `app`, `index` and `version` each give a different wallet.
+### 1.2 Properties checked
+Verified 2026-12-09 with `scripts/verify_onesig_t4.sh` (onesig v0.2.0, viem 2.58.10, @noble/curves 1.9.1, Foundry 1.10.1, Node 24.22.3). The owner is a Foundry keystore signing `personal_sign` through `cast wallet sign`: RFC-6979, like MetaMask and Ledger. `scripts/probes/onesig/onesig-run.mjs` runs onesig itself; `spec-probe.mjs` re-implements SPEC §3–§4 with viem alone and agrees.
+- **Re-derivation is stable.** `assertDeterministic` passes for the keystore owner, a later `deriveSessionWallet` gives the same wallet, and the wallet is `keccak256(signature)` exactly. `app` and `index` each give a different wallet. The EIP-1193 path (`provider`, `personal_sign`) gives the same wallet as a local signer.
+- **A random-nonce signer is refused.** `assertDeterministic` throws `NonDeterministicWalletError` for a signer that returns a valid but different signature each time (what ERC-1271 smart wallets do).
 - **The message names no chain.** `personal_sign` has no chain ID, so the owner gets **the same session wallet on T4, Neo X MainNet and every other EVM chain** (G167).
-- **The bytes decide the wallet.** The same signature with `v` = 0/1 instead of 27/28, or its high-`s` twin, still verifies for the owner but derives a different wallet (SPEC §8; G167).
-- A random-nonce signer gives two valid signatures and two different wallets: only a sign-twice check catches it.
-- **The derivation never checks who signed.** A well-formed signature from another account derives a wallet without complaint (onesig v0.2.0 doesn't call `verifyMessage`; G167).
-- Fees: viem's default `estimateFeesPerGas` for a local account gives tip 20 gwei, cap 44 gwei on both T4 and Neo X MainNet (base fee 20 gwei), which meets G7. Set them explicitly anyway, as everywhere on Neo X.
+- **The bytes decide the wallet.** The same signature with `v` = 0/1 instead of 27/28, or its high-`s` twin, still verifies for the owner but derives a different wallet: onesig v0.2.0 doesn't normalise (SPEC §8; G167).
+- **The derivation never checks who signed.** `deriveFromSignature` accepts another account's signature and derives a wallet; `verifyMessage` against `owner` catches it (G167).
+- **Payments work on Neo X.** On Anvil and on live T4 the owner funded the session wallet, the session wallet paid a payee with viem's default fees, a fresh derivation found the same funded wallet, and the rest was swept back. viem's `estimateFeesPerGas` gave tip 20 gwei, cap 44 gwei on T4, which meets G7. `cast send` to fund it needs `--priority-gas-price 20gwei` (G7: cast's default tip is 1 wei and T4 refuses it).
 
 ### 1.3 Using it on Neo X
 - **Separate test and real funds by name:** put the network in `app` (e.g. `"MyGame T4"` / `"MyGame"`) or in `version`. Otherwise a session wallet funded on T4 has the same key as the user's MainNet session wallet.
 - **Verify the signer** before deriving from a signature you didn't request yourself: `verifyMessage({ address: owner, message: buildMessage(p), signature })`.
 - **Determinism once per device:** `useSessionWallet` with the default `verifyOnFirstDerive: true`, or `assertDeterministic` before the first funding. Smart-contract wallets (Safe, ERC-4337 accounts, Argent: ERC-1271 signatures) are unsupported by design.
 - **Gas:** the session wallet is an ordinary EOA and needs native GAS for its own transactions (fund it from the owner with a small amount). As an x402 buyer it needs none: it signs EIP-3009 authorizations for xGAS and the facilitator pays the gas (§2). So "a session wallet holding pocket-change xGAS" pays per request with no popups and no gas.
-- **Pocket change only.** The signature is the key: anyone who gets the owner to sign that exact message, on any site, can derive and drain the wallet. The React hook's cache is a plaintext key in `localStorage`. There is no on-chain revocation: "rotation" is a new `version` and a manual sweep.
+- **Pocket change only.** The signature is the key: anyone who gets the owner to sign that exact message, on any site, can derive and drain the wallet. The React hook's default cache is the plaintext key in `localStorage`, readable by any script on the origin (G175). There is no on-chain revocation: "rotation" is a new `version` and a manual sweep.
+- **Cap payments in the app.** The session wallet signs without popups, so the page or agent must refuse amounts above its own cap.
 
-### 1.4 onesig vs session keys
+### 1.4 Page example
+`scripts/probes/onesig/page/` is a static page (`index.html`, `app.js`, ~120 lines) for MetaMask or any EIP-1193 wallet: connect → create the session wallet → fund it from the owner → pay from it with no popup. Its choices: the network in the `app` string; `assertDeterministic` (two signatures) the first time on a device, then one signature compared with the cached **address**; the key kept only in memory; payments capped at 0.01 GAS; Neo X fees (tip ≥ 20 gwei, cap 2 × base + tip). `cd page/test && npm install && npm run vendor` bundles onesig and viem into `page/vendor/` (esbuild, ~400 KB); serve `page/` over http (wallets don't inject into `file://`). Defaults to T4; `?rpc=…&chainId=…&app=…` for other chains.
+
+`page/test/e2e.mjs` drives it in headless Chromium (Playwright 1.65.2) on Anvil with a stand-in EIP-1193 wallet, verified 2026-12-09: two signatures on the first visit and one after a reload, the page's wallet equals the one derived in Node, `localStorage` holds the address and no key, funding through the wallet with tip 20 gwei, a payment from the session wallet with no wallet request, a payment above the cap refused, cancel (4001) handled quietly, and a random-nonce wallet refused with nothing cached. A real MetaMask click-through has not been done yet.
+
+
+### 1.5 onesig vs session keys
 | You need | Use | On Neo X |
 |---|---|---|
 | A throwaway or agent wallet with no backend, any chain, today | onesig | Works with MetaMask/Ledger-style EOAs; nothing to deploy |
@@ -116,21 +123,25 @@ Security rules: `knowledge/security-review.md` §6.6; `scripts/review.py` rule `
 
 ## 3. Registering agents: Agentory CLI
 
-**Source:** github.com/AxLabs/agentory-cli, `717f7d8` (2026-12-03), package version 1.4.2, MIT. Not on npm; the README says to `npm ci && npm run build` from a checkout (a built `dist/` is also committed). Agentory is AxLabs' discovery and trust layer for agents; **Neo X T4 = Agentory staging** (`https://staging.agentory.xyz`), **Neo X MainNet = production** (`https://agentory.xyz`).
+**Source:** github.com/AxLabs/agentory-cli, `717f7d8` (2026-12-03, still the head on 2026-12-09), package version 1.4.2, MIT. Not on npm: `git clone`, `npm ci`, `npm run build` (TypeScript 5, ~275 packages; `npm ci` reports 30 audit findings in the CLI's own dependencies, which don't go into generated projects). AxLabs' runbook: `docs/neox-t4-demo.md` in the repo. Agentory is AxLabs' discovery and trust layer for agents; **Neo X T4 = Agentory staging** (`https://staging.agentory.xyz`), **Neo X MainNet = production** (`https://agentory.xyz`).
 
 ### 3.1 What it generates
-`node dist/index.js` (wizard) or `node dist/index.js --config <file.json> --skip-install` (non-interactive: `projectDir`, `agentName`, `agentDescription`, `chain: "neox-t4" | "neox-mainnet"`, `features: ["a2a","mcp"]`, `metadataStorage: "managed" | "uri" | "inline" | "neofs"`, optional endpoints and OASF skills/domains). A Neo X project has `src/agent-config.ts` (chain, registry, services), a copied viem library under `src/neox/`, `.env.example`, and the scripts `npm run preflight` (read-only: chain id, registry, balance, simulation), `npm run register` (resumable; `.registration-state.json` stops a second mint) and `npm run verify` (writes a secret-free `registration-result.json`). Optional A2A server (`/.well-known/agent-card.json`, JSON-RPC at `/a2a`) and stdio MCP server.
+`node dist/index.js` (wizard) or `node dist/index.js --config <file.json> --skip-install` (non-interactive: `projectDir`, `agentName`, `agentDescription`, `chain: "neox-t4" | "neox-mainnet"`, `features: ["a2a","mcp"]`, `metadataStorage: "managed" | "uri" | "inline" | "neofs"`, optional endpoints and OASF skills/domains). A Neo X project has `src/agent-config.ts` (chain, registry, services), a copied viem library under `src/neox/`, `.env.example`, and the scripts `npm run preflight` (read-only: chain id, registry, balance, gas estimate), `npm run register` (resumable; `.registration-state.json` stops a second mint) and `npm run verify` (writes a secret-free `registration-result.json`). Optional A2A server (`/.well-known/agent-card.json`, JSON-RPC at `/a2a`) and stdio MCP server. A generated project installs from npm only (viem, tsx, express, openai, dotenv).
+- **Edit `src/agent-config.ts` before registering.** With A2A on, `services` holds `https://YOUR_PUBLIC_HOST/.well-known/agent-card.json`, `active` is `true`, and neither preflight nor register checks the endpoint (G173). Put your real public endpoint there, or `services: []` and `active: false` for an agent nobody serves yet.
+- **The generated A2A agent** answers through OpenAI `gpt-4o-mini` (`src/agent.ts`): without `OPENAI_API_KEY` every request still goes to OpenAI and comes back as a 401 error. Its JSON-RPC reads the older message shape (`parts[].type`); an A2A v0.3 message (`parts[].kind`) reaches the agent as empty text, and its card has no `protocolVersion` (G174). Its card's `url` is fixed at `http://localhost:3000` whatever `PORT` is.
 
-### 3.2 Neo X details (from source)
-- Registries: T4 `0x8004A818BFB912233c491871b3d84c89A494BD9e`, MainNet `0x8004A169FB4a3325136EB29fA0ceB6D2e539a432`: the canonical ERC-8004 IdentityRegistry addresses in `neox-core.md` §8. RPCs `neoxt4seed1.ngd.network`, `mainnet-1.rpc.banelabs.org`.
+### 3.2 Neo X details
+Registered on live T4 on 2026-12-09 following AxLabs' runbook (`recipes/neox-agentory-register.md`); the rest from source.
+- Registries: T4 `0x8004A818BFB912233c491871b3d84c89A494BD9e` (`AgentIdentity` 2.0.0 by preflight), MainNet `0x8004A169FB4a3325136EB29fA0ceB6D2e539a432`: the canonical ERC-8004 IdentityRegistry addresses in `neox-core.md` §8. RPCs `neoxt4seed1.ngd.network`, `mainnet-1.rpc.banelabs.org`.
 - Writes require `eth_chainId` to match the project's chain; MainNet writes also need `NEOX_MAINNET_WRITES=yes` in the environment for that run.
-- Fees: tip = max(`eth_maxPriorityFeePerGas`, 20 gwei), cap = max(`eth_gasPrice`, base + tip): meets G7.
-- Registration: `register()` mints with the signing key as owner; the registration document (with the minted `agentId` and `registrations[]` = `eip155:<chain>:<registry>`) is uploaded, then `setAgentURI`. **Managed storage** posts it to `AGENTORY_API_BASE_URL` + `/api/registration-metadata` (no default origin; T4 → staging) after signing a challenge with the same key (G171), and Agentory stores it in NeoFS (`neofs:<containerId>/<objectId>`, readable through `https://rest.fs.neo.org`, G99). The Neo X flow sets no separate agent wallet.
-- `verify` checks `ownerOf`, `tokenURI`, `getAgentWallet`, the public metadata against the project's, and the registration reference. Appearing on Agentory is a separate step (its indexer).
+- Fees: tip = max(`eth_maxPriorityFeePerGas`, 20 gwei), cap = max(`eth_gasPrice`, base + tip): 20 / 40 gwei on T4, meets G7. Cost on T4: `register()` ~109k gas and `setAgentURI` ~126k gas, about 0.0095 GAS together.
+- Registration: `register()` mints with the signing key as owner (and as `getAgentWallet`); the registration document (with the minted `agentId` and `registrations[]` = `eip155:<chain>:<registry>`) is uploaded, then `setAgentURI`. **Managed storage** posts it to `AGENTORY_API_BASE_URL` + `/api/registration-metadata` after signing a challenge with the same key (G171). `AGENTORY_API_BASE_URL` has no default: `https://staging.agentory.xyz` for T4, `https://agentory.xyz` for MainNet. The returned URI is `neofs:<containerId>/<objectId>`; **for a T4 agent the object is on NeoFS MainNet**, readable at `https://rest.fs.neo.org/v1/objects/<containerId>/by_id/<objectId>` (not on the testnet gateway).
+- `verify` checks `ownerOf`, `tokenURI`, `getAgentWallet`, the public metadata against the project's, and the registration reference. `register` run again on a finished project prints "Registration already complete … Refusing to mint another identity" and only re-verifies.
+- **Agentory staging lists the agent within minutes** at `https://staging.agentory.xyz/agents/neox-t4/<agentId>`, including one with `active: false` and no services, and its search finds it by name. Registration on T4 is public.
 - **x402 in Agentory projects is not available on Neo X** (its providers are PayAI and 4mica, USDC on other chains). For Neo X payments use §2 or G125's self-hosted facilitator.
 
 ### 3.3 Keys
-`PRIVATE_KEY` or `PRIVATE_KEY_FILE` in the project's `.env` (gitignored). For Neo X the wizard's "generate a wallet" option prints only the address and writes no key (G170); `--config` mode never generates one. Use a dedicated, funded throwaway key in a file (`chmod 600`) passed as `PRIVATE_KEY_FILE`, never the user's main wallet (G171).
+`PRIVATE_KEY` or `PRIVATE_KEY_FILE` in the project's `.env` (gitignored; a Neo X project ships only `.env.example`). For Neo X the wizard's "generate a wallet" option prints only the address and writes no key (G170); `--config` mode never generates one. Use a dedicated throwaway key in a file (`chmod 600`, gitignored) passed as `PRIVATE_KEY_FILE`, never the user's main wallet (G171): `scripts/probes/agentory/new-key-file.mjs` writes one and prints only its address. Fund it with a little more than preflight's estimate for two transactions (0.03 GAS is plenty on T4), and sweep the rest back afterwards. The key owns the agent's NFT: keep the file if you'll want to update the agent (`setAgentURI`) later.
 
 ### 3.4 Compared with `templates/neox-erc8004-agent`
 | | `templates/neox-erc8004-agent` | Agentory CLI |
@@ -141,4 +152,4 @@ Security rules: `knowledge/security-review.md` §6.6; `scripts/review.py` rule `
 | Discovery | read the chain yourself (`resolve.ts`) | Agentory staging / production index |
 | Resumable registration, preflight | no | yes |
 | Payments | x402 with xGAS (G125, §2) | not on Neo X |
-| Run in this knowledge base | Anvil T4 fork + live T4 | not yet (Agentory registration on T4 is public on staging) |
+| Run in this knowledge base | Anvil T4 fork + live T4 | live T4 + Agentory staging (2026-12-09) |

@@ -357,14 +357,16 @@ Severity used here:
   - A derivation from a signature the app didn't request itself (a server handed the signature) without `verifyMessage` against `owner` (G167).
   - The same `app` and `version` on T4 and MainNet: test and real funds then share one key (G167).
   - The signature or the derived key sent anywhere (a server, logs, analytics). The signature *is* the key (onesig SPEC §6).
-  - More than pocket change in the session wallet, and no spend ceiling enforced on a server or contract.
+  - `useSessionWallet` without a `storage` option: the hook keeps the private key in `localStorage` (G175). Prefer `storage: null` or an address-only cache.
+  - More than pocket change in the session wallet, and no spend ceiling enforced in the code that pays (nothing asks the user any more).
   - The onesig message shown anywhere but the app itself, or a clone of another app's message.
 - **Why:** anyone who gets the owner to sign that exact message, on any site, can derive and drain the session wallet; a non-deterministic signer silently gets a different wallet next time and strands the funds; there is no on-chain revocation.
 - **Test:**
-  - Rule `SESSION-WALLET-UNCHECKED`.
-  - A unit test with a random-nonce signer must end in `NonDeterministicWalletError` (`scripts/probes/onesig/spec-probe.mjs` shows how to make one).
+  - Rules `SESSION-WALLET-UNCHECKED`, `SESSION-KEY-STORED`.
+  - A unit test with a random-nonce signer must end in `NonDeterministicWalletError` (`scripts/probes/onesig/onesig-run.mjs` and `page/test/e2e.mjs` show how to make one).
+  - In a page: after setup, `localStorage` holds no 64-hex-digit value (`page/test/e2e.mjs`).
   - Re-derive on a second device or a cleared cache and compare addresses before funding.
-- **Instead, when the user's real account needs scoped, revocable authority:** EIP-7702 / ERC-4337 session keys (`neox-core.md` §7; `knowledge/concepts/neox-agents.md` §1.4).
+- **Instead, when the user's real account needs scoped, revocable authority:** EIP-7702 / ERC-4337 session keys (`neox-core.md` §7; `knowledge/concepts/neox-agents.md` §1.5).
 
 ### 6.6 x402 payments (agents that pay, APIs that charge)
 - **Look for (buyer):**
@@ -380,9 +382,9 @@ Severity used here:
   - An offer above the cap and an offer with another `payTo` must be refused before any signature; a replayed `PAYMENT-SIGNATURE` must get 402 (`scripts/verify_launa_t4.sh` does all three on T4).
 
 ### 6.7 Agent registration keys (ERC-8004 tools)
-- **Look for:** a registration key that is also the user's main wallet; a key printed by a generator but not saved (G170); a key in `.env` that is world-readable or committed; a tool that signs server-supplied text with that key (G171); MainNet writes without an explicit opt-in.
+- **Look for:** a registration key that is also the user's main wallet; a key printed by a generator but not saved (G170); a key in `.env` that is world-readable or committed; a tool that signs server-supplied text with that key (G171); MainNet writes without an explicit opt-in; a generator's placeholder endpoint or `active: true` for an agent that isn't served (G173), since the registration file is public.
 - **Why:** the registering key owns the agent identity (`ownerOf`) and can repoint its URI; any signature it gives can be reused wherever that key is trusted.
-- **Test:** `npm run preflight` (or a dry run) shows the expected signer and chain before funding; `.env` and key files `chmod 600` and in `.gitignore`; rule `KEY-IN-REPO`.
+- **Test:** `npm run preflight` (or a dry run) shows the expected signer and chain before funding; `.env` and key files `chmod 600` and in `.gitignore`; after registering, the published JSON (`decodedMetadata` in `registration-result.json`, or the NeoFS object) shows only what you meant to publish; rules `KEY-IN-REPO`, `AGENT-PLACEHOLDER-ENDPOINT`.
 
 ---
 
@@ -502,7 +504,9 @@ The three Neo X templates pass the automated checks and have only owner powers t
 | N3-ABORTONFAIL | medium | `review_web.py` | §5.3 |
 | NEOX-NO-CHAINID, NEOX-FEES | medium | `review_web.py` | §6.1, §6.2 |
 | SESSION-WALLET-UNCHECKED | medium | `review_web.py` | §6.5 |
+| SESSION-KEY-STORED | medium | `review_web.py` | §6.5 |
 | X402-NO-CAP | medium | `review_web.py` | §6.6 |
+| AGENT-PLACEHOLDER-ENDPOINT | medium | `review_web.py` | §6.7 |
 | SOL-* (12 rules) | high … info | `review_neox.py` | §7 |
 
 Tests: `python3 scripts/tests/test_review.py`. It has a flawed and a fixed snippet for each rule, and a gate that fails if any template has an unsilenced high or medium finding.

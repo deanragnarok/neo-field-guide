@@ -164,15 +164,15 @@ Each entry: **Gotcha** (symptom and cause) → **Fix** → **Confirmed** (how an
 
 **Fix:** Put the network in `app` or `version` (`"MyGame T4"`) when test and real funds must not share a key. Check `verifyMessage({ address: owner, message: buildMessage(p), signature })` before deriving from a signature you didn't request yourself. Run the determinism check once per device (`useSessionWallet` with the default `verifyOnFirstDerive: true`, or `assertDeterministic`) before funding, keep pocket change only, and tell users the session wallet belongs to this wallet app on this device. `scripts/review.py` flags derivation without a check (`SESSION-WALLET-UNCHECKED`).
 
-**Confirmed:** 2026-12-08: `scripts/probes/onesig/spec-probe.mjs` (viem 2.58.8, @noble/curves 1.9.7, Node 24.22.3) re-implements SPEC v1 §3–§4 of CityOfZion/onesig v0.2.0 (`8e1f323`) and passes all checks: identical re-derivation for an RFC-6979 signer, no chain in the message, v 0/1 and high-s variants verify for the owner but derive different wallets, random-nonce signatures derive different wallets, another account's signature is accepted by the derivation alone. The missing signer check read in `src/index.ts` (`deriveFromSignature`). onesig's own code was not run (G168).
+**Confirmed:** 2026-12-09 with onesig v0.2.0 (`8e1f323`) itself, `scripts/verify_onesig_t4.sh` (viem 2.58.10, Node 24.22.3), owner a Foundry keystore signing through `cast`: `buildMessage` has no chain; the session wallet equals `keccak256(signature)`; the v 0/1 form and the high-s twin of the owner's signature verify for the owner and derive two other wallets; `deriveFromSignature` derives a wallet from an Anvil dev account's signature for a different `owner`, which `verifyMessage` rejects. The same derivation was funded and paid from on Anvil and on T4.
 
 <a id="g168"></a>
 ### G168 · Neo X / onesig install
 **Gotcha:** **`@cityofzion/onesig` (installed from GitHub; it's not on npm) is built during install.** The repo has no committed `dist/`; npm runs its `prepare` script (tsup) when installing `github:CityOfZion/onesig#v0.2.0`. With `npm install --ignore-scripts`, or any setup that skips dependency lifecycle scripts, the installed package holds only `README.md`, `SPEC.md`, `LICENSE` and `package.json`, and `import "@cityofzion/onesig"` fails with `ERR_MODULE_NOT_FOUND … dist/index.js`.
 
-**Fix:** Allow that one dependency's build script (and pin the tag), or vendor the two source files (`src/index.ts`, `src/react.ts`, ~300 lines, MIT) after reading them. Re-check when a release reaches npm.
+**Fix:** Install it with scripts on, pinned to the tag: `npm i github:CityOfZion/onesig#v0.2.0 viem`. npm 11.19 then warns `install-scripts … @cityofzion/onesig@0.2.0 (prepare: npm run build) not yet covered by allowScripts` and still builds `dist/`; check that `node_modules/@cityofzion/onesig/dist/index.js` exists. Or vendor the two source files (`src/index.ts`, `src/react.ts`, ~300 lines, MIT) after reading them. Re-check when a release reaches npm.
 
-**Confirmed:** 2026-12-08, npm 11.19.1, Node 24.22.3: `npm install --ignore-scripts` of `"@cityofzion/onesig": "github:CityOfZion/onesig#v0.2.0"` gave a package without `dist/`, and the import failed with `ERR_MODULE_NOT_FOUND`. `npm view @cityofzion/onesig` → 404.
+**Confirmed:** 2026-12-08 and 2026-12-09, npm 11.19.1, Node 24.22.3: `npm install --ignore-scripts` of `"@cityofzion/onesig": "github:CityOfZion/onesig#v0.2.0"` gave a package without `dist/`, and the import failed with `ERR_MODULE_NOT_FOUND`; a plain `npm i github:CityOfZion/onesig#v0.2.0 viem` printed the allowScripts warning, built `dist/` and the import worked. `npm view @cityofzion/onesig` → 404.
 
 <a id="g169"></a>
 ### G169 · Neo X / Launa x402 buyer
@@ -184,11 +184,11 @@ Each entry: **Gotcha** (symptom and cause) → **Fix** → **Confirmed** (how an
 
 <a id="g170"></a>
 ### G170 · Neo X / Agentory CLI keys
-**Gotcha:** **Agentory CLI's "generate a wallet" doesn't keep the key for Neo X projects.** In the interactive wizard (agentory-cli `717f7d8`), leaving the wallet empty generates a key and prints "Back up your wallet" with **only the address**; the Neo X generator writes `.env.example` with an empty `PRIVATE_KEY=` and never writes the generated key anywhere. GAS sent to that address can't be moved. With `--config`, no key is generated at all (a `generatedPrivateKey` field would have to be written into the config JSON). Other EVM targets write the key in plain text to `.env` with the default file mode.
+**Gotcha:** **Agentory CLI's "generate a wallet" doesn't keep the key for Neo X projects.** In the interactive wizard (agentory-cli `717f7d8`), leaving the wallet empty generates a key and prints "Back up your wallet" with **only the address**; the Neo X generator writes `.env.example` with an empty `PRIVATE_KEY=` and never writes the generated key anywhere. GAS sent to that address can't be moved. With `--config`, no key is generated at all, and a Neo X project gets `.env.example` only (no `.env`). Other EVM targets write the key in plain text to `.env` with the default file mode.
 
-**Fix:** For Neo X, make the signing key yourself and pass it as a file: `PRIVATE_KEY_FILE=/absolute/path` in the project's `.env`, the file `chmod 600` and outside git. Fund it only after `npm run preflight` shows that address as the signer. Don't fund an address the wizard printed.
+**Fix:** For Neo X, make the signing key yourself and pass it as a file: `PRIVATE_KEY_FILE=/absolute/path` in the project's `.env`, the file `chmod 600` and gitignored (`scripts/probes/agentory/new-key-file.mjs` writes one and prints only the address). Fund it only after `npm run preflight` shows that address as the signer. Don't fund an address the wizard printed.
 
-**Confirmed:** 2026-12-08 by reading the source at `717f7d8`: `src/wizard.ts` (key generated, only the address kept for display), `src/generator.ts` `generateNeoxProject` (writes `.env.example` from `src/templates/neox.ts`, which has no key), `src/index.ts` (prints the address), `src/generate-from-config.ts` (no generation). The CLI wasn't run in this check.
+**Confirmed:** 2026-12-09, agentory-cli `717f7d8` built and run with `--config` for `neox-t4` (`scripts/verify_agentory_t4.sh`): the project has `.env.example` with empty `PRIVATE_KEY=` / `PRIVATE_KEY_FILE=` and no `.env`; registration then ran on T4 with a key file. The wizard path read in `src/wizard.ts` (key generated, only the address kept for display) and `src/index.ts` (prints the address); the interactive wizard wasn't run.
 
 <a id="g171"></a>
 ### G171 · Neo X / Agentory managed metadata
@@ -196,4 +196,28 @@ Each entry: **Gotcha** (symptom and cause) → **Fix** → **Confirmed** (how an
 
 **Fix:** Register with a dedicated key that signs nothing else and holds only the registration gas (G170), never the user's main wallet. Set `AGENTORY_API_BASE_URL` to exactly `https://staging.agentory.xyz` (T4) or `https://agentory.xyz` (MainNet); the CLI has no default and doesn't derive it from the chain.
 
-**Confirmed:** 2026-12-08 by reading `src/neox/storage/managed-upload-auth.ts` at `717f7d8` (challenge fields checked for type only; `args.signMessage(challenge.message)`). Not run.
+**Confirmed:** 2026-12-08 by reading `src/neox/storage/managed-upload-auth.ts` at `717f7d8` (challenge fields checked for type only; `args.signMessage(challenge.message)`); 2026-12-09 a T4 registration with managed storage against `https://staging.agentory.xyz` signed the challenge and uploaded without showing its text.
+
+<a id="g173"></a>
+### G173 · Neo X / Agentory CLI service endpoint
+**Gotcha:** **An Agentory A2A project registers a placeholder endpoint unless you edit it.** With `features: ["a2a"]`, agentory-cli `717f7d8` writes `services: [{ name: "A2A", endpoint: "https://YOUR_PUBLIC_HOST/.well-known/agent-card.json" }]` and `active: true` into `src/agent-config.ts`. `npm run preflight` (and its alias `dry-run`) doesn't mention it, and `npm run register` puts it into the public registration file on NeoFS and Agentory. Fixing it afterwards costs another upload and `setAgentURI`.
+
+**Fix:** Before `npm run register`, set `services` to your real public endpoint, or to `[]` with `active: false` for an agent that isn't served yet. Check the `decodedMetadata` in `registration-result.json` afterwards.
+
+**Confirmed:** 2026-12-09 with `scripts/verify_agentory_t4.sh`: the generated `src/agent-config.ts` holds the placeholder, preflight on T4 passed and its output has no warning about it; `src/neox/services.ts` validates the shape and duplicates only (`defaultA2aAgentCardEndpoint()` returns the placeholder). A T4 registration with `services: []` and `active: false` was indexed by Agentory staging.
+
+<a id="g174"></a>
+### G174 · Neo X / Agentory CLI A2A server
+**Gotcha:** **The A2A server Agentory generates speaks an older message shape, and sends every message to OpenAI.** Its `/a2a` handler (agentory-cli `717f7d8`) reads `params.message.parts[].type === "text"`: an A2A v0.3 message (`parts[].kind = "text"`, as A2A SDK clients send) reaches the agent as an **empty string**. Replies use `messages[]` and a string `status`, and the card has no `protocolVersion` or `preferredTransport` and a fixed `url` of `http://localhost:3000`. `src/agent.ts` calls OpenAI `gpt-4o-mini`; without `OPENAI_API_KEY` each request still goes to OpenAI and returns its 401 as a JSON-RPC error.
+
+**Fix:** Treat the A2A server as a starting point. Read both `kind` and `type` in `message/send`, put your own logic (or LLM) in `generateResponse`, set the card's `url` to the public host, and test it with the A2A client you expect callers to use. Neo X registration doesn't need the A2A server or OpenAI.
+
+**Confirmed:** 2026-12-09 with `scripts/probes/agentory/a2a-check.mjs` against a generated project (echo instead of OpenAI): a `parts[].type` message was answered and `configuration.contextId` continued the conversation; the same text sent as `{ kind: "message", messageId, parts: [{ kind: "text", … }] }` was answered as empty input. Without the echo and without a key, the reply was OpenAI's `401 You didn't provide an API key` error.
+
+<a id="g175"></a>
+### G175 · Neo X / onesig React hook cache
+**Gotcha:** **onesig's React hook stores the session wallet's private key in `localStorage` by default.** `useSessionWallet` (`@cityofzion/onesig/react` v0.2.0) caches `{ privateKey, address, … }` under `onesig:…` keys unless `storage: null` is passed. Any script on the origin (an XSS, a compromised dependency, a browser extension with page access) can read it and drain the wallet, and it stays after the tab closes.
+
+**Fix:** For anything but a demo, pass `storage: null` (the user signs once per visit) or a `sessionStorage`-backed store, keep the session wallet's balance small, and cap payments in the app. Or cache only the address, as `scripts/probes/onesig/page/app.js` does, and re-derive with one signature.
+
+**Confirmed:** 2026-12-09 by reading the built `dist/react.js` of v0.2.0 (`storage.setItem(key, JSON.stringify({ … privateKey … }))`, default `window.localStorage`) and its own doc comment ("The cache holds the private key"). The hook wasn't rendered here; the page example without the hook keeps `localStorage` key-free (checked in `page/test/e2e.mjs`).

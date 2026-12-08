@@ -1,0 +1,16 @@
+{
+  "name": "onesig-page-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "vendor": "esbuild entry.mjs --bundle --format=esm --minify --platform=browser --target=es2022 --outfile=../vendor/onesig-viem.js",
+    "e2e": "node e2e.mjs"
+  },
+  "devDependencies": {
+    "@cityofzion/onesig": "github:CityOfZion/onesig#v0.2.0",
+    "@noble/curves": "1.9.1",
+    "esbuild": "0.28.2",
+    "playwright": "1.65.2",
+    "viem": "2.58.10"
+  }
+}

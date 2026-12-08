@@ -24,7 +24,7 @@ Each entry: **Gotcha** (symptom and cause) → **Fix** → **Confirmed** (how an
 | [`gotchas/notary.md`](gotchas/notary.md) | Notary deposits, notary requests | G84, G85 |
 | [`gotchas/neofs.md`](gotchas/neofs.md) | NeoFS containers, objects, the REST gateway, fees | G108, G110, G144, G147, G148 |
 | [`gotchas/dapp-wallets.md`](gotchas/dapp-wallets.md) | a web page or app that talks to an N3 wallet (NEP-21 or WalletConnect), NNS names | G8, G38, G39, G40, G41, G101, G102, G106, G123, G129, G135, G136, G137, G145, G146 |
-| [`gotchas/neox.md`](gotchas/neox.md) | any Neo X (EVM) contract, script or client; session wallets, x402 payments, agent registration tools | G14, G16, G35, G36, G37, G59, G60, G75, G76, G79, G97, G99, G103, G104, G119, G124, G125, G138, G161, G167, G168, G169, G170, G171 |
+| [`gotchas/neox.md`](gotchas/neox.md) | any Neo X (EVM) contract, script or client; session wallets, x402 payments, agent registration tools | G14, G16, G35, G36, G37, G59, G60, G75, G76, G79, G97, G99, G103, G104, G119, G124, G125, G138, G161, G167, G168, G169, G170, G171, G173, G174, G175 |
 | [`gotchas/bridge.md`](gotchas/bridge.md) | bridge deposits, withdrawals, claims, the token/message bridges, the local bridge devnet | G43, G44, G45, G46, G57, G73, G107, G113, G114, G115, G116, G117, G134 |
 | [`gotchas/meshline.md`](gotchas/meshline.md) | Meshline: encrypted chat, groups or channels on N3 identities, its SDKs or registry | G153, G154, G155, G157, G166 |
 | [`gotchas/game-engines.md`](gotchas/game-engines.md) | a game client (Godot C# or GDScript, other .NET game runtimes) talking to N3 or Neo X | G162, G163 |

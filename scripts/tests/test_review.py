@@ -265,12 +265,29 @@ class Pages(unittest.TestCase):
                               'const w = await assertDeterministic({ app: "Demo", owner, provider });\n'
                               'const again = await deriveSessionWallet({ app: "Demo", owner, provider });\n'}
         self.assertEqual(run(review_web, good), [])
-        hook = {"web/Agent.tsx": 'const { wallet } = useSessionWallet({ app: "Demo", owner, provider });\n'}
+        hook = {"web/Agent.tsx": 'const { wallet } = useSessionWallet({ app: "Demo", owner, provider, storage: null });\n'}
         self.assertEqual(run(review_web, hook), [])
-        optout = {"web/Agent.tsx": 'useSessionWallet({ app: "Demo", owner, provider, verifyOnFirstDerive: false });\n'}
+        optout = {"web/Agent.tsx": 'useSessionWallet({ app: "Demo", owner, provider, storage: null, verifyOnFirstDerive: false });\n'}
         self.assertEqual(rules(run(review_web, optout)), ["SESSION-WALLET-UNCHECKED"])
         # Test files may derive without the check (e.g. a stand-in signer).
         self.assertEqual(run(review_web, {"test/derive.test.mjs": "deriveFromSignature(sig, p);"}), [])
+
+    def test_session_key_stored_g175(self):
+        hook = {"web/Agent.tsx": 'const { wallet } = useSessionWallet({ app: "Demo", owner, provider });\n'}
+        self.assertEqual(run(review_web, hook), [("SESSION-KEY-STORED", "medium", "web/Agent.tsx", 1)])
+        self.assertEqual(run(review_web, {"web/Agent.tsx": 'useSessionWallet({ app: "Demo", owner, provider, storage: null });'}), [])
+        self.assertEqual(run(review_web, {"web/Agent.tsx": 'const opts = { app, owner, provider, storage: sessionStorage };\n'
+                                                           'useSessionWallet(opts);'}), [])
+        self.assertEqual(rules(run(review_web, {"web/Agent.tsx": "useSessionWallet(opts);"})), ["SESSION-KEY-STORED"])
+
+    def test_agent_placeholder_endpoint_g173(self):
+        cfg = {"src/agent-config.ts": 'export const C = {\n  active: true,\n  services: [\n    {\n      "name": "A2A",\n'
+                                      '      "endpoint": "https://YOUR_PUBLIC_HOST/.well-known/agent-card.json"\n    }\n  ],\n};\n'}
+        self.assertEqual(run(review_web, cfg), [("AGENT-PLACEHOLDER-ENDPOINT", "medium", "src/agent-config.ts", 6)])
+        # the generator's own default (a return value, not a configured endpoint) is fine
+        lib = {"src/neox/services.ts": 'export function d() {\n  return "https://YOUR_PUBLIC_HOST/.well-known/agent-card.json";\n}\n'}
+        self.assertEqual(run(review_web, lib), [])
+        self.assertEqual(run(review_web, {"src/agent-config.ts": "services: [],\nactive: false,\n"}), [])
 
     def test_x402_no_cap_g169(self):
         launa = {"agent/pay.ts": 'const c = await BuyerClient.create(signer);\nawait c.pay({ url });\n'}

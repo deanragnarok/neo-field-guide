@@ -16,9 +16,13 @@ Rules:
   SESSION-WALLET-UNCHECKED medium  onesig `deriveSessionWallet`/`deriveFromSignature` with no determinism check
                              (`assertDeterministic` or the `useSessionWallet` hook), or `verifyOnFirstDerive: false`
                              (G167) (§6.5)
+  SESSION-KEY-STORED medium  onesig `useSessionWallet` without a `storage` option: the hook caches the session
+                             wallet's private key in localStorage (G175) (§6.5)
   X402-NO-CAP        medium  an x402 buyer that pays whatever the 402 asks: Launa's buyer helpers (no spend
                              controls can be passed, G169), `wrapFetchWithPayment` with no `maxAmountPerPayment` or
                              policy, or spend controls switched off (§6.6)
+  AGENT-PLACEHOLDER-ENDPOINT medium  an agent registration config still has the generator's
+                             `https://YOUR_PUBLIC_HOST/…` service endpoint, which register publishes (G173) (§6.7)
 """
 from __future__ import annotations
 
@@ -128,6 +132,9 @@ TEST_ONLY = re.compile(r"(^|/)(test|tests|__tests__|e2e)(/|$)|\.test\.|\.spec\."
 ONESIG_DERIVE = re.compile(r"\b(?:deriveSessionWallet|deriveFromSignature)\s*\(")
 ONESIG_CHECKED = re.compile(r"\bassertDeterministic\s*\(|\buseSessionWallet\s*\(")
 ONESIG_OPTOUT = re.compile(r"verifyOnFirstDerive\s*:\s*false")
+ONESIG_HOOK = re.compile(r"\buseSessionWallet\s*\(\s*")
+ONESIG_STORAGE = re.compile(r"\bstorage\s*:")
+AGENT_PLACEHOLDER = re.compile(r"[\"']?endpoint[\"']?\s*:\s*[\"'`]https?://YOUR_PUBLIC_HOST\b")
 X402_LAUNA = re.compile(r"\b(?:BuyerClient\s*\.\s*create|createBuyerClient|payAndFetch|createPaymentFetch|"
                         r"buyerClientFrom(?:Env|PrivateKey|HederaCredentials))\s*\(")
 X402_WRAP = re.compile(r"\bwrapFetchWithPayment(?:FromConfig)?\s*\(|\bwrapAxiosWithPayment\s*\(")
@@ -147,6 +154,20 @@ def check_agent_wallets(path, rel: str, text: str, project_text: str):
     for m in ONESIG_OPTOUT.finditer(text):
         yield Finding("SESSION-WALLET-UNCHECKED", "medium", str(path), line_of(text, m.start()),
                       "verifyOnFirstDerive: false trusts a first derivation that was never checked (G167).")
+    for m in ONESIG_HOOK.finditer(text):
+        if text[m.end():m.end() + 1] == "{":
+            args = text[m.end():match_brace(text, m.end())]
+        else:   # options passed as a variable: look for `storage:` anywhere in the file
+            args = text
+        if not ONESIG_STORAGE.search(args):
+            yield Finding("SESSION-KEY-STORED", "medium", str(path), line_of(text, m.start()),
+                          "useSessionWallet without a storage option caches the session wallet's private key in "
+                          "localStorage, where any script on the origin can read it. Pass storage: null (or a "
+                          "sessionStorage store), or cache only the address (G175).")
+    for m in AGENT_PLACEHOLDER.finditer(text):
+        yield Finding("AGENT-PLACEHOLDER-ENDPOINT", "medium", str(path), line_of(text, m.start()),
+                      "the generator's placeholder service endpoint is still here; `npm run register` publishes it in "
+                      "the agent's registration file. Use the public endpoint, or services: [] and active: false (G173).")
     for m in X402_LAUNA.finditer(text):
         yield Finding("X402-NO-CAP", "medium", str(path), line_of(text, m.start()),
                       "Launa buyer helper: no spend controls can be passed, so it pays whatever the 402 asks "

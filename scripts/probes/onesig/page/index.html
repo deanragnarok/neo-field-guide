@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>onesig session wallet on Neo X</title>
+  <style>
+    body { font: 15px/1.5 system-ui, sans-serif; max-width: 40rem; margin: 2rem auto; padding: 0 1rem; }
+    button { margin: .25rem .25rem .25rem 0; } input { width: 22rem; } code { word-break: break-all; }
+    #status { min-height: 1.5em; } .err { color: #b00020; } .warn { background: #fff4d6; padding: .5rem; }
+  </style>
+</head>
+<body>
+  <h1>Session wallet (onesig)</h1>
+  <p class="warn">The session wallet's key comes from one signature. It holds pocket change only: anyone who gets
+    that signature gets the wallet. Only sign the onesig message on this page.</p>
+  <p><button id="connect">Connect wallet</button> <span id="owner"></span></p>
+  <p><button id="create" disabled>Create session wallet</button> <button id="forget" disabled>Forget</button></p>
+  <p>Session wallet: <code id="session">–</code> <span id="balance"></span></p>
+  <p><button id="fund" disabled>Fund 0.01 GAS from my wallet</button></p>
+  <p><input id="to" placeholder="pay to 0x…"> <input id="amount" placeholder="GAS" size="8" style="width:6rem">
+     <button id="pay" disabled>Pay from session wallet</button></p>
+  <p id="status"></p>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

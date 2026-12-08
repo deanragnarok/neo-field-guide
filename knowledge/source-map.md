@@ -217,11 +217,11 @@ No maintained Neo N3 integration exists for Godot or Unity; the Neo 2-era SDKs (
 Session wallets, x402 payment gateways and ERC-8004 registration tools. Details: `knowledge/concepts/neox-agents.md`.
 | Component | What it is | Latest | Checked | Status |
 |---|---|---|---|---|
-| [CityOfZion/onesig](https://github.com/CityOfZion/onesig) | One signature → a deterministic session wallet (viem account); `SPEC.md` v1 | **v0.2.0** (`8e1f323`, 2026-10-29); GitHub only, not on npm | 2026-12-08 | Active. Spec probed (G167); library not run here (built at install, G168) |
+| [CityOfZion/onesig](https://github.com/CityOfZion/onesig) | One signature → a deterministic session wallet (viem account); `SPEC.md` v1 | **v0.2.0** (`8e1f323`, 2026-10-29); GitHub only, not on npm | 2026-12-09 | Active. Run on Anvil, T4 and in a page (G167, G168, G175) |
 | [AxLabs/launa-sdks](https://github.com/AxLabs/launa-sdks) (`@launaio/sdk`, `/buyer`, `@launaio/cli`, `@launaio/mcp-server`, `@launaio/react-paywall`; Go, Python) | Launa (formerly Ax402) hosted x402 gateway: control-plane SDKs, buyer helpers, CLI, MCP | npm **0.0.7** (2026-10-13); repo `b50f5cc` (2026-12-01), tags to v0.0.6 | 2026-12-08 | Active. Buyer side run on T4 (`recipes/neox-x402-launa.md`); buyer helpers G169 |
 | Launa platform (`api.launa.io/config/platform`, `/config/billing`; testnet facilitator `testnet.facilitator.launa.dev`) | Networks, tokens, fees; account-free testnet facilitator (T4 `exact`) | live | 2026-12-08 | Neo X MainNet: xGAS, USDC, WETH; T4 enabled, no token listed |
 | [AxLabs/simple-agent-wallet](https://github.com/AxLabs/simple-agent-wallet) (`saw`) | Go CLI wallet for x402 payments (EVM, Solana, Hedera) + agent skill | **v0.3.1** (`829ff1b`, 2026-09-11) | 2026-12-08 | Active; no Neo X entries in code; not run here |
-| [AxLabs/agentory-cli](https://github.com/AxLabs/agentory-cli) | Scaffold agent projects and register ERC-8004 identities; Neo X T4 = Agentory staging, MainNet = production | **1.4.2** (`717f7d8`, 2026-12-03); not on npm | 2026-12-08 | Active. Read, not run here (G170, G171) |
+| [AxLabs/agentory-cli](https://github.com/AxLabs/agentory-cli) | Scaffold agent projects and register ERC-8004 identities; Neo X T4 = Agentory staging, MainNet = production | **1.4.2** (`717f7d8`, 2026-12-03); not on npm | 2026-12-09 | Active. Registration run on T4, listed on staging (G170, G171, G173, G174) |
 | [x402-foundation/x402](https://github.com/x402-foundation/x402) (`@x402/*`) | The x402 protocol and SDKs | **2.33.0** | 2026-12-08 | Active; no Neo X defaults (G125) |
 
 ## 10. Gotchas found during inventory (seed for the gotchas layer)
