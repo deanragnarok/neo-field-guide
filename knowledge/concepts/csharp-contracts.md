@@ -1,7 +1,7 @@
 # Writing Neo N3 Contracts in C#
 
 **Source:** `neo-project/neo-devpack-dotnet` at v3.10.2 (`master-n3`, checked 2026-11-17): templates, framework source, `docs/`, `guidance/`, `examples/`.
-**Compile-verified ✅, 2026-11-18 (macOS arm64, .NET SDK 11.0.100 with `DOTNET_ROLL_FORWARD=Major`):** `neocontract` + `neocontractnep17` templates build with `nccs` and template tests pass, both as shipped (3.10.0) and **after bumping everything to 3.10.1**; **re-verified 2026-11-19 with 3.10.2** (template tests, NEP-17 build, Neo-Express deploy/mint/transfer). Known issues: first parallel solution build can race (G29), and template versions are stale (G25). Not yet run on a native .NET 10 runtime. **Deploy + mint + transfer run-verified on Neo-Express, 2026-11-18** (§7).
+**Verified ✅ 2026-12-09 (macOS arm64, .NET SDK 11.0.100; nccs with `DOTNET_ROLL_FORWARD=Major`, G24):** devpack/nccs **3.11.3** templates build and their tests pass as shipped; contracts deploy, mint and transfer on **Neo-Express 3.11.3** (§7; `verify_n3_e2e.sh`, `verify_csharp_nep11.sh`, `verify_oracle_neoxp.sh`, `verify_oracle_pricefeed.sh`, 2 runs). Native .NET 10 SDK (no roll-forward) gave identical gas for nccs (2026-11-24); Neo-Express 3.11.3 itself needs .NET 11 (G24). Known issue: the first parallel solution build can race (G29).
 **Read first:** `n3-core.md` (witness scopes, fees, contract lifecycle). **Gotchas for this area:** the core list in [`../gotchas.md`](../gotchas.md), then [`gotchas/csharp.md`](../gotchas/csharp.md), [`gotchas/tokens.md`](../gotchas/tokens.md), [`gotchas/n3-nodes-rpc.md`](../gotchas/n3-nodes-rpc.md).
 
 ---
@@ -18,7 +18,7 @@
 | Unit testing | `Neo.SmartContract.Testing` | In-process chain, no node needed |
 | Local chain | `Neo.Express` (`neoxp`), plus `Neo.Trace`, `Neo.WorkNet` | `dotnet tool install Neo.Express -g`. **macOS needs RocksDB:** `brew install rocksdb` |
 
-**Current version on NuGet: 3.11.3** (framework, compiler, analyzer, testing, template; NuGet and GitHub release 2026-12-02, built on Neo 3.11). The 3.11.3 template writes 3.11.3 everywhere and its tests pass as shipped. Contracts built with it deploy and run on Neo-Express 3.10.1 (Neo 3.10 node), and `totalSupply` returns an Integer (G67); checked 2026-12-02 with every C# `verify_*.sh`. In an existing project made with an older template, check that every `Neo.*` package and `nccs` have the same version (G25, G61).
+**Current version on NuGet: 3.11.3** (framework, compiler, analyzer, testing, template; NuGet and GitHub release 2026-12-02, built on Neo 3.11). The 3.11.3 template writes 3.11.3 everywhere and its tests pass as shipped. Contracts built with it deploy and run on **Neo-Express 3.11.3** (Neo 3.11.3, Huyao on), and `totalSupply` returns an Integer (G67); checked 2026-12-09 with every Neo-Express `verify_*.sh` (2 runs). In an existing project made with an older template, check that every `Neo.*` package and `nccs` have the same version (G25, G61).
 **Keep every Neo package on the same version** (templates use a single `NeoVersion` symbol). Mixing framework, compiler and testing versions is a common source of weird failures.
 
 ## 2. Create a project (recommended path)
@@ -221,7 +221,7 @@ Live values change: read them with `scripts/check_live_params.py` first.
 
 ## 7. Local chain and deploy (Neo-Express)
 
-**Run-verified ✅ 2026-11-18** (Neo.Express 3.10.1). Full steps, expected output and gas: `../../recipes/n3-neoexpress-deploy.md`.
+**Run-verified ✅ 2026-12-09** (Neo.Express **3.11.3**, released 2026-12-08: Neo 3.11.3, **.NET 11** tool, G24). Full steps, expected output and gas: `../../recipes/n3-neoexpress-deploy.md`.
 
 ```bash
 neoxp create
@@ -229,20 +229,20 @@ neoxp run
 neoxp wallet create alice
 neoxp transfer 1000 gas genesis alice
 neoxp policy sync MainNet --account genesis
-neoxp contract deploy ./bin/sc/MyContract.nef alice
+neoxp contract deploy ./bin/sc/MyContract.nef alice --gas 0
 neoxp contract list
 neoxp contract run MyContract getOwner --results
 neoxp contract run MyContract doThing 42 --account alice
 neoxp checkpoint create before-test
 ```
 - Run `neoxp run` in its own terminal. `checkpoint create` snapshots the chain, and `checkpoint restore` rolls back to it.
-- **Check `contract list` after deploying.** Neo.Express 3.10.1 can print "submitted" for a deploy that FAULTed with `Insufficient GAS.` The workaround is in the recipe (G58).
+- **Deploy with `--gas 0`:** 3.11.3 pads the deploy's system fee by 0.1 GAS **plus** `--gas` (default 1 GAS), and unused system fee is burned (G58). It reports a FAULTed deploy as an error. Neo.Express 3.10.1 can print "submitted" for a deploy that FAULTed with `Insufficient GAS.`: check `contract list` there (G58 fallback).
 - `contract run` takes a contract **name or hash**. `--results` = test-invoke (free). `--witness-scope` accepts only `None`, `CalledByEntry` (default) or `Global`. For custom scopes use an invocation file with `contract invoke`.
-- **Run `neoxp policy sync MainNet` after creating a chain** so local fees match reality (G18; verified: ExecutionFeeFactor 30 → 1, FeePerByte 1000 → 20, StorageFeeFactor 100000 → 1000). Default local block time is 15 s; `run -s 1` gives 1 s blocks. To set one value by hand use the **old-style factor**: `neoxp policy set ExecutionFeeFactor 1 genesis` (neoxp multiplies by 10,000; passing 10000 FAULTs silently, G65).
+- **Run `neoxp policy sync MainNet` after creating a chain** so local fees match reality (G18; verified: ExecutionFeeFactor 30 → 1, FeePerByte 1000 → 20, StorageFeeFactor 100000 → 1000). Default local block time is 15 s; `run -s 1` gives 1 s blocks. To set one value by hand use the **old-style factor**: `neoxp policy set ExecutionFeeFactor 1 genesis` (neoxp multiplies by 10,000; 3.11.3 refuses 10000 with `requires a value between 1 and 100`, G65).
 - **Time travel:** `neoxp fastfwd 1 -t 30.00:00:00` adds a block 30 days later; after it, blocks are 1 ms apart until the wall clock catches up, and `getnep17transfers` needs an explicit end time to show post-jump transfers (G128).
-- Set `chain.AutoMine: true` (3.10.1+) to confirm transactions immediately on single-node chains (ignored on 4/7-node chains).
+- Set `chain.AutoMine: true` to confirm transactions immediately on single-node chains (ignored on 4/7-node chains).
 - Neo-WorkNet forks MainNet/TestNet state locally to test against real deployed contracts.
-- **Hardforks:** the default chain enables **all** forks at height 0, including Huyao, which MainNet doesn't have yet. Set `protocol.Hardforks.HF_Huyao` in the chain file's `settings` to match MainNet (G9).
+- **Hardforks:** the default chain enables **all** forks at height 0, including Huyao (live on TestNet; MainNet at block 15,990,000 ≈ 2026-12-24), so local gas is lower than MainNet's until then. Set `protocol.Hardforks.HF_Huyao` in the chain file's `settings` to match MainNet (G9). Forks after Huyao can't be set there (`neoxp run` refuses); activate them with `Policy.activateHardfork` (G69).
 
 ## 8. Security checklist (condensed from `docs/security/`)
 **The full review is `knowledge/security-review.md`** (with `scripts/review.py`); the devpack docs behind this list have unsafe examples (G159) and `nccs --security-analysis` is noisy (G158).

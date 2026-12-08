@@ -6,7 +6,7 @@ Non-divisible NEP-11 (`Nep11Token<TokenState>`): the contract owner mints tokens
 |---|---|
 | Build (devpack **3.11.3**, `nccs` 3.11.3) | ✅ 2026-12-02 (`scripts/verify_csharp_nep11.sh`, .NET SDK 11 with `DOTNET_ROLL_FORWARD=Major`, G24) |
 | `dotnet test` | ✅ 2026-12-08 (devpack 3.11.3: 11 NEP-11 tests incl. `Nobody_can_sign_as_the_contract` + 3 from `OwnableTests`; its `TestVerify` has nothing to test, as the contract has no `Verify`) |
-| Neo-Express 3.10.1 (MainNet policy) | ✅ deploy, mint, `ownerOf`/`balanceOf`/`properties`, holder transfer, non-holder transfer → `false`, non-holder burn FAULT, holder burn |
+| Neo-Express **3.11.3** (MainNet policy, Huyao on) | ✅ 2026-12-09 deploy, mint, `ownerOf`/`balanceOf`/`properties`, holder transfer, non-holder transfer → `false`, non-holder burn FAULT, holder burn |
 
 Re-run everything: `bash scripts/verify_csharp_nep11.sh` (~2–3 min). Step by step: `recipes/n3-csharp-nep11.md`.
 
@@ -22,7 +22,7 @@ Built from `dotnet new neocontract` (for the test wiring), with the token code f
 ## Contract interface
 | Method | Who | Notes |
 |---|---|---|
-| `symbol` `decimals` `totalSupply` `balanceOf` `ownerOf` `tokens` `tokensOf` `transfer(to, tokenId, data)` | NEP-11 | from the base class. `totalSupply` returns a `ByteString` after the first mint (`""` = 0) for 0 after burns (G67) |
+| `symbol` `decimals` `totalSupply` `balanceOf` `ownerOf` `tokens` `tokensOf` `transfer(to, tokenId, data)` | NEP-11 | from the base class. `totalSupply` returns an Integer with devpack 3.11.3 (builds from ≤ 3.10.2 return a `ByteString`, G67) |
 | `properties(tokenId)` | anyone | `{name, description, image}`. FAULTs for an unknown id |
 | `mint(to, name, description, image) → tokenId` | owner | 32-byte SHA-256 ids (limit 43 bytes, G31). Name 1–64 chars |
 | `burn(tokenId)` | holder | the base `Burn` has no auth check, so this wrapper adds one |

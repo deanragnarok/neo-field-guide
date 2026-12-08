@@ -71,7 +71,7 @@ build/install/n3-java-client/bin/n3-java-client builder-fee Nhfg3TbpwogLvDGVvAvq
 - `dryrun-mint`: `state=FAULT gas=2266800 exception=… Reason: only owner`.
 - `builder-fee`: `failed: … code=-508, message='Invalid signature', data='"witness 0: witness hash mismatch: expected b248…9eee, got a8baab…5b90"'`.
 
-On a NeoGo node the system fee = `GasConsumed` with no margin was enough for the deploy (`_deploy` writes storage). Neo-Express 3.10.1 has the opposite experience with the same no-margin rule (G58); with neow3j there, add `.additionalSystemFee(…)` to the builder or use `scripts/neoxp_smoke.sh`'s `contract run` fallback.
+On a NeoGo node the system fee = `GasConsumed` with no margin was enough for the deploy (`_deploy` writes storage). On Neo-Express the node's estimate for a deploy is short (3.10.1: 16–64 datoshi; 3.11.3: 0.001 GAS at MainNet policy, 0.05 GAS at genesis policy), so a no-margin deploy FAULTs `Insufficient GAS` (G58; `neoxp contract deploy` pads it itself, a client doesn't). With neow3j there, add `.additionalSystemFee(…)` to the builder (0.1 GAS covered every case).
 
 ## 5. Error handling you get from the 3.25 API
 ```bash

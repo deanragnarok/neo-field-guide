@@ -5,7 +5,7 @@ Minimal neow3j contract with the same interface as `templates/n3-go-starter`: ow
 | Status | Detail |
 |---|---|
 | ✅ Compiles | neow3j **3.25.1** Gradle plugin + devpack, Gradle 9.9.2, openjdk 21.0.13, macOS arm64, **2026-11-25** (334-byte NEF). It doesn't use `StorageContext`, which 3.25.0 removed (G78) |
-| ✅ Runs | Deployed and called on Neo-Express 3.10.1 (neow3j 3.25.1, 2026-11-25); also deployed from Java on a NeoGo privnet by `templates/n3-java-sdk-client`: owner = deployer, mint, non-owner mint FAULTs (`scripts/verify_java.sh`) |
+| ✅ Runs | Deployed and called on Neo-Express 3.11.3 (neow3j 3.25.1, 2026-12-09); also deployed from Java on a NeoGo privnet by `templates/n3-java-sdk-client`: owner = deployer, mint, non-owner mint FAULTs (`scripts/verify_java.sh`) |
 | ✅ Unit tests | **6 tests, 2026-12-08** (`ownerWithdrawsGasPaidIn`: GAS paid in, owner withdraws it to a new account, Bob's test-run withdraw FAULTs `only owner`), with `io.neow3j:devpack-test` 3.25.1 + JUnit 5.10.0 (`src/test/java/…/MyJavaContractTest.java`): Testcontainers 2.0.3 starts `ghcr.io/neow3j/neow3j-test-docker:neoxp-3.10.1` (arm64 image) on Colima, compiles + deploys the contract, then owner = deployer, unknown balance 0, owner mint HALT + `Mint` event + balance, non-owner and zero-amount mints FAULT (test runs). ≈ 35 s cold, ≈ 6 s warm (`scripts/verify_java.sh` step 4) |
 
 ## Use

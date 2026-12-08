@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Oracle "build me X" practice task: templates/n3-csharp-oracle-pricefeed on Neo-Express.
-#   build (devpack 3.10.2) -> unit tests -> throwaway chain -> oracle enable -> deploy (G58 fallback)
+#   build (devpack 3.11.3) -> unit tests -> throwaway chain -> oracle enable -> deploy (G58 fallback)
 #   -> parsePrice cases -> owner-only request, one pending request at a time
 #   -> responses: "12.345" string, 12.34 number, 12 integer, -1, filter with no match
 #   -> retry after RetryAfterBlocks, late answer to the old request ignored (StaleResponse)

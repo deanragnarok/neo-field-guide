@@ -14,7 +14,7 @@
 | Status | Detail |
 |---|---|
 | ✅ Builds | devpack + nccs 3.11.3 (2026-12-02), .NET SDK 11 with `DOTNET_ROLL_FORWARD=Major` (G24) |
-| ✅ Neo-Express run | `scripts/verify_oracle_pricefeed.sh` (Neo-Express 3.10.1; devpack 3.11.3, 2026-12-02). See `recipes/n3-oracle-pricefeed.md` |
+| ✅ Neo-Express run | `scripts/verify_oracle_pricefeed.sh` (Neo-Express 3.11.3, devpack 3.11.3, 2026-12-09). See `recipes/n3-oracle-pricefeed.md` |
 | ✅ Unit tests | 25 tests in `PriceFeed.UnitTests` (`Neo.SmartContract.Testing` 3.11.3, MSTest 4.4.1, 2026-12-02): the callback is called directly with `Engine.OnGetCallingScriptHash` faking the Oracle as caller. Run by `verify_oracle_pricefeed.sh` before the chain steps |
 | ✅ Web page | `web/`: price, update block + time, pending/failed state, owner-only **Request a new price** (NEP-21). Headless e2e on a NeoGo privnet with its oracle on: `scripts/verify_oracle_page.sh` (2026-12-07) |
 | ⏳ Real oracle fetch | Neo-Express answers from a file. A real fetch was only run with the Go probe on NeoGo (`verify_go_privnet.sh oracle`) |

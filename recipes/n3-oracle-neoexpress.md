@@ -1,7 +1,7 @@
 # Recipe: C# oracle contract on Neo-Express
 
-**Status:** ✅ Tested end to end, 2026-12-02, devpack 3.11.3: all steps pass, response fees as in the table below.
-**Tested on:** macOS arm64 · .NET SDK 11.0.100 with `DOTNET_ROLL_FORWARD=Major` (G24) · devpack packages + `nccs` **3.10.2** · Neo.Express **3.10.1** (local tool, node `/Neo:3.10.1/`).
+**Status:** ✅ Tested end to end, 2026-12-09 (2 runs, identical fees): all steps pass, response fees as in the table below.
+**Tested on:** macOS arm64 · .NET SDK 11.0.100 (nccs with `DOTNET_ROLL_FORWARD=Major`, G24) · devpack packages + `nccs` **3.11.3** · Neo.Express **3.11.3** (local tool, node `/Neo:3.11.3/`, Huyao on).
 **Automated check:** `bash scripts/verify_oracle_neoxp.sh` runs every step below in a temp folder (2–3 min, no internet needed after NuGet).
 **Starts from:** `scripts/probes/csharp-oracle/` (request + callback + `last()` reader). Chain basics: `recipes/n3-neoexpress-deploy.md`. Concepts: `knowledge/concepts/n3-services.md` §1.
 
@@ -27,17 +27,17 @@ public static void OnOracleResponse(string url, object userData, OracleResponseC
 ```
 - The C# method `OnOracleResponse` is `onOracleResponse` in the manifest (camelCase), which is the name you pass to `Oracle.Request`.
 - No `[ContractPermission]` needed: nccs generates `Oracle.request` and `StdLib.jsonDeserialize` permissions itself.
-- `Runtime.ScriptContainer` is obsolete in 3.10.2 (CS0618); use `Runtime.Transaction`.
-- Starting from `dotnet new neocontractoracle` instead? Bump it from 3.10.1 to 3.10.2 (G25), and raise its `Oracle.MinimumResponseFee` (G72).
+- `Runtime.ScriptContainer` is obsolete (CS0618); use `Runtime.Transaction`.
+- Starting from `dotnet new neocontractoracle` instead? Raise its `Oracle.MinimumResponseFee` (G72); a project made with template 3.10.x has mismatched packages, so bump them all to 3.11.3 (G25).
 
-Build (with the probe's own tool manifest pinning nccs 3.10.2):
+Build (with the probe's own tool manifest pinning nccs 3.11.3):
 ```bash
 dotnet build -m:1
 ```
 Output: `bin/sc/OracleProbeCs.nef` + `.manifest.json`.
 
 ## 2. Chain + oracle node
-In a folder with a tool manifest that has Neo.Express installed (commands run there on 2026-11-23) (`recipes/n3-neoexpress-deploy.md` §1):
+In a folder with a tool manifest that has Neo.Express installed (`recipes/n3-neoexpress-deploy.md` §1):
 ```bash
 dotnet neoxp create -o chain.neo-express -f
 ```
@@ -89,12 +89,14 @@ dotnet neoxp contract run OracleProbeCs last --results -i chain.neo-express
 ```
 Expected: `HALT` and an array of 4: `()` (code 0 = Success), `[\u000a  "neo-go"\u000a]` (the raw `result`: indented on Neo-Express; real oracle nodes, NeoGo and the C# OracleService plugin, send `["neo-go"]`, G55), `neo-go` (parsed value), `()` (witness 0, G74).
 
-## 5. Measured (2026-11-23)
+## 5. Measured (2026-12-09, Neo-Express 3.11.3, Huyao on)
 | Policy | gasForResponse | Response tx sysfee + netfee | Callback |
 |---|---|---|---|
-| Genesis (Neo-Express default: ExecFeeFactor 30, FeePerByte 1000) | 0.1 GAS | 0.0778835 + 0.0221165 | **FAULT** `Insufficient GAS` |
-| Genesis | 1 GAS | 0.9778835 + 0.0221165 | HALT, used 0.116 GAS |
-| MainNet (`neoxp policy sync MainNet --account genesis`) | 0.1 GAS | 0.09929545 + 0.00070455 | HALT, used 0.0026 GAS |
+| Genesis (Neo-Express default: ExecFeeFactor 30, FeePerByte 1000) | 0.1 GAS | 0.08667919 + 0.01332081 | **FAULT** `Insufficient GAS` (used 0.0916) |
+| Genesis | 1 GAS | 0.98667919 + 0.01332081 | HALT, used 0.0906 GAS |
+| MainNet (`neoxp policy sync MainNet --account genesis`) | 0.1 GAS | 0.09958863 + 0.00041137 | HALT, used 0.0018 GAS |
+
+With Huyao off (= MainNet until ≈ 2026-12-24; measured on Neo-Express 3.10.1): genesis netfee 0.0221165, 1 GAS callback used 0.116; MainNet policy netfee 0.00070455, callback used 0.0026 GAS.
 
 Probe callback = `CheckWitness` + 4 storage writes + `JsonDeserialize`. One oracle node; MainNet has several, so its response netfee is higher than 0.0007.
 
@@ -102,4 +104,4 @@ Probe callback = `CheckWitness` + 4 storage writes + `JsonDeserialize`. One orac
 
 ## Problems hit
 - `neoxp create` **without `-o`** writes `~/.neo-express/default.neo-express` (not the current folder), and later commands without `-i` use that file. Keep `-o`/`-i` so each project has its own chain.
-- Nothing else new on Neo-Express. `contract deploy` worked first time in both runs (G58 didn't trigger; the script still has the fallback).
+- `contract deploy` on 3.11.3 pads the system fee (~1.1 GAS more than used unless `--gas 0`, G58); the script keeps a fallback for Neo-Express 3.10.1, where a deploy can report success while it FAULTs.

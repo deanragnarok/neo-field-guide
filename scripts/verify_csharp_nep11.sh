@@ -88,7 +88,8 @@ PY
 }
 
 "${NEOXP[@]}" contract deploy "$NEF" alice -i "$CHAIN" >"$WORK/d1.log" 2>&1
-if "${NEOXP[@]}" contract list -i "$CHAIN" 2>/dev/null | grep -q GalleryNft; then pass "deploy via 'contract deploy'"
+if "${NEOXP[@]}" contract list -i "$CHAIN" 2>/dev/null | grep -q GalleryNft; then
+  D="$(applog "$(txhash "$WORK/d1.log")")"; pass "deploy via 'contract deploy' (gasconsumed $(field "$D" 'd["gasconsumed"]'); neoxp 3.11.3 charges ~1.1 GAS more unless --gas 0, G58)"
 else
   echo "  ⚠️  'contract deploy' left no GalleryNft on chain (G58). Retrying through ContractManagement.deploy --gas 1"
   MAN_ARG="$(python3 -c 'import json,sys;print(json.dumps({"type":"String","value":open(sys.argv[1]).read()}))' "${NEF%.nef}.manifest.json")"

@@ -1,7 +1,7 @@
 # Recipe: Build, test and deploy a C# NEP-11 NFT collection
 
-**Status:** ✅ Tested end to end on Neo-Express, 2026-12-02, devpack/Testing 3.11.3: tests and all chain steps pass, `totalSupply` Integer after burn (G67), test iterators empty (G68).
-**Tested on:** macOS arm64 · .NET SDK 11.0.100 with `DOTNET_ROLL_FORWARD=Major` (G24) · devpack packages + `nccs` **3.10.2** · `Neo.SmartContract.Testing` 3.10.2 + MSTest 4.4.1 · Neo.Express 3.10.1 (local tool) · RocksDB via Homebrew
+**Status:** ✅ Tested end to end on Neo-Express **3.11.3**, 2026-12-09 (3 runs, identical gas): tests and all chain steps pass, `totalSupply` Integer after burn (G67), test iterators empty (G68).
+**Tested on:** macOS arm64 · .NET SDK 11.0.100 (nccs with `DOTNET_ROLL_FORWARD=Major`, G24) · devpack packages + `nccs` **3.11.3** · `Neo.SmartContract.Testing` 3.11.3 · Neo.Express 3.11.3 (local tool, node `/Neo:3.11.3/`, Huyao on) · RocksDB via Homebrew
 **Automated check:** `scripts/verify_csharp_nep11.sh` runs every step in a temp folder (~2–3 min).
 **Starts from:** `templates/n3-csharp-nep11/`. Chain basics (install, RocksDB, wallets): `recipes/n3-neoexpress-deploy.md`.
 
@@ -28,21 +28,23 @@ Same as `recipes/n3-neoexpress-deploy.md` §2–§4: `neoxp create`, `neoxp run 
 
 ## 4. Deploy
 ```bash
-neoxp contract deploy Gallery/bin/sc/GalleryNft.nef alice
+neoxp contract deploy Gallery/bin/sc/GalleryNft.nef alice --gas 0
 ```
-**With Neo-Express 3.10.1 this reports success but the deploy FAULTs** (G58, hit every run so far). Check `neoxp contract list`. If `GalleryNft` is missing, deploy through ContractManagement with `--gas 1` exactly as in G58 (the script does it). Owner = alice, the deploy tx sender (G53).
+Owner = alice, the deploy tx sender (G53). Without `--gas 0`, Neo-Express 3.11.3 charges ~1.1 GAS more system fee than the deploy uses (G58). On Neo-Express 3.10.1 the deploy can report success while it FAULTs: check `neoxp contract list` and use the G58 fallback (the script does it).
 
 ## 5. Use it
 `neoxp contract run GalleryNft <method> <args> -a <account>`. A tokenId is passed as `0x<64 hex chars>` in stored byte order (the hex of the base64 value the mint returns).
 
-| Step | Signer | Expected | System fee (MainNet policy) |
-|---|---|---|---|
-| deploy | alice | HALT | 10.00132909 GAS (10 GAS minimum deployment fee) |
-| `mint @bob "Sunrise" "first light" "https://example.com/1.png"` | alice | HALT, stack = 32-byte tokenId | 0.00800819 GAS |
-| `transfer @alice 0x<id> ""` | alice (not holder) | **HALT with `false`**, nothing moves (G30) | 0.00128280 GAS |
-| `transfer @alice 0x<id> ""` | bob (holder) | HALT `true`, `ownerOf` = alice | 0.00637192 GAS |
-| `burn 0x<id>` | bob (no longer holder) | FAULT `only holder` | — |
-| `burn 0x<id>` | alice | HALT, `totalSupply` 0 | 0.00486948 GAS |
+Gas used at MainNet policy. **Huyao on** = Neo-Express 3.11.3 (2026-12-09); **Huyao off** = MainNet until ≈ 2026-12-24 (measured on Neo-Express 3.10.1, Neo 3.10, which matches 3.11.3 with Huyao off, G69).
+
+| Step | Signer | Expected | Huyao on | Huyao off |
+|---|---|---|---|---|
+| deploy | alice | HALT | 10.00059561 GAS used (10 GAS minimum deployment fee) | 10.00132909 |
+| `mint @bob "Sunrise" "first light" "https://example.com/1.png"` | alice | HALT, stack = 32-byte tokenId | 0.00459007 GAS | 0.00800819 |
+| `transfer @alice 0x<id> ""` | alice (not holder) | **HALT with `false`**, nothing moves (G30) | 0.00036648 GAS | 0.00128280 |
+| `transfer @alice 0x<id> ""` | bob (holder) | HALT `true`, `ownerOf` = alice | 0.00337886 GAS | 0.00637192 |
+| `burn 0x<id>` | bob (no longer holder) | FAULT `only holder` | — | — |
+| `burn 0x<id>` | alice | HALT, `totalSupply` 0 | 0.00210449 GAS | 0.00486948 |
 
 Reads (`ownerOf`, `balanceOf`, `properties`, `totalSupply`) are free via `invokefunction` over RPC (port in the `.neo-express` file, default 50012). Pass the tokenId as `{"type":"ByteArray","value":"<base64>"}`.
 
@@ -55,8 +57,8 @@ Public nodes differ: some cache identical requests for ~2 s, so a client that re
 ## Failure modes
 | Symptom | Cause | Fix |
 |---|---|---|
-| `contract "GalleryNft" not found` after a "successful" deploy | neoxp 3.10.1 deploy fee bug | G58 fallback |
-| `totalSupply` returns a `ByteString` (`""` at 0) | Devpack `[Stored]` property returns raw bytes after the first mint | Decode leniently (G67) |
+| `contract "GalleryNft" not found` after a "successful" deploy | neoxp 3.10.1 deploy fee bug | Upgrade Neo-Express, or the G58 fallback |
+| `totalSupply` returns a `ByteString` (`""` at 0) | Contract built with devpack ≤ 3.10.2 (`[Stored]` getter returned raw bytes) | Rebuild with 3.11.3; decode leniently (G67) |
 | `tokensOf` empty in unit tests but `balanceOf` is 1 | Testing iterator limitation | In-VM unwrap (G68) |
 | RPC `tokensOf` returns duplicates or never ends | Same JSON-RPC `id` on every `traverseiterator` call, and the endpoint replays cached responses (G70) | New `id` per request; `iterate.py` does this |
 | `KeyNotFoundException: 'name'` in tests | `properties` map keys are `ByteString` | Convert keys with `GetString()` |

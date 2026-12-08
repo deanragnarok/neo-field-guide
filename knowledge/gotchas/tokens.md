@@ -36,7 +36,7 @@ Each entry: **Gotcha** (symptom and cause) → **Fix** → **Confirmed** (how an
 
 **Fix:** Clients: decode Integer results leniently (`ByteString` = little-endian signed integer, empty = 0). neo-dev-kb test scripts do. Contracts that care can keep their own Integer counter.
 
-**Confirmed:** Neo-Express 3.10.1 + devpack 3.10.2. NEP-11 2026-11-20 (`scripts/verify_csharp_nep11.sh`): `Integer 0` before mint, `ByteString ""` after mint + burn. **NEP-17 2026-11-21** (`scripts/verify_n3_e2e.sh` step 7, template `neocontractnep17`): `ByteString` 100000000000 after mint, `ByteString ""` after burning the whole supply. `Neo.SmartContract.Testing` hides it (its proxy converts). **2026-12-02, devpack 3.11.3** on Neo-Express 3.10.1: NEP-17 `Integer 100000000000` after mint, `Integer 0` after burning all (`verify_n3_e2e.sh` step 7); NEP-11 `Integer` 0 after burn (`verify_csharp_nep11.sh`)
+**Confirmed:** Neo-Express 3.10.1 + devpack 3.10.2. NEP-11 2026-11-20 (`scripts/verify_csharp_nep11.sh`): `Integer 0` before mint, `ByteString ""` after mint + burn. **NEP-17 2026-11-21** (`scripts/verify_n3_e2e.sh` step 7, template `neocontractnep17`): `ByteString` 100000000000 after mint, `ByteString ""` after burning the whole supply. `Neo.SmartContract.Testing` hides it (its proxy converts). **2026-12-02, devpack 3.11.3** on Neo-Express 3.10.1: NEP-17 `Integer 100000000000` after mint, `Integer 0` after burning all (`verify_n3_e2e.sh` step 7); NEP-11 `Integer` 0 after burn (`verify_csharp_nep11.sh`). Same on Neo-Express 3.11.3, 2026-12-09 (both scripts, 2 runs)
 
 <a id="g130"></a>
 ### G130 · C# tokens / escrow

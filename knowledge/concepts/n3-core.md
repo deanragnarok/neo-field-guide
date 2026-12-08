@@ -203,7 +203,7 @@ A method marked `[Safe]` in the ABI runs read-only and can't write storage or em
 | OracleContract | `0xfe924b7cfe89ddd271abaf7210a80a7e11178758` | Genesis (standards update at Faun) |
 | Notary | `0xc1e14f19c3e60d0b9244d06dd7ba9b113135ec3b` | **Echidna** |
 | Treasury | `0x156326f25b1b5d839a4d326aeaa75383c9563ac1` | **Faun** |
-| TemporaryStorage | `0x93463501fc72d6a55ba38ead9c8b1ae91b15c2bb` | **Huyao** (live on TestNet since block 21,560,000, 2026-12-03, checked 2026-12-04; MainNet ≈ 2026-12-24; exists only in Neo ≥ 3.11.2, so not in Neo-Express 3.10.1; devpack/Testing 3.11.3 has it) |
+| TemporaryStorage | `0x93463501fc72d6a55ba38ead9c8b1ae91b15c2bb` | **Huyao** (live on TestNet since block 21,560,000, 2026-12-03, checked 2026-12-04; MainNet ≈ 2026-12-24; exists only in Neo ≥ 3.11.2; Neo-Express 3.11.3 and devpack/Testing 3.11.3 have it (Neo-Express 3.10.1 doesn't)) |
 
 ---
 

@@ -1,7 +1,7 @@
 # Recipe: Build an N3 contract in Java (neow3j) and run it on Neo-Express
 
 **Status:** ✅ Tested end to end, 2026-11-19; **re-run ✅ 2026-11-24 with neow3j 3.25.0** and **2026-11-25 with 3.25.1** (Gradle 9.9.2), same NEF size and results. To deploy and call from Java code instead of neoxp, see `recipes/n3-java-sdk-client.md`
-**Tested on:** macOS arm64 · openjdk 21.0.13 (Homebrew `openjdk@21`, keg-only) · Gradle 9.9.1 (Homebrew) · neow3j devpack + gradle-plugin 3.24.2, then **3.25.0** · Neo.Express 3.10.1 · .NET SDK 11.0.100 with `DOTNET_ROLL_FORWARD=Major`
+**Tested on:** macOS arm64 · openjdk 21.0.13 (Homebrew `openjdk@21`, keg-only) · Gradle 9.9.1 (Homebrew) · neow3j devpack + gradle-plugin 3.24.2, then **3.25.0** · Neo.Express **3.11.3** (2026-12-09; earlier runs 3.10.1) · .NET SDK 11.0.100 with `DOTNET_ROLL_FORWARD=Major`
 **Automated check:** `scripts/verify_java.sh` (compile, then `scripts/neoxp_smoke.sh`, then the devpack-test unit tests in Docker). **Unit tests (§4) run ✅ 2026-12-05:** neow3j devpack-test 3.25.1, Testcontainers 2.0.3, image `ghcr.io/neow3j/neow3j-test-docker:neoxp-3.10.1` (arm64), Colima, openjdk 21.0.13, Gradle 9.9.2.
 **Time:** ~3 min the first time (Gradle + Maven downloads), ~1–2 min after.
 
@@ -35,9 +35,9 @@ Follow `recipes/n3-neoexpress-deploy.md` §2 and §4–§6 with `build/neow3j/My
 bash scripts/neoxp_smoke.sh "$PWD/myjavacontract/build/neow3j/MyJavaContract.nef" MyJavaContract
 ```
 Expected:
-- `contract deploy` exits 0 but FAULTs (`Insufficient GAS`, 16 datoshi short). The script redeploys through ContractManagement with `--gas 1` (G58). gasconsumed ≈ 10.001 GAS (the 10 GAS deploy minimum).
+- `contract deploy` HALTs, gasconsumed 10.00057241 GAS (the 10 GAS deploy minimum); Neo-Express 3.11.3 charges ~1.1 GAS more unless `--gas 0` (G58). On Neo-Express 3.10.1 it exits 0 but FAULTs a few datoshi short, and the script redeploys through ContractManagement with `--gas 1`.
 - `owner()` returns alice's script hash (little-endian on the stack): the deploy tx sender (G53).
-- `balanceOf` of an unknown account = 0; `mint @bob 10` signed by alice → HALT, 0.00202900 GAS; then `balanceOf @bob` = 10.
+- `balanceOf` of an unknown account = 0; `mint @bob 10` signed by alice → HALT, **0.00080905** GAS with Huyao on (Neo-Express 3.11.3, 2026-12-09, 2 runs; the Go starter's `mint` costs exactly the same, checked on one chain) or 0.00202900 with Huyao off (MainNet until ≈ 2026-12-24); then `balanceOf @bob` = 10.
 - `mint` signed by bob → FAULT `only owner`.
 
 ## 4. Unit tests with devpack-test (Docker)
@@ -82,4 +82,4 @@ public class MyJavaContractTest {
 | `Unable to locate a Java Runtime` | `JAVA_HOME` not set; macOS stub `java` | §1 export |
 | `Could not find a valid Docker environment`, or `error while creating mount source path '…/.colima/default/docker.sock'` | Testcontainers on Colima | G120 env vars |
 | Owner-only test call FAULTs `only owner` with Alice's account | devpack-test deployed with the genesis multisig | G121 |
-| Deploy "succeeds" but contract missing | Neo-Express 3.10.1 fee bug | G58 workaround (scripted) |
+| Deploy "succeeds" but contract missing | Neo-Express 3.10.1 fee bug | Upgrade Neo-Express; G58 workaround (scripted) |

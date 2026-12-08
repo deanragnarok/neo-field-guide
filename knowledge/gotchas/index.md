@@ -12,7 +12,7 @@ Every gotcha by number, with its file. The always-read core is [`../gotchas.md`]
 | [G6](../gotchas.md#g6) | Neo X | core (`gotchas.md`) | The Neo X docs give three different EVM versions (Shanghai, Prague, up to Osaka); compile for `osaka` or lower. |
 | [G7](../gotchas.md#g7) | Neo X | core (`gotchas.md`) | Neo X refuses transactions with a tip under 20 gwei (`transaction underpriced` / `gas price below minimum`). |
 | [G8](dapp-wallets.md#g8) | Standards | `dapp-wallets.md` | NEP-20 (wallet auth) and NEP-33 (`neoauth://`) aren't on `neo-project/proposals` master: the text is in open PRs #134 and #222 (branches `authentication-scheme`, `dapp-auth-uri-scheme`). |
-| [G9](../gotchas.md#g9) | Hardforks | core (`gotchas.md`) | Features (Treasury, Notary, Gorgon VM changes, Huyao TemporaryStorage) only exist past a fork height. |
+| [G9](../gotchas.md#g9) | Hardforks | core (`gotchas.md`) | Features only exist past a fork height; Neo-Express 3.11.3 has every fork incl. Huyao at 0 (set `HF_Huyao` high to match MainNet before ≈ 2026-12-24). |
 | [G10](n3-nodes-rpc.md#g10) | Git | `n3-nodes-rpc.md` | Core Neo repos default to `master-n3`. |
 | [G11](n3-protocol.md#g11) | N3 | `n3-protocol.md` | Block time is set on chain by the committee (3,000 ms live), not by `MillisecondsPerBlock: 15000` in config. |
 | [G12](../gotchas.md#g12) | N3 | core (`gotchas.md`) | Script hashes are stored little-endian and displayed big-endian (`0x…`); don't reverse by hand. |
@@ -27,7 +27,7 @@ Every gotcha by number, with its file. The always-read core is [`../gotchas.md`]
 | [G21](csharp.md#g21) | C# | `csharp.md` | Static fields look like state but reset on every invocation. |
 | [G22](csharp.md#g22) | C# | `csharp.md` | Lambdas created in a `foreach` see the last iteration's value (captured locals are shared fields). |
 | [G23](n3-nodes-rpc.md#g23) | Neo-Express | `n3-nodes-rpc.md` | `neoxp contract run --witness-scope` only accepts `None`, `CalledByEntry`, `Global`. |
-| [G24](../gotchas.md#g24) | C# | core (`gotchas.md`) | With only .NET 11+ installed, the C# build fails at the `nccs` step (needs the .NET 10 runtime or `DOTNET_ROLL_FORWARD=Major`). |
+| [G24](../gotchas.md#g24) | C# | core (`gotchas.md`) | nccs 3.11.3 needs .NET 10 (or `DOTNET_ROLL_FORWARD=Major`), Neo-Express 3.11.3 needs the .NET 11 SDK (on .NET 10 the install fails with a misleading `DotnetToolSettings.xml` error; the release binary needs no .NET). |
 | [G25](csharp.md#g25) | C# | `csharp.md` | Scaffolded projects pin 3.10.0 packages and tool even with template 3.10.1 installed (`--force`). |
 | [G26](csharp.md#g26) | C# | `csharp.md` | NEP-17 template build warns `CS8632` (nullable annotation outside a nullable context) because its csproj doesn't enable nullable but the code uses `object?`. |
 | [G27](csharp.md#g27) | C# | `csharp.md` | The manifest ABI contains an `_initialize` method you never wrote. |
@@ -61,7 +61,7 @@ Every gotcha by number, with its file. The always-read core is [`../gotchas.md`]
 | [G55](oracles.md#g55) | Oracle | `oracles.md` | The oracle callback `result` is the JSONPath filter output serialised as a JSON array, not the raw value. |
 | [G56](../gotchas.md#g56) | Shell | core (`gotchas.md`) | Inline `# comments` in commands pasted into interactive zsh break them. |
 | [G57](bridge.md#g57) | Bridge | `bridge.md` | The Neo X docs' example address for the NEO ERC-20 on T4 (`0xc28736dc83f4fd43d6fb832Fd93c3eE7bB26828f`) has no code. |
-| [G58](../gotchas.md#g58) | Neo-Express | core (`gotchas.md`) | `neoxp contract deploy` (3.10.1, the current NuGet release) can report success while the deploy FAULTs. |
+| [G58](../gotchas.md#g58) | Neo-Express | core (`gotchas.md`) | `neoxp contract deploy` 3.11.3 burns ~1.1 GAS extra system fee (`--gas` defaults to 1; use `--gas 0`); 3.10.1 reports success while the deploy FAULTs. |
 | [G59](neox.md#g59) | Foundry | `neox.md` | `forge create` takes `--gas-price`, not `--with-gas-price` (that flag is `forge script` only). |
 | [G60](neox.md#g60) | Neo X local testing | `neox.md` | Anvil doesn't model Neo X's fee policy. |
 | [G61](csharp.md#g61) | C# testing | `csharp.md` | C# template 3.10.2 as shipped: unit tests fail to load the MSTest assembly (fixed in 3.11.3). |
@@ -172,3 +172,4 @@ Every gotcha by number, with its file. The always-read core is [`../gotchas.md`]
 | [G169](neox.md#g169) | Neo X / Launa x402 | `neox.md` | Launa's buyer helpers (SDK, `launa pay url`, MCP `launa_pay_url`) take no spend controls: they refuse xGAS on @x402 2.33 and pay any amount on 2.14: use @x402/fetch with allowedAssets + cap + payee policy. |
 | [G170](neox.md#g170) | Neo X / Agentory CLI | `neox.md` | Agentory's wizard-generated key isn't saved for Neo X projects (only the address is printed); `--config` makes none: use your own key file (`PRIVATE_KEY_FILE`, chmod 600). |
 | [G171](neox.md#g171) | Neo X / Agentory CLI | `neox.md` | Managed metadata upload signs the API's challenge text unchecked with the registration key: use a dedicated key and the exact Agentory origin. |
+| [G172](n3-nodes-rpc.md#g172) | Neo-Express | `n3-nodes-rpc.md` | `neoxp contract run` sends a tx whose test-run FAULTs, prints "submitted" and exits 0; the FAULT is charged. Test with `--results` or check the app log. |

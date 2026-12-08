@@ -2,6 +2,6 @@
   "name": "neo-field-guide",
   "version": "2026.12.08",
   "exported": "2026-12-08",
-  "source": "b450584",
+  "source": "cd24d64",
   "update": "npx skills update"
 }

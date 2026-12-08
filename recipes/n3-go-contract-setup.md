@@ -56,7 +56,7 @@ A NeoGo-compiled NEF deploys to the C# node like any other. Follow `recipes/n3-n
 ```bash
 bash scripts/verify_go_e2e.sh
 ```
-Expected (Neo.Express 3.10.1, MainNet policy): `contract deploy` exits 0 but FAULTs 64 datoshi short, and the script redeploys through ContractManagement with `--gas 1` (G58; gasconsumed ≈ 10.0009 GAS). `owner()` = alice (the deployer, G53), `balanceOf` unknown = 0, `mint @bob 10` → HALT at 0.00221068 GAS, `balanceOf @bob` = 10, `mint` signed by bob → FAULT `only owner`.
+Expected (Neo.Express 3.11.3, Huyao on, MainNet policy; 2026-12-09, 2 runs): `contract deploy` HALTs (gasconsumed 10.00057191 GAS; charged ~1.1 GAS more, G58). `owner()` = alice (the deployer, G53), `balanceOf` unknown = 0, `mint @bob 10` → HALT at **0.00080905** GAS (Huyao off, = MainNet until ≈ 2026-12-24: 0.00221068), `balanceOf @bob` = 10, `mint` signed by bob → FAULT `only owner`. On Neo-Express 3.10.1 the deploy exits 0 but FAULTs a few datoshi short, and the script redeploys through ContractManagement (G58).
 
 ## 7. Deploy and call on a NeoGo privnet (no .NET needed)
 A single-node NeoGo chain, started from NeoGo's own privnet config and test wallet. Both ship in the Go module that `go install` downloaded, so nothing else is needed. The wallet `wallet1_solo.json` (password `one`) is NeoGo's **public** test wallet: fine for a throwaway local chain, never for anything else. It holds three accounts: `Nhfg3TbpwogLvDGVvAvqyThbsHgoSUKwtn` (single-sig, used as the deployer), `NfgHwwTi3wHAS8aFAN243C5vGbkYDpqLHP` (1-of-1 committee multisig, holds all NEO and 52M GAS) and a 4-node multisig you don't need.

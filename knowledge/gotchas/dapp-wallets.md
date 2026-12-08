@@ -66,7 +66,7 @@ Each entry: **Gotcha** (symptom and cause) → **Fix** → **Confirmed** (how an
 ### G106 · dApp / NeoGo RPC
 **Gotcha:** **A browser page can't call your own NeoGo node's RPC by default**: NeoGo's `EnableCORSWorkaround` is `false` in every shipped config, so the preflight fails (`Access to fetch at 'http://127.0.0.1:30333/' from origin 'http://127.0.0.1:…' has been blocked by CORS policy: Response to preflight request doesn't pass access control check`) and `fetch` throws `Failed to fetch`. Wallet calls are unaffected (the extension does them), so only the page's own RPC reads break, e.g. `getnep17transfers` history. Public RPCs are fine: COZ `testnet1/2`, `mainnet1` and `seed1t5.neo.org:20332` return `Access-Control-Allow-Origin: *` to the preflight.
 
-**Fix:** On a local NeoGo node set `ApplicationConfiguration.RPC.EnableCORSWorkaround: true`. Neo-Express 3.10.1's RPC already answers cross-origin requests (a page on another 127.0.0.1 port read it with no proxy and no console errors, 2026-12-07). For anything public, put your own proxy in front or use a public endpoint.
+**Fix:** On a local NeoGo node set `ApplicationConfiguration.RPC.EnableCORSWorkaround: true`. Neo-Express's RPC already answers cross-origin requests: 3.11.3 sends `Access-Control-Allow-Origin: *` on POST and answers the preflight with 204 (`curl` with an `Origin` header, 2026-12-09); on 3.10.1 a page on another 127.0.0.1 port read it with no proxy and no console errors (2026-12-07). For anything public, put your own proxy in front or use a public endpoint.
 
 **Confirmed:** **Run** 2026-12-03: `scripts/verify_dapp_nep17.sh` with `CORS=false` (history check fails with that console error) vs default `true` (passes); public preflights with `curl -X OPTIONS`
 

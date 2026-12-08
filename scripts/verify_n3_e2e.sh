@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # End-to-end N3 check on a throwaway Neo-Express chain (no real funds, nothing public):
-#   install neoxp (local tool) -> scaffold + build C# NEP-17 (3.10.2) -> create chain -> run node
+#   install neoxp (local tool) -> scaffold + build C# NEP-17 ($NEO_VERSION, default 3.11.3) -> create chain -> run node
 #   -> policy sync MainNet -> deploy -> mint -> transfer -> unauthorised transfer returns false
 #   -> burn the whole supply and read totalSupply's raw stack type (G67) -> stop
 # Everything lives in a temp folder. Takes ~3-6 min first time.
@@ -61,8 +61,8 @@ if step "policy sync MainNet (G18)" "$WORK/p1.log" "${NEOXP[@]}" policy sync Mai
 fi
 
 echo "== 6. Deploy + invoke"
-# Neo.Express 3.10.1 (the NuGet release) prints "submitted" for a deploy whose _deploy later FAULTs
-# for lack of system fee; the padding fix is only on master (G58). So every write below is
+# Neo.Express 3.11.3 pads deploys (0.1 GAS + --gas, default 1) and reports a FAULTed deploy as an error;
+# 3.10.1 printed "submitted" for a deploy that FAULTed for lack of system fee (G58). So every write below is
 # checked on chain instead of trusting the exit code.
 CM=0xfffdc93764dbaddd97c48f252a53ea4643faa3fd
 txhash() { grep -Eo '0x[0-9a-fA-F]{64}' "$1" | tail -1; }
@@ -128,7 +128,7 @@ r=json.load(sys.stdin)["result"]; s=r["stack"][0]; v=s.get("value")
 n=int(v) if s["type"]=="Integer" else int.from_bytes(base64.b64decode(v),"little",signed=True) if s["type"]=="ByteString" else None
 print(r["state"], s["type"], n)'
 }
-echo "    totalSupply before burn: $(raw_call totalSupply)  ← already ByteString while non-zero"
+echo "    totalSupply before burn: $(raw_call totalSupply)  ← Integer with devpack 3.11.3; ByteString with ≤ 3.10.2 (G67)"
 ALICE_BAL="$(run_r balanceOf @alice | tr -d '\n' | grep -Eo 'Result Stack:[[:space:]]*[0-9]+' | grep -Eo '[0-9]+$')"
 echo "    balanceOf(alice): $ALICE_BAL"
 checked "owner burns bob's 1.0" "$WORK/k1.log" "${NEOXP[@]}" contract run E2EToken burn @bob 100000000 -a alice -i "$CHAIN"

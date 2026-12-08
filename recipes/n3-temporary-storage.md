@@ -124,7 +124,7 @@ Returns `aGVsbG8=` (`hello`). `expires` returns a 13-digit ms timestamp. Passing
 pkill -9 -f "neo-cli.dll --background"
 ```
 
-## From C# (devpack 3.11.3, unit tests only)
+## From C# (devpack 3.11.3: unit tests and Neo-Express 3.11.3)
 **Run 2026-12-03:** `scripts/probes/csharp-tempstorage` (contract + MSTest), devpack/Testing **3.11.3**, .NET SDK 11 with `DOTNET_ROLL_FORWARD=Major` (G24), tests pass:
 ```bash
 cd scripts/probes/csharp-tempstorage && DOTNET_ROLL_FORWARD=Major dotnet test TempProbe.slnx -m:1
@@ -133,7 +133,7 @@ cd scripts/probes/csharp-tempstorage && DOTNET_ROLL_FORWARD=Major dotnet test Te
 - **Time in tests:** `engine.PersistingBlock.Advance(TimeSpan)` moves `Runtime.Time` without a block, and the record is invisible at once. `engine.PersistingBlock.Persist()` runs PostPersist, which purges it. Fault messages are three exceptions deep (`TestException` → invocation → `InvalidOperationException`/`ArgumentOutOfRangeException`); walk `InnerException` to read `validTill has already expired: <validTill> vs <now>` / `validTill exceeds max limit: … vs …`.
 - Same behaviour as the Go run: per-contract scope (a second deployment reads A's record only via `Get(A.Hash, key)`), exactly the max TTL is accepted, `Delete` of a missing key doesn't FAULT, `Find` skips expired records.
 - **`FindWithStart(prefix, "", Backwards)` returns nothing:** it walks down from `prefix` itself. To list every key newest-first, start above them (e.g. `0xff`), or use `Storage.Find(prefix, Backwards)`. A missing `start` begins at the next key in the chosen direction (`"35"` → `4,5` forwards, `3,2,1` backwards).
-- Fees in the test engine (Huyao on, genesis policy), 100-byte value, whole call: temp 1 day **0.02424628 GAS**, temp 365 days 0.12054630, `Storage.Put` 0.11453754 (the neo-cli table above: 0.02445 / 0.12255 / 0.11654, with a different contract). Not run on a node from C# (Neo-Express 3.10.1 has no Huyao, G58).
+- Fees in the test engine (Huyao on, genesis policy), 100-byte value, whole call: temp 1 day **0.02424628 GAS**, temp 365 days 0.12054630, `Storage.Put` 0.11453754 (the neo-cli table above: 0.02445 / 0.12255 / 0.11654, with a different contract). **On a node (Neo-Express 3.11.3, 2026-12-09):** the same probe deployed with `neoxp contract deploy … --gas 0` and called with `neoxp contract run`: genesis policy temp 1 day **0.02494628**, 365 days 0.12754630, `Storage.Put` 0.12153754 (each exactly 0.0007 GAS above the test engine: the transaction's own script); **MainNet policy** (`policy sync MainNet`, Huyao on) temp 1 day **0.00056555**, 365 days 0.00159155, `Storage.Put` 0.00150792. `maxTtl` 31,536,000,000; TTL max + 1 ms → FAULT `validTill exceeds max limit` (but `contract run` still sends it and exits 0, G172); after `neoxp fastfwd 1 -t 2.00:00:00` the 1-day record reads `null` and `findKeys` lists only the 365-day keys. Re-run: `bash scripts/probes/csharp-tempstorage/run_on_neoxp.sh` (3 runs, identical fees; NuGet tool and release binary).
 
 ## On live networks (free test runs, no deploy)
 `bash scripts/check_tempstorage_live.sh` compiles the probe contract (`scripts/probes/go-tempstorage`), and on each node sends `invokescript` test runs that **deploy it and call it inside the same script** (`scripts/probes/n3-testnet/dryrun_deploy.py`; nothing signed or sent, no wallet; the n3-account address is only named as signer). Gas is shown over a deploy-only run, so it is the whole call through the probe contract.

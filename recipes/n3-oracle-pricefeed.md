@@ -1,7 +1,7 @@
 # Recipe: oracle price feed with pending state and retries (C#, Neo-Express)
 
-**Status:** ✅ Tested end to end, 2026-12-02, devpack 3.11.3 (`verify_oracle_pricefeed.sh`: 25 unit tests, then the chain checks; the G58 fallback is needed).
-**Tested on:** macOS arm64 · .NET SDK 11.0.100 + `DOTNET_ROLL_FORWARD=Major` (G24) · devpack + nccs **3.11.3** · Neo.Express **3.10.1**.
+**Status:** ✅ Tested end to end, 2026-12-09, 2 runs (`verify_oracle_pricefeed.sh`: 25 unit tests, then the chain checks).
+**Tested on:** macOS arm64 · .NET SDK 11.0.100 (nccs with `DOTNET_ROLL_FORWARD=Major`, G24) · devpack + nccs **3.11.3** · Neo.Express **3.11.3** (node `/Neo:3.11.3/`, Huyao on).
 **Web page ✅ 2026-12-07**: `bash scripts/verify_oracle_page.sh`, NeoGo v0.124.0 privnet with its oracle fetching from the test's HTTPS server, headless Chromium (Playwright 1.65.2) + mock NEP-21 wallet (neon-dappkit 1.0.0), .NET SDK 11.0.100, devpack 3.11.3, Node 24.22.3.
 **Automated check:** `bash scripts/verify_oracle_pricefeed.sh` (~2 min after NuGet; no internet needed for the oracle).
 **Template:** `templates/n3-csharp-oracle-pricefeed/`. Chain + `oracle enable` + `oracle response` mechanics: `recipes/n3-oracle-neoexpress.md` §2–§4 (same commands; contract name `PriceFeed`, method `requestPrice` with no arguments).
@@ -27,19 +27,22 @@ dotnet test -m:1
 25 tests, ~0.4 s once built: `parsePrice` (14 cases), owner-only request and update, pending + retry after 5 persisted blocks, callback only from the Oracle, price stored, late answer after a retry ignored, duplicate answer ignored, oracle error code recorded, unusable result → 256, and G77 itself (`StdLib.JsonDeserialize("[12.34]")` throws). The test engine has no oracle node, so tests call `OnOracleResponse` directly with `Engine.OnGetCallingScriptHash` set to return `Oracle.Hash` (see `csharp-contracts.md` §6). Two deliberate bugs (retry window 4, nonce check removed) each made a test fail. Needs `--generate-artifacts source` in the contract's `nccs` line, and `<Compile Remove="PriceFeed.UnitTests/**" />` so the contract build skips the tests. The response tx, its gas and witness scopes are only covered by the Neo-Express run below.
 
 ## Deploy
-`neoxp contract deploy` FAULTed for this contract (G58, `_deploy` writes the owner) while printing "submitted". Check `contract list`; if missing, deploy through ContractManagement with a **small** pad (`--gas 1`; the pad is added to the estimate, and over 20 GAS total the node refuses it):
+```bash
+dotnet neoxp contract deploy bin/sc/PriceFeed.nef alice --gas 0 -i chain.neo-express
+```
+`_deploy` writes the owner, which is where the RPC estimate falls short; Neo-Express 3.11.3 pads it (0.1 GAS, plus `--gas`, default 1 GAS, burned: G58). **On Neo-Express 3.10.1** this deploy FAULTed while printing "submitted": check `contract list`, and if it's missing deploy through ContractManagement with a **small** pad (the pad is added to the estimate, and over 20 GAS total the node refuses it):
 ```bash
 dotnet neoxp contract run 0xfffdc93764dbaddd97c48f252a53ea4643faa3fd deploy "file://$PWD/bin/sc/PriceFeed.nef" "$MANIFEST_PARAM" -a alice --gas 1 -i chain.neo-express
 ```
-(`MANIFEST_PARAM` as in `recipes/n3-neoexpress-deploy.md`.) Deploy HALT, 10.0456 GAS.
+(`MANIFEST_PARAM` as in G58.) `scripts/verify_oracle_pricefeed.sh` falls back to this automatically.
 
-## Measured (genesis fees, 2026-11-23)
+## Measured (genesis fees, Neo-Express 3.11.3, 2026-12-09)
 | Step | Result |
 |---|---|
-| `requestPrice` (owner) | HALT, 1.653 GAS total (incl. 0.5 oracle price + 1 GAS gasForResponse) |
+| `requestPrice` (owner) | HALT, 1.586 GAS used (incl. 0.5 oracle price + 1 GAS gasForResponse) |
 | `requestPrice` (bob) | FAULT `not owner` |
 | `requestPrice` while pending | FAULT `request pending` |
-| Response `{"price":"12.34500000"}` | callback HALT, 0.148 GAS, price 1234500000 |
+| Response `{"price":"12.34500000"}` | callback HALT, 0.100 GAS, price 1234500000 (Huyao off, Neo-Express 3.10.1: 0.148) |
 | `{"price":12.34}` / `{"price":12}` | HALT, 1234000000 / 1200000000 |
 | `{"price":"-1"}` | HALT, `RequestFailed(nonce,256)`, pending cleared |
 | `{"symbol":"NEOUSDT"}` (filter matches nothing) | **Neo-Express sends no response** (`Property 'price' does not exist on JObject`); request stays pending until retry |

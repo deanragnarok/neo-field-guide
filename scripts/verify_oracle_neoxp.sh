@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Oracle flow on a C# node (Neo-Express) with a C# contract (scripts/probes/csharp-oracle, devpack 3.10.2).
+# Oracle flow on a C# node (Neo-Express) with a C# contract (scripts/probes/csharp-oracle, devpack 3.11.3).
 #   build probe -> throwaway Neo-Express chain -> `oracle enable` -> deploy probe (G58 fallback)
 #   -> G54 request-time check -> at genesis policy: request with gasForResponse 0.1 GAS and 1 GAS,
 #      answered with `oracle response` (Neo-Express does NOT fetch the URL; it applies the request's
@@ -60,7 +60,7 @@ applog() {  # tx -> "VMSTATE gas exception"
 "${NEOXP[@]}" contract deploy "$NEF" alice -i "$CHAIN" >"$WORK/d1.log" 2>&1
 sleep 2
 P="$("${NEOXP[@]}" contract list -i "$CHAIN" 2>/dev/null | grep '^OracleProbeCs' | grep -Eo '0x[0-9a-f]{40}')"
-if [ -z "$P" ]; then  # G58: neoxp 3.10.1 can report success while the deploy FAULTs
+if [ -z "$P" ]; then  # G58: neoxp 3.10.1 could report success while the deploy FAULTed (3.11.3 reports it)
   echo "  ⚠️  no OracleProbeCs on chain after 'contract deploy' (G58), retrying via ContractManagement.deploy --gas 1"
   MAN_ARG="$(python3 -c 'import json,sys;print(json.dumps({"type":"String","value":open(sys.argv[1]).read()}))' "${NEF%.nef}.manifest.json")"
   "${NEOXP[@]}" contract run 0xfffdc93764dbaddd97c48f252a53ea4643faa3fd deploy "file://$NEF" "$MAN_ARG" -a alice --gas 1 -i "$CHAIN" >"$WORK/d2.log" 2>&1; sleep 2
