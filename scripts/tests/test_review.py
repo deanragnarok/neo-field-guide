@@ -257,6 +257,37 @@ class Pages(unittest.TestCase):
         self.assertEqual(run(review_web, sh_ok), [])
 
 
+    def test_session_wallet_g167(self):
+        bad = {"web/app.js": 'import { deriveSessionWallet } from "@cityofzion/onesig";\n'
+                             'const w = await deriveSessionWallet({ app: "Demo", owner, provider });\n'}
+        self.assertEqual(run(review_web, bad), [("SESSION-WALLET-UNCHECKED", "medium", "web/app.js", 2)])
+        good = {"web/app.js": 'import { assertDeterministic } from "@cityofzion/onesig";\n'
+                              'const w = await assertDeterministic({ app: "Demo", owner, provider });\n'
+                              'const again = await deriveSessionWallet({ app: "Demo", owner, provider });\n'}
+        self.assertEqual(run(review_web, good), [])
+        hook = {"web/Agent.tsx": 'const { wallet } = useSessionWallet({ app: "Demo", owner, provider });\n'}
+        self.assertEqual(run(review_web, hook), [])
+        optout = {"web/Agent.tsx": 'useSessionWallet({ app: "Demo", owner, provider, verifyOnFirstDerive: false });\n'}
+        self.assertEqual(rules(run(review_web, optout)), ["SESSION-WALLET-UNCHECKED"])
+        # Test files may derive without the check (e.g. a stand-in signer).
+        self.assertEqual(run(review_web, {"test/derive.test.mjs": "deriveFromSignature(sig, p);"}), [])
+
+    def test_x402_no_cap_g169(self):
+        launa = {"agent/pay.ts": 'const c = await BuyerClient.create(signer);\nawait c.pay({ url });\n'}
+        self.assertEqual(run(review_web, launa), [("X402-NO-CAP", "medium", "agent/pay.ts", 1)])
+        self.assertEqual(rules(run(review_web, {"a.mjs": "const r = await payAndFetch(signer, { url });"})), ["X402-NO-CAP"])
+        uncapped = {"a.mjs": "const c = new x402Client(); register(c);\nconst f = wrapFetchWithPayment(fetch, c);\n"}
+        self.assertEqual(run(review_web, uncapped), [("X402-NO-CAP", "medium", "a.mjs", 2)])
+        capped = {"a.mjs": "const c = x402Client.fromConfig({ schemes, spendControls: { allowedAssets: [{ network, asset, "
+                           "maxAmountPerPayment: CAP }] } });\nconst f = wrapFetchWithPayment(fetch, c);\n"}
+        self.assertEqual(run(review_web, capped), [])
+        opened = {"a.mjs": "x402Client.fromConfig({ schemes, policies: [p], spendControls: { allowedAssets: true } });\n"
+                           "wrapFetchWithPayment(fetch, c);\n"}
+        self.assertEqual(run(review_web, opened), [("X402-NO-CAP", "medium", "a.mjs", 1)])
+        ok = {"a.mjs": "// review-ok: X402-NO-CAP shows the uncapped default on purpose\nconst c = await BuyerClient.create(s);\n"}
+        self.assertEqual(run(review_web, ok), [])
+
+
 class Sends(unittest.TestCase):
     def test_util_convert_address(self):
         # What happened on 2026-12-07, as a script.

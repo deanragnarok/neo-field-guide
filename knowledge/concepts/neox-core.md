@@ -132,6 +132,7 @@ Optional. Hides a transaction's contents until its block order is fixed.
 - **EIP-3009 path:** for tokens with native `transferWithAuthorization`. No Permit2 needed.
 - Docs: xdocs `integrations/x402/`. Same proxy address on every chain (CREATE2).
 - **Run end to end on T4 2026-12-07** (`@x402/*` 2.33.0): **xGAS** (`0x3eE9…7958` T4) is EIP-3009 with domain `"Extended GAS"`/`"1"` and `deposit()` 1:1. So the default `exact` scheme works with no Permit2 approval, and the buyer only signs. A self-hosted facilitator settled via `transferWithAuthorization` (66k–83k gas, ≈ 0.003 GAS). Network id `eip155:12227332`. The SDK knows no Neo X assets: see G125 for the config.
+- **Hosted option, run on T4 2026-12-08:** Launa's public testnet facilitator (`https://testnet.facilitator.launa.dev`, no account) settles T4 xGAS and pays the gas; Launa gateways on MainNet take xGAS, USDC and WETH. Launa's own buyer helpers take no spend limits (G169): pay with `@x402/fetch` as in `recipes/neox-x402-launa.md`. Session wallets (onesig) and ERC-8004 registration tools (Agentory): `knowledge/concepts/neox-agents.md`.
 
 ## 11. Tooling config (Foundry ✅ verified 2026-11-19, `recipes/neox-foundry-deploy.md`; viem ✅ 2026-11-23, `recipes/neox-foundry-erc721.md`; Hardhat ⏳)
 **Foundry**: `foundry.toml`

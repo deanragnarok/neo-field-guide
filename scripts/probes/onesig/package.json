@@ -1,0 +1,11 @@
+{
+  "name": "onesig-spec-probe",
+  "private": true,
+  "type": "module",
+  "description": "Checks the onesig SPEC (v1, CityOfZion/onesig v0.2.0) derivation rules with viem alone: no onesig code is run.",
+  "scripts": { "probe": "node spec-probe.mjs" },
+  "dependencies": {
+    "@noble/curves": "1.9.7",
+    "viem": "2.58.8"
+  }
+}

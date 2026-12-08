@@ -193,7 +193,7 @@ Testnet funds: the docs say to use the N3 faucet and bridge across. BitGo's docs
 - **Anti-MEV:** envelope transactions encrypted with threshold encryption (TPKE + ZK-DKG), sent to the anti-MEV RPC. Live on MainNet since v0.4.2 (block 3,749,760, Sep 2025).
 - **Fees:** base fee fixed at 20 gwei (burned) + **minimum tip 20 gwei**. Anything lower fails with `transaction underpriced`.
 - **Gasless transactions:** governance-funded `GovPaymaster` sponsors ERC-4337 UserOperations, subject to Policy checks.
-- **x402 (agent payments):** Permit2 + `x402ExactPermit2Proxy` settlement contract.
+- **x402 (agent payments):** Permit2 + `x402ExactPermit2Proxy` settlement contract. Tools around it (Launa, onesig, Agentory): §9c.
 - **Native bridge:** token bridge plus a **message bridge** (EVM→N3 and N3→EVM calls).
 - **Oracles:** Supra, and the Neo Oracle Gateway (calls N3 oracles from Neo X).
 - **Indexing:** The Graph (Subgraph Studio works; Network indexing isn't guaranteed).
@@ -212,6 +212,17 @@ No maintained Neo N3 integration exists for Godot or Unity; the Neo 2-era SDKs (
 | WalletConnectSharp (`WalletConnect.Sign`) | old WalletConnect .NET | 2.4.3 (2024-09) | 2026-12-08 | **Archived**: use Reown.Sign |
 | [thirdweb-dev/dotnet](https://github.com/thirdweb-dev/dotnet) | thirdweb .NET SDK ("tested in Godot .NET") | 3.1.2 (2026-01-14) | 2026-12-08 | Unclear (no push for 11 months) |
 | Godot web3 plugins (GodotEthersV3/Web, godot-web3, GodotEthereum, …) | GDScript/C# EVM plugins | 2022 – 2026-03 | 2026-12-08 | **Archived or stale** |
+
+## 9c. Agent tools on Neo X (checked 2026-12-08)
+Session wallets, x402 payment gateways and ERC-8004 registration tools. Details: `knowledge/concepts/neox-agents.md`.
+| Component | What it is | Latest | Checked | Status |
+|---|---|---|---|---|
+| [CityOfZion/onesig](https://github.com/CityOfZion/onesig) | One signature → a deterministic session wallet (viem account); `SPEC.md` v1 | **v0.2.0** (`8e1f323`, 2026-10-29); GitHub only, not on npm | 2026-12-08 | Active. Spec probed (G167); library not run here (built at install, G168) |
+| [AxLabs/launa-sdks](https://github.com/AxLabs/launa-sdks) (`@launaio/sdk`, `/buyer`, `@launaio/cli`, `@launaio/mcp-server`, `@launaio/react-paywall`; Go, Python) | Launa (formerly Ax402) hosted x402 gateway: control-plane SDKs, buyer helpers, CLI, MCP | npm **0.0.7** (2026-10-13); repo `b50f5cc` (2026-12-01), tags to v0.0.6 | 2026-12-08 | Active. Buyer side run on T4 (`recipes/neox-x402-launa.md`); buyer helpers G169 |
+| Launa platform (`api.launa.io/config/platform`, `/config/billing`; testnet facilitator `testnet.facilitator.launa.dev`) | Networks, tokens, fees; account-free testnet facilitator (T4 `exact`) | live | 2026-12-08 | Neo X MainNet: xGAS, USDC, WETH; T4 enabled, no token listed |
+| [AxLabs/simple-agent-wallet](https://github.com/AxLabs/simple-agent-wallet) (`saw`) | Go CLI wallet for x402 payments (EVM, Solana, Hedera) + agent skill | **v0.3.1** (`829ff1b`, 2026-09-11) | 2026-12-08 | Active; no Neo X entries in code; not run here |
+| [AxLabs/agentory-cli](https://github.com/AxLabs/agentory-cli) | Scaffold agent projects and register ERC-8004 identities; Neo X T4 = Agentory staging, MainNet = production | **1.4.2** (`717f7d8`, 2026-12-03); not on npm | 2026-12-08 | Active. Read, not run here (G170, G171) |
+| [x402-foundation/x402](https://github.com/x402-foundation/x402) (`@x402/*`) | The x402 protocol and SDKs | **2.33.0** | 2026-12-08 | Active; no Neo X defaults (G125) |
 
 ## 10. Gotchas found during inventory (seed for the gotchas layer)
 

@@ -1,0 +1,17 @@
+{
+  "name": "launa-probe",
+  "private": true,
+  "type": "module",
+  "description": "Pays a T4 x402 seller in xGAS with Launa's buyer SDK and settles through Launa's public testnet facilitator (no Launa account).",
+  "dependencies": {
+    "@launaio/sdk": "0.0.7",
+    "@launaio/cli": "0.0.7",
+    "@launaio/mcp-server": "0.0.7",
+    "@x402/core": "2.33.0",
+    "@x402/evm": "2.33.0",
+    "@x402/express": "2.33.0",
+    "@x402/fetch": "2.33.0",
+    "express": "5.3.0",
+    "viem": "2.58.8"
+  }
+}

@@ -351,6 +351,39 @@ Severity used here:
   - `templates/neox-bridge-withdraw-cli` (live T4 simulation of each revert).
   - `recipes/neox-bridge-devnet.md`.
 
+### 6.5 Session wallets from a signature (onesig)
+- **Look for:**
+  - `deriveSessionWallet` / `deriveFromSignature` with no determinism check: no `assertDeterministic` and no `useSessionWallet` hook, or `verifyOnFirstDerive: false` (G167).
+  - A derivation from a signature the app didn't request itself (a server handed the signature) without `verifyMessage` against `owner` (G167).
+  - The same `app` and `version` on T4 and MainNet: test and real funds then share one key (G167).
+  - The signature or the derived key sent anywhere (a server, logs, analytics). The signature *is* the key (onesig SPEC §6).
+  - More than pocket change in the session wallet, and no spend ceiling enforced on a server or contract.
+  - The onesig message shown anywhere but the app itself, or a clone of another app's message.
+- **Why:** anyone who gets the owner to sign that exact message, on any site, can derive and drain the session wallet; a non-deterministic signer silently gets a different wallet next time and strands the funds; there is no on-chain revocation.
+- **Test:**
+  - Rule `SESSION-WALLET-UNCHECKED`.
+  - A unit test with a random-nonce signer must end in `NonDeterministicWalletError` (`scripts/probes/onesig/spec-probe.mjs` shows how to make one).
+  - Re-derive on a second device or a cleared cache and compare addresses before funding.
+- **Instead, when the user's real account needs scoped, revocable authority:** EIP-7702 / ERC-4337 session keys (`neox-core.md` §7; `knowledge/concepts/neox-agents.md` §1.4).
+
+### 6.6 x402 payments (agents that pay, APIs that charge)
+- **Look for (buyer):**
+  - Launa's buyer helpers (`BuyerClient`, `payAndFetch`, `createPaymentFetch`, `launa pay url`, MCP `launa_pay_url`): no spend controls can be set (G169).
+  - `wrapFetchWithPayment` with no `maxAmountPerPayment` and no policy, or `allowedAssets: true` / `spendControls: false`.
+  - No check that the offer's `network`, `asset` and `payTo` are the expected ones (for an ERC-8004 agent: `getAgentWallet`) before signing.
+  - Retrying a request after a timeout with a *new* payment: check the first one's outcome first.
+  - A raw buyer key in an environment variable an agent or MCP host can read (`LAUNA_EVM_PRIVATE_KEY`); prefer a signer that keeps the key in a wallet file or keystore.
+- **Look for (seller):** the price, asset (with its EIP-712 `extra` name/version) and `payTo` fixed on the server, not taken from the request; a facilitator you run refuses other networks and assets before spending gas (G125); the response only after settlement succeeded.
+- **Why:** the 402 comes from the seller; without a cap and a payee pin the buyer signs whatever it says. An EIP-3009 authorization is final once settled.
+- **Test:**
+  - Rule `X402-NO-CAP`.
+  - An offer above the cap and an offer with another `payTo` must be refused before any signature; a replayed `PAYMENT-SIGNATURE` must get 402 (`scripts/verify_launa_t4.sh` does all three on T4).
+
+### 6.7 Agent registration keys (ERC-8004 tools)
+- **Look for:** a registration key that is also the user's main wallet; a key printed by a generator but not saved (G170); a key in `.env` that is world-readable or committed; a tool that signs server-supplied text with that key (G171); MainNet writes without an explicit opt-in.
+- **Why:** the registering key owns the agent identity (`ownerOf`) and can repoint its URI; any signature it gives can be reused wherever that key is trusted.
+- **Test:** `npm run preflight` (or a dry run) shows the expected signer and chain before funding; `.env` and key files `chmod 600` and in `.gitignore`; rule `KEY-IN-REPO`.
+
 ---
 
 ## 7. Solidity contracts on Neo X
@@ -425,7 +458,7 @@ The three Neo X templates pass the automated checks and have only owner powers t
 
 ## 10. Sources (checked 2026-12-08)
 - **This knowledge base:**
-  - Gotchas G12, G21, G30, G33, G42, G43, G44, G55, G71, G72, G73, G74, G77, G90, G103, G108, G111, G115, G122, G123, G126, G127, G128, G129, G132, G136, G141, G142, G143, G145, G147, G158, G159.
+  - Gotchas G12, G21, G30, G33, G42, G43, G44, G55, G71, G72, G73, G74, G77, G90, G103, G108, G111, G115, G122, G123, G126, G127, G128, G129, G132, G136, G141, G142, G143, G145, G147, G158, G159, G167, G169, G170, G171.
   - `token-standards.md` §7.
   - `csharp-contracts.md` §8.
 - **devpack v3.11.3** (`neo-project/neo-devpack-dotnet` tag `v3.11.3`, commit `9cc6a85`):
@@ -442,6 +475,8 @@ The three Neo X templates pass the automated checks and have only owner powers t
 - **SCSVS:** https://github.com/ComposableSecurity/SCSVS
 - **Consensys Diligence best practices:** https://consensysdiligence.github.io/smart-contract-best-practices/
 - **Neo X anti-MEV protection:** https://xdocs.ngd.network/security/anti-mev-protection
+- **onesig SPEC v1** (security model §6), CityOfZion/onesig v0.2.0: https://github.com/CityOfZion/onesig/blob/v0.2.0/SPEC.md
+- **launa-sdks agent guide** (its "Security and payment behavior" rules for buyers and agents, in the agent instructions file at the repo root), AxLabs/launa-sdks `b50f5cc`: https://github.com/AxLabs/launa-sdks
 
 ---
 
@@ -466,6 +501,8 @@ The three Neo X templates pass the automated checks and have only owner powers t
 | N3-GLOBAL-SCOPE | high | `review_web.py` | §5.2 |
 | N3-ABORTONFAIL | medium | `review_web.py` | §5.3 |
 | NEOX-NO-CHAINID, NEOX-FEES | medium | `review_web.py` | §6.1, §6.2 |
+| SESSION-WALLET-UNCHECKED | medium | `review_web.py` | §6.5 |
+| X402-NO-CAP | medium | `review_web.py` | §6.6 |
 | SOL-* (12 rules) | high … info | `review_neox.py` | §7 |
 
 Tests: `python3 scripts/tests/test_review.py`. It has a flawed and a fixed snippet for each rule, and a gate that fails if any template has an unsilenced high or medium finding.

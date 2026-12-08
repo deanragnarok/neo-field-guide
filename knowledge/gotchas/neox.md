@@ -1,4 +1,4 @@
-# Gotchas: Neo X: chain, Foundry, viem, ERC-8004
+# Gotchas: Neo X: chain, Foundry, viem, ERC-8004, agent tools
 
 Read this when the task involves any Neo X (EVM) contract, script or client. Read the core list in [`../gotchas.md`](../gotchas.md) first.
 
@@ -157,3 +157,43 @@ Each entry: **Gotcha** (symptom and cause) → **Fix** → **Confirmed** (how an
 **Fix:** Set both fields yourself on every `TransactionInput`: `Type = 2`, `MaxPriorityFeePerGas = max(20 gwei, eth_gasPrice − baseFee)`, `MaxFeePerGas = max(40 gwei, 2·baseFee + tip)` (`templates/godot-neo-game/game/scripts/NeoXChain.cs` `FeesAsync`). Don't rely on a strategy's output without checking it against 20/40 gwei.
 
 **Confirmed:** Read-only probe 2026-12-08, Nethereum.Web3 7.1.0 on .NET 11 inside Godot 4.7.2 (`verify_godot_game_live.sh t4`, `[probe]` lines): T4 SimpleFee tip 2 / max 42 gwei, TimePreference 22.50 / 52.48; Anvil 1.10.1 SimpleFee 2 / 4. The 2 gwei tip was **not sent** (by G7 T4 refuses it at the RPC); the game's explicit 20/60 gwei payment mined first time on T4.
+
+<a id="g167"></a>
+### G167 · Neo X / onesig session wallets
+**Gotcha:** **An onesig session wallet is `keccak256(signature bytes)`, so it follows the bytes, not the person.** Three consequences: (1) the signed message names no chain (`personal_sign` has no chain ID), so **the same owner gets the same session wallet on T4, Neo X MainNet and every EVM chain**: a T4 test funds the key the user also has on MainNet; (2) the same signature with `v` = 0/1 instead of 27/28, or its equally valid high-`s` twin, derives a **different** wallet, so moving the account to another wallet client (or a WalletConnect wallet that encodes `v` differently) can lose the session wallet and its funds (SPEC §8 says so; v1 doesn't normalise); (3) `deriveFromSignature` (v0.2.0) never checks that `owner` signed: any well-formed 65-byte signature derives a wallet.
+
+**Fix:** Put the network in `app` or `version` (`"MyGame T4"`) when test and real funds must not share a key. Check `verifyMessage({ address: owner, message: buildMessage(p), signature })` before deriving from a signature you didn't request yourself. Run the determinism check once per device (`useSessionWallet` with the default `verifyOnFirstDerive: true`, or `assertDeterministic`) before funding, keep pocket change only, and tell users the session wallet belongs to this wallet app on this device. `scripts/review.py` flags derivation without a check (`SESSION-WALLET-UNCHECKED`).
+
+**Confirmed:** 2026-12-08: `scripts/probes/onesig/spec-probe.mjs` (viem 2.58.8, @noble/curves 1.9.7, Node 24.22.3) re-implements SPEC v1 §3–§4 of CityOfZion/onesig v0.2.0 (`8e1f323`) and passes all checks: identical re-derivation for an RFC-6979 signer, no chain in the message, v 0/1 and high-s variants verify for the owner but derive different wallets, random-nonce signatures derive different wallets, another account's signature is accepted by the derivation alone. The missing signer check read in `src/index.ts` (`deriveFromSignature`). onesig's own code was not run (G168).
+
+<a id="g168"></a>
+### G168 · Neo X / onesig install
+**Gotcha:** **`@cityofzion/onesig` (installed from GitHub; it's not on npm) is built during install.** The repo has no committed `dist/`; npm runs its `prepare` script (tsup) when installing `github:CityOfZion/onesig#v0.2.0`. With `npm install --ignore-scripts`, or any setup that skips dependency lifecycle scripts, the installed package holds only `README.md`, `SPEC.md`, `LICENSE` and `package.json`, and `import "@cityofzion/onesig"` fails with `ERR_MODULE_NOT_FOUND … dist/index.js`.
+
+**Fix:** Allow that one dependency's build script (and pin the tag), or vendor the two source files (`src/index.ts`, `src/react.ts`, ~300 lines, MIT) after reading them. Re-check when a release reaches npm.
+
+**Confirmed:** 2026-12-08, npm 11.19.1, Node 24.22.3: `npm install --ignore-scripts` of `"@cityofzion/onesig": "github:CityOfZion/onesig#v0.2.0"` gave a package without `dist/`, and the import failed with `ERR_MODULE_NOT_FOUND`. `npm view @cityofzion/onesig` → 404.
+
+<a id="g169"></a>
+### G169 · Neo X / Launa x402 buyer
+**Gotcha:** **Launa's buyer helpers can't pay xGAS on Neo X with a spend limit.** `@launaio/sdk/buyer` 0.0.7 (`BuyerClient.create`, `payAndFetch`, `createPaymentFetch`, `buyerClientFromEnv`; also `launa pay url` and the MCP tool `launa_pay_url`) builds a bare `new x402Client()` and offers no option for spend controls or policies. The x402 packages are optional dependencies (`^2.12.0`), so behaviour depends on which version gets installed: with **`@x402/*` 2.33.0** (a fresh `npm install`) it refuses xGAS before signing (`rejected by spendControls: only default assets …`, G125); with **2.14.0** (the version in launa-sdks' own lockfile) it pays **any asset and any amount the 402 asks**, with no cap.
+
+**Fix:** For Neo X agents, pay with `@x402/fetch` directly: `x402Client.fromConfig({ schemes: [{ network: "eip155:12227332", client: new ExactEvmScheme(signer) }], spendControls: { allowedAssets: [{ network, asset: <xGAS>, maxAmountPerPayment: "<atomic cap>" }] }, policies: [(v, reqs) => reqs.filter(r => r.network === network && r.asset === <xGAS> && r.payTo === <expected payee> && BigInt(r.amount) <= cap)] })` (`recipes/neox-x402-launa.md`). Pin the `@x402/*` versions. `scripts/review.py` flags the Launa helpers and uncapped `wrapFetchWithPayment` (`X402-NO-CAP`).
+
+**Confirmed:** 2026-12-08 on live T4 through Launa's testnet facilitator (`scripts/verify_launa_t4.sh`, 2 full runs): with @x402 2.33.0 `BuyerClient.pay` threw the spendControls error and made no signature; with 2.14.0 it paid 0.0001 xGAS, and a 0.001 xGAS (10×) route with no question (settlement `0xf49ade4527d5d0eb82960d97ff42755b9db52960a6916b157de6562de881fefa`). `@x402/fetch` with allowedAssets + cap + policy paid and refused the 10× offer before signing in both versions. Source: `packages/typescript/src/buyer/index.ts` (`b50f5cc`) and the npm 0.0.7 `dist/buyer/index.js`.
+
+<a id="g170"></a>
+### G170 · Neo X / Agentory CLI keys
+**Gotcha:** **Agentory CLI's "generate a wallet" doesn't keep the key for Neo X projects.** In the interactive wizard (agentory-cli `717f7d8`), leaving the wallet empty generates a key and prints "Back up your wallet" with **only the address**; the Neo X generator writes `.env.example` with an empty `PRIVATE_KEY=` and never writes the generated key anywhere. GAS sent to that address can't be moved. With `--config`, no key is generated at all (a `generatedPrivateKey` field would have to be written into the config JSON). Other EVM targets write the key in plain text to `.env` with the default file mode.
+
+**Fix:** For Neo X, make the signing key yourself and pass it as a file: `PRIVATE_KEY_FILE=/absolute/path` in the project's `.env`, the file `chmod 600` and outside git. Fund it only after `npm run preflight` shows that address as the signer. Don't fund an address the wizard printed.
+
+**Confirmed:** 2026-12-08 by reading the source at `717f7d8`: `src/wizard.ts` (key generated, only the address kept for display), `src/generator.ts` `generateNeoxProject` (writes `.env.example` from `src/templates/neox.ts`, which has no key), `src/index.ts` (prints the address), `src/generate-from-config.ts` (no generation). The CLI wasn't run in this check.
+
+<a id="g171"></a>
+### G171 · Neo X / Agentory managed metadata
+**Gotcha:** **Agentory's managed metadata upload signs whatever text the Agentory API returns, with the agent's registration key.** `createWalletManagedMetadataProtection` (agentory-cli `717f7d8`) POSTs to `<AGENTORY_API_BASE_URL>/api/registration-metadata/challenge`, then `personal_sign`s `challenge.message` after checking only that it's a non-empty string. A wrong or compromised origin can get a signature over any text from that key: a login message for another site, or an onesig session-wallet message (G167), whose signature *is* a key.
+
+**Fix:** Register with a dedicated key that signs nothing else and holds only the registration gas (G170), never the user's main wallet. Set `AGENTORY_API_BASE_URL` to exactly `https://staging.agentory.xyz` (T4) or `https://agentory.xyz` (MainNet); the CLI has no default and doesn't derive it from the chain.
+
+**Confirmed:** 2026-12-08 by reading `src/neox/storage/managed-upload-auth.ts` at `717f7d8` (challenge fields checked for type only; `args.signMessage(challenge.message)`). Not run.

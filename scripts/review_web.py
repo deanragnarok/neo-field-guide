@@ -13,6 +13,12 @@ Rules:
   NEOX-NO-CHAINID    medium  a Neo X page sends transactions but never checks the chain ID (§6.1)
   NEOX-FEES          medium  a Neo X sender sets no tip, or `forge script --broadcast` without
                              --priority-gas-price (G7, G66) (§6.2)
+  SESSION-WALLET-UNCHECKED medium  onesig `deriveSessionWallet`/`deriveFromSignature` with no determinism check
+                             (`assertDeterministic` or the `useSessionWallet` hook), or `verifyOnFirstDerive: false`
+                             (G167) (§6.5)
+  X402-NO-CAP        medium  an x402 buyer that pays whatever the 402 asks: Launa's buyer helpers (no spend
+                             controls can be passed, G169), `wrapFetchWithPayment` with no `maxAmountPerPayment` or
+                             policy, or spend controls switched off (§6.6)
 """
 from __future__ import annotations
 
@@ -117,12 +123,51 @@ def check_neox(path, rel: str, text: str, project_text: str):
                               "Foundry picks a 1 wei tip on Neo X and the send is refused (G66).")
 
 
+CODE = (".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".html", ".vue", ".svelte")
+TEST_ONLY = re.compile(r"(^|/)(test|tests|__tests__|e2e)(/|$)|\.test\.|\.spec\.")
+ONESIG_DERIVE = re.compile(r"\b(?:deriveSessionWallet|deriveFromSignature)\s*\(")
+ONESIG_CHECKED = re.compile(r"\bassertDeterministic\s*\(|\buseSessionWallet\s*\(")
+ONESIG_OPTOUT = re.compile(r"verifyOnFirstDerive\s*:\s*false")
+X402_LAUNA = re.compile(r"\b(?:BuyerClient\s*\.\s*create|createBuyerClient|payAndFetch|createPaymentFetch|"
+                        r"buyerClientFrom(?:Env|PrivateKey|HederaCredentials))\s*\(")
+X402_WRAP = re.compile(r"\bwrapFetchWithPayment(?:FromConfig)?\s*\(|\bwrapAxiosWithPayment\s*\(")
+X402_CAPPED = re.compile(r"maxAmountPerPayment|\bpolicies\s*:|registerPolicy\s*\(")
+X402_OPEN = re.compile(r"allowedAssets\s*:\s*true|spendControls\s*:\s*false|maxAmountPerPayment\s*:\s*false")
+
+
+def check_agent_wallets(path, rel: str, text: str, project_text: str):
+    if path.suffix not in CODE or TEST_ONLY.search(rel):
+        return
+    m = ONESIG_DERIVE.search(text)
+    if m and not ONESIG_CHECKED.search(project_text):
+        yield Finding("SESSION-WALLET-UNCHECKED", "medium", str(path), line_of(text, m.start()),
+                      "onesig session wallet derived without a determinism check: a wallet that doesn't sign "
+                      "deterministically (contract wallets, other clients, v 0/1 vs 27/28) gets a different wallet next "
+                      "time and its funds are stranded. Call assertDeterministic once, or use useSessionWallet (G167).")
+    for m in ONESIG_OPTOUT.finditer(text):
+        yield Finding("SESSION-WALLET-UNCHECKED", "medium", str(path), line_of(text, m.start()),
+                      "verifyOnFirstDerive: false trusts a first derivation that was never checked (G167).")
+    for m in X402_LAUNA.finditer(text):
+        yield Finding("X402-NO-CAP", "medium", str(path), line_of(text, m.start()),
+                      "Launa buyer helper: no spend controls can be passed, so it pays whatever the 402 asks "
+                      "(any amount with @x402 < 2.33, and it refuses xGAS on 2.33). Use @x402/fetch with allowedAssets, "
+                      "maxAmountPerPayment and a payee policy (G169, G125).")
+    m = X402_WRAP.search(text)
+    if m and not X402_CAPPED.search(project_text):
+        yield Finding("X402-NO-CAP", "medium", str(path), line_of(text, m.start()),
+                      "x402 payments with no maxAmountPerPayment and no policy: the seller's 402 decides what you pay. "
+                      "Cap the amount per asset and pin network, asset and payTo (G125, G169).")
+    for m in X402_OPEN.finditer(text):
+        yield Finding("X402-NO-CAP", "medium", str(path), line_of(text, m.start()),
+                      "x402 spend controls switched off: any asset, any amount (G169).")
+
+
 def check(paths):
     import pathlib
     for root in paths:
         root = pathlib.Path(root)
         files = list(iter_files([root], EXTS))
-        project_text = "\n".join(read(f) for f in files if f.suffix in (".js", ".mjs", ".ts", ".html", ".json", ".sh", ".toml"))
+        project_text = "\n".join(read(f) for f in files if f.suffix in (".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".html", ".json", ".sh", ".toml"))
         for f in files:
             text = read(f)
             rel = str(f.relative_to(root)) if root.is_dir() else f.name
@@ -132,6 +177,7 @@ def check(paths):
             if f.suffix in (".js", ".mjs", ".ts", ".tsx", ".jsx", ".html"):
                 yield from check_abort_on_fail(f, text)
             yield from check_neox(f, rel, text, project_text)
+            yield from check_agent_wallets(f, rel, text, project_text)
 
 
 if __name__ == "__main__":
