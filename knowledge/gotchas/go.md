@@ -97,3 +97,18 @@ The next tx then runs in a block at that time + 1 ms. For an expected value, rea
 
 **Addendum (2026-12-07, cost 0.9 TestNet GAS):** This also applies to a contract's **address**. To send GAS to the NeoFS contract `0x3c3f4b84…5891`, a session took `util convert`'s first address line, "BE ScriptHash to Address" (`NRQXZ5XGj6WSHcVoeV7XDhVV2MWeGGRmC2`). That is the address of the byte-reversed hash, an account with no contract and no key. `wallet nep17 transfer` HALTed (a transfer to a plain address never FAULTs), and the 0.9 GAS is gone (tx `0xb11e8cf3…bd68`). For a `0x…` hash the right line is **"LE ScriptHash to Address"** (`NZAUkYbJ1Cb2HrNmwZ1pg9xYHBhm2FgtKV`). **Fix, too:** take a contract's address only from `scripts/n3_contract.py address <rpc> <hash>` (asks `getcontractstate`; refuses the reversed form and names the real contract), and after paying run `n3_contract.py check-event <rpc> <txid> <contract> Deposit`: a bare GAS `Transfer` means the GAS went to an account (SKILL.md rule). G71 already described this trap for `--to`; documenting it wasn't enough, hence the helper and its test (`scripts/tests/test_n3_contract.py` replays this tx).
 
+
+<a id="g183"></a>
+### G183 · neo-go CLI / multi-call transactions
+**Gotcha:** **The neo-go CLI sends one contract call per transaction.** `contract invokefunction` takes one method, and `testinvokescript` only test-runs. So "transfer GAS to the contract, then call it" (a stake, a deposit plus an action) becomes two transactions from a script, while a page sends it as one (NEP-21 `invoke` with two invocations). Two transactions aren't atomic: if the second FAULTs or never gets sent, the first has already moved the money. The contract then needs a credit or refund path, and the script needs a recovery step. Calling the CLI twice also means two fees and two waits.
+
+**Fix:** Build the transaction yourself and let neo-go sign and send it: `scripts/n3_multicall.py <rpc> <from> calls.json --out ctx.json`, then `neo-go wallet sign --wallet-config <cfg.yml> -a <from> --in ctx.json -r <rpc> --await` (recipe `recipes/n3-neogo-multicall.md`).
+- The script concatenates each call's script from `invokefunction`, plus ASSERT after an `abortOnFail` call, and test-runs it with the sender as `CalledByEntry` signer.
+- It takes the system fee from that test run and the network fee from `calculatenetworkfee` with a stand-in signer (G182), so the wallet file is never read.
+- It writes a neo-go `ParameterContext`: `{"type": "Neo.Network.P2P.Payloads.Transaction", "network": <magic>, "hash": "0x…", "data": <unsigned tx, base64>, "items": {}}`. Empty `items` is enough: `wallet sign` adds the account's verification script from the wallet when it signs, and refuses a context whose `hash` doesn't match `data`.
+- The key stays inside neo-go. Re-running `wallet sign` on the same `ctx.json` re-sends the same transaction (same hash), so a retry after an RPC error can't pay twice (G181).
+
+**Confirmed:** 2026-12-09, neo-go v0.124.0 (`cli/wallet/multisig.go` `signStoredTransaction`, `pkg/smartcontract/context` `getItemForContract`, `UnmarshalJSON` hash check).
+- **TestNet:** two GAS transfers in one tx from a throwaway account (`0x27b885895f7901dbe0d7572943f62140368a697720e073ae942b220dc9d4260c`: HALT, two `Transfer` events, sysfee 368,861 = the test run, netfee 9,351 as computed).
+- **Offline:** neo-go signed a context for its public test wallet and refused one with a wrong `hash` (`scripts/tests/test_n3_multicall.py`).
+- **From a project build:** a dApp's headless tests played whole games on TestNet this way, with the stand-in wallet handing each transaction to `neo-go wallet sign`.

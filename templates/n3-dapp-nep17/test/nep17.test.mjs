@@ -6,7 +6,9 @@ import {
   normHash, hashToAddress, addressToHash, toHash, base64ToHash, parseAmount, formatAmount,
   stackValue, transferInvocation, transferSigners, isCancel, errorText, transferEvents, checkTransfer,
   wcChainFor, WC_METHODS, parseWcAccount, wcInvocationMulti, isWcCancel,
+  FEE_PROBE_VERIFICATION, FEE_PROBE_ACCOUNT, walletScript, feeProbeTx, feeSummary,
 } from "../web/nep17.js";
+import { createHash } from "node:crypto";
 
 const V = [
   { addr: "Nhfg3TbpwogLvDGVvAvqyThbsHgoSUKwtn", hash: "0xb248508f4ef7088e10c48f14d04be3272ca29eee", b64: "7p6iLCfjS9AUj8QQjgj3To9QSLI=" },
@@ -284,4 +286,36 @@ test("contractEvents: the lost deposit has no NeoFS event, the real one has Depo
   assert.deepEqual(contractEvents(lost, NEOFS), []);
   assert.deepEqual(contractEvents(good, NEOFS), ["Deposit"]);
   assert.deepEqual(contractEvents(good, GAS_HASH), ["Transfer"]);
+});
+
+// ---------- fee preview (G182) ----------
+test("fee probe signer: its script hash is the hash of its verification script (CheckSig of the P-256 generator)", () => {
+  const v = Buffer.from(FEE_PROBE_VERIFICATION, "base64");
+  assert.equal(v.toString("hex"), "0c21036b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964156e7b327");
+  const h = createHash("ripemd160").update(createHash("sha256").update(v).digest()).digest();
+  assert.equal("0x" + Buffer.from(h).reverse().toString("hex"), FEE_PROBE_ACCOUNT);
+});
+
+test("feeProbeTx: byte-identical to the transaction the nodes priced (Python serializer, 2026-12-09)", () => {
+  // 300-byte script (3-byte length prefix). Python's copy of this tx gave calculatenetworkfee = 20 × (size + 66) + 2331
+  // on TestNet (NeoGo and C#) and + 32784 on MainNet (pre-Huyao).
+  const script = Buffer.from(Array.from({ length: 300 }, (_, i) => i % 10));
+  const tx = Buffer.from(feeProbeTx(script.toString("base64")), "base64");
+  assert.equal(tx.length, 394);
+  assert.equal(createHash("sha256").update(tx).digest("hex"), "c593033f4563e657dc544163b3e928cd3d5462e86dcba5672e050bedc9ef3bba");
+  const small = Buffer.from(feeProbeTx("aGVsbG8="), "base64");   // 5-byte script: the signed tx is 158 bytes + the script
+  assert.equal(small.length + 66, 158 + 5);
+});
+
+test("walletScript: calls in order, ASSERT after abortOnFail ones", () => {
+  assert.equal(Buffer.from(walletScript(["AQI=", "Aw=="], [{ abortOnFail: true }, {}]), "base64").toString("hex"), "0102" + "39" + "03");
+  assert.equal(Buffer.from(walletScript(["AQI="], [{}]), "base64").toString("hex"), "0102");
+});
+
+test("feeSummary: total and text; a FAULTing test run is refused", () => {
+  const ok = feeSummary({ state: "HALT", gasconsumed: "997812" }, "7291");
+  assert.equal(ok.total, 1005103n); assert.equal(ok.ok, true);
+  assert.match(ok.text, /^Fee about 0\.01005103 GAS \(system 0\.00997812 \+ network 0\.00007291\)/);
+  const bad = feeSummary({ state: "FAULT", gasconsumed: "1000", exception: "ASSERT is executed with false result." }, "7291");
+  assert.equal(bad.ok, false); assert.match(bad.text, /test run fails \(ASSERT/);
 });

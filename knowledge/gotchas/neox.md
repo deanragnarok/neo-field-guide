@@ -221,3 +221,11 @@ Each entry: **Gotcha** (symptom and cause) → **Fix** → **Confirmed** (how an
 **Fix:** For anything but a demo, pass `storage: null` (the user signs once per visit) or a `sessionStorage`-backed store, keep the session wallet's balance small, and cap payments in the app. Or cache only the address, as `scripts/probes/onesig/page/app.js` does, and re-derive with one signature.
 
 **Confirmed:** 2026-12-09 by reading the built `dist/react.js` of v0.2.0 (`storage.setItem(key, JSON.stringify({ … privateKey … }))`, default `window.localStorage`) and its own doc comment ("The cache holds the private key"). The hook wasn't rendered here; the page example without the hook keeps `localStorage` key-free (checked in `page/test/e2e.mjs`).
+
+<a id="g184"></a>
+### G184 · Foundry / forge create
+**Gotcha:** **`forge create … --constructor-args` takes every word after it as a constructor argument, flags included.** With `--constructor-args a b --json` for a two-argument constructor, forge stops with `Constructor argument count mismatch: expected 2 but got 3`. **When the count happens to match, it deploys a wrong contract without any error:** `--constructor-args x --json` deployed `T("x", "--json")`. `--broadcast`, `--priority-gas-price` and the rest are swallowed the same way.
+
+**Fix:** Put `--constructor-args` **last** on the line, after every flag, as the recipes and templates do, or pass the arguments from a file with `--constructor-args-path <file>`. After deploying, read a constructor-set value back (`cast call <addr> "name()(string)"`). `python3 scripts/review.py` flags a `forge create` line with a flag after `--constructor-args` (`FORGE-ARGS-NOT-LAST`).
+
+**Confirmed:** 2026-12-09, forge 1.10.1 (`7c15a1d`) against a local Anvil: `T(string, string)` with `--constructor-args "" "" --json` → count mismatch; `--json --constructor-args "" ""` → deployed, JSON output; `--constructor-args x --json` → deployed, `b()` = `"--json"`. First reported by a project build, whose `--json` became a constructor argument.

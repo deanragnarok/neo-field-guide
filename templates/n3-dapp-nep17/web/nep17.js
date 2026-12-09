@@ -416,3 +416,55 @@ export function contractEvents(appLog, hash) {
   const h = normHash(hash);
   return (execution(appLog).notifications ?? []).filter((n) => normHash(n.contract) === h).map((n) => n.eventname);
 }
+
+// ---------- fee preview before the wallet opens (G182) ----------
+// calculatenetworkfee needs the transaction with the sender's verification script, and a NEP-21 wallet gives the page
+// only the account's hash. For a standard single-signature account the network fee doesn't depend on which key it is
+// (FeePerByte × size + the cost of one CheckSig), so the page asks the node to price the same script with a stand-in
+// signer whose verification script is known. Exact for a single-signature account (checked 2026-12-09 on NeoGo and C#
+// nodes, TestNet and MainNet); a multi-signature or contract account pays more, and the wallet shows the real amount.
+
+/** PUSHDATA1 <the secp256r1 generator point> SYSCALL System.Crypto.CheckSig. Nobody can sign for it; it is only priced. */
+export const FEE_PROBE_VERIFICATION = "DCEDaxfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpZBVuezJw==";
+export const FEE_PROBE_ACCOUNT = "0x7efe7ee0d3e349e085388c351955e5172605de66";   // its script hash (display order)
+
+const b64ToBytes = (b) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0));
+const bytesToB64 = (u) => btoa(Array.from(u, (c) => String.fromCharCode(c)).join(""));
+const varint = (n) => (n < 0xfd ? [n] : [0xfd, n & 0xff, n >> 8]);   // scripts < 64 KiB
+
+/** The script a NEP-21 wallet sends: each call's script (the node's invokefunction `script`) in order, plus ASSERT
+ *  (0x39) after a call with abortOnFail. Returns base64. */
+export function walletScript(callScriptsB64, invocations) {
+  const out = [];
+  callScriptsB64.forEach((s, i) => { out.push(...b64ToBytes(s)); if (invocations[i]?.abortOnFail) out.push(0x39); });
+  return bytesToB64(Uint8Array.from(out));
+}
+
+/** Unsigned tx (version 0, zero fees, one CalledByEntry signer = the stand-in, no attributes) with the stand-in's
+ *  witness (empty invocation, FEE_PROBE_VERIFICATION), base64, for calculatenetworkfee. Same size as the wallet's
+ *  transaction for one CalledByEntry signer, minus the 66-byte signature, which the node adds when it prices it. */
+export function feeProbeTx(scriptB64) {
+  const script = b64ToBytes(scriptB64), verif = b64ToBytes(FEE_PROBE_VERIFICATION);
+  const signer = [...hexToBytes(FEE_PROBE_ACCOUNT.slice(2))].reverse();
+  return bytesToB64(Uint8Array.from([
+    0, 1, 0, 0, 0,                          // version, nonce
+    ...new Array(16).fill(0), 0, 0, 0, 0,  // system fee, network fee, validUntilBlock
+    1, ...signer, 0x01, 0,                  // 1 signer, CalledByEntry; 0 attributes
+    ...varint(script.length), ...script,
+    1, 0, ...varint(verif.length), ...verif,
+  ]));
+}
+
+/** Test run (invokescript with the real signer) + networkfee from the probe → what to show before signing.
+ *  Amounts in datoshi (BigInt). */
+export function feeSummary(testRun, networkFee) {
+  const system = BigInt(testRun.gasconsumed ?? 0), network = BigInt(networkFee);
+  const total = system + network;
+  const gas = (v) => formatAmount(v, 8);
+  if (testRun.state !== "HALT") {
+    return { ok: false, system, network, total,
+      text: `The test run fails (${testRun.exception ?? testRun.state}): the transaction would FAULT and still cost its fees. Not sending.` };
+  }
+  return { ok: true, system, network, total,
+    text: `Fee about ${gas(total)} GAS (system ${gas(system)} + network ${gas(network)}). Your wallet shows the exact amount before you sign.` };
+}

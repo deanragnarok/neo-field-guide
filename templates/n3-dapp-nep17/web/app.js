@@ -7,6 +7,7 @@ import {
   transferInvocation, transferSigners, isCancel, errorText, transferEvents, checkTransfer,
   GAS_HASH, historyEntries, dedupeTransfers, transferKind, feeTransaction, formatTime,
   nnsFor, nnsName, nnsResolveInvocation, nnsAddressFrom, nameSendCheck, reverseHash, recipientKind, contractEvents,
+  walletScript, feeProbeTx, feeSummary,
 } from "./nep17.js";
 
 const $ = (id) => document.getElementById(id);
@@ -25,6 +26,8 @@ async function loadConfig() {
   const cfg = await (await fetch(file, { cache: "no-store" })).json();
   cfg.contract = normHash(cfg.contract);
   cfg.network = Number(cfg.network);
+  cfg.rpcs = [cfg.rpc].flat().filter(Boolean);   // "rpc": one URL or a list; the page fails over between them (G181)
+  cfg.rpc = cfg.rpcs[0] ?? null;
   return cfg;
 }
 
@@ -249,7 +252,7 @@ const kindText = (k) => !k ? "" : k.kind === "contract"
 async function previewTo() {
   const out = $("toResolved");
   out.textContent = ""; out.dataset.state = "";
-  state.shown = null;
+  state.shown = null; state.toHash = null;
   const input = $("to").value;
   if (!input.trim()) return;
   let name;
@@ -263,7 +266,38 @@ async function previewTo() {
     out.dataset.state = k?.kind === "reversed" ? "error" : "ok";
     out.dataset.kind = k?.kind ?? "";
     if (name) state.shown = { name, address: r.address };   // what the user saw; send() compares (G145)
-  } catch (e) { out.textContent = e.message; out.dataset.state = "error"; }
+    state.toHash = k?.kind === "reversed" ? null : r.hash;
+    previewFee();
+  } catch (e) { out.textContent = e.message; out.dataset.state = "error"; state.toHash = null; }
+}
+
+// ---------- fee preview (G182) ----------
+// System fee: a test run of the wallet's exact script with the real signer (invokescript; CheckWitness passes in a
+// test run). Network fee: calculatenetworkfee on the same script with a stand-in single-signature signer, because
+// NEP-21 doesn't give the page the account's verification script. Needs config.rpc.
+async function feeFor(invocations, signers) {
+  const scripts = [];
+  const rpcArgs = (args) => (args ?? []).map((a) => (a.type === "Any" ? { type: "Any" } : a));
+  for (const inv of invocations) scripts.push((await rpcCall("invokefunction", [inv.hash, inv.operation, rpcArgs(inv.args)])).script);
+  const script = walletScript(scripts, invocations);
+  const [test, nf] = await Promise.all([rpcCall("invokescript", [script, signers]), rpcCall("calculatenetworkfee", [feeProbeTx(script)])]);
+  return feeSummary(test, nf.networkfee);
+}
+
+let feeSeq = 0;
+async function previewFee() {
+  const out = $("fee"), seq = ++feeSeq;
+  out.textContent = ""; out.dataset.state = ""; delete out.dataset.system; delete out.dataset.network;
+  if (!state.wallet || state.decimals === null || !state.toHash) return;
+  if (!state.cfg.rpc) { out.textContent = "Your wallet shows the fee before you sign (set config.rpc to preview it here)."; return; }
+  let raw;
+  try { raw = parseAmount($("amount").value, state.decimals); if (BigInt(raw) <= 0n) return; } catch (_) { return; }
+  try {
+    const f = await feeFor([transferInvocation(state.cfg.contract, state.account, state.toHash, raw)], transferSigners(state.account));
+    if (seq !== feeSeq) return;                      // the form changed meanwhile
+    out.textContent = f.text; out.dataset.state = f.ok ? "ok" : "error";
+    out.dataset.system = String(f.system); out.dataset.network = String(f.network);
+  } catch (e) { if (seq === feeSeq) out.textContent = `No fee preview (${errorText(e)}); your wallet shows the fee.`; }
 }
 
 // ---------- transfer ----------
@@ -315,6 +349,7 @@ async function send(ev) {
         : `${done}. Warning: ${rcpt.kind.name} emitted no event of its own; check it accepted the payment.`, evs.length ? "ok" : "error");
     } else setStatus(done, "ok");
     $("amount").value = "";
+    previewFee();
     await refreshToken();
   } catch (e) {
     setStatus(errorText(e), isCancel(e) ? "idle" : "error");
@@ -393,12 +428,27 @@ function rememberSent(txid) {
   try { localStorage.setItem(sentKey(), JSON.stringify([txid, ...sentTxs().filter((t) => t !== txid)].slice(0, 50))); } catch { /* private mode */ }
 }
 
+// Reads only (the wallet sends transactions). A node that refuses the connection, times out, answers 5xx or not
+// with JSON is skipped for the next one in config.rpc, at any point in the session; the one that answered is kept
+// (G181: public TestNet nodes drop out for minutes). A JSON-RPC error is the node's answer and is not retried.
 async function rpcCall(method, params) {
-  const res = await fetch(state.cfg.rpc, { method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ jsonrpc: "2.0", id: Date.now() + Math.random(), method, params }) });   // unique ids: G70
-  const { result, error } = await res.json();
-  if (error) throw new Error(`${method}: ${error.message}`);
-  return result;
+  const list = state.cfg.rpcs, start = state.rpcIndex ?? 0;
+  let last;
+  for (let k = 0; k < list.length; k++) {
+    const i = (start + k) % list.length;
+    let body;
+    try {
+      const res = await fetch(list[i], { method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: Date.now() + Math.random(), method, params }),   // unique ids: G70
+        signal: AbortSignal.timeout(15000) });
+      if (res.status >= 500) throw new Error(`HTTP ${res.status}`);
+      body = await res.json();
+    } catch (e) { last = e; continue; }
+    if (i !== state.rpcIndex) { state.rpcIndex = i; state.cfg.rpc = list[i]; }
+    if (body.error) throw new Error(`${method}: ${body.error.message}`);
+    return body.result;
+  }
+  throw new Error(`no RPC node answered (${list.map((u) => new URL(u).host).join(", ")}): ${last?.message ?? last}`);
 }
 
 // Optional history from an RPC node with the NEP-17 tracker (NeoGo nodes have it built in; C# nodes need
@@ -469,6 +519,8 @@ async function loadHistory() {
   $("refresh").onclick = async () => { await refreshToken(); await loadHistory(); };
   $("transferForm").onsubmit = send;
   $("to").addEventListener("change", previewTo);
+  let feeTimer;
+  $("amount").addEventListener("input", () => { clearTimeout(feeTimer); feeTimer = setTimeout(previewFee, 400); });
   $("disconnect").onclick = disconnect;
   $("wcCancel").onclick = () => { state.pairing++; $("wcBox").hidden = true; setStatus("Pairing cancelled.", "idle"); };
   $("wcCopy").onclick = () => navigator.clipboard?.writeText($("wcUri").value).then(() => { $("wcCopy").textContent = "Copied"; }, () => $("wcUri").select());

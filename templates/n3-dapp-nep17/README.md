@@ -27,7 +27,7 @@ web/nep17.js                         pure helpers: hashes/addresses (G12, G101),
 web/walletconnect.js                 WalletConnect: lazy-loads vendor/walletconnect.js, QR pairing, session restore, network guard (G135–G137)
 web/vendor/walletconnect.js          built, not committed: `npm run vendor` in test/ (CoZ dApp SDK + sign-client 2.26.1 + QR, ~470 KB)
 web/walletconnect.local.json         not committed: { projectId } from `npm run wc-config`; without it the page is NEP-21 only
-web/config.json                      { network, contract, rpc, walletConnectProjectId? }; ?config=<other>.json picks another file
+web/config.json                      { network, contract, rpc (one URL or a list, failover G181), walletConnectProjectId? }; ?config=<other>.json picks another file
 test/nep17.test.mjs                  helper unit tests (no dependencies)
 test/e2e.mjs, package.json           headless end-to-end test with a mock wallet (playwright, neon-dappkit)
 test/e2e-wc.mjs                      WalletConnect end to end: page + scripted wallet (wallet-connect-sdk-wallet-core) over the real relay
@@ -50,12 +50,14 @@ Open `http://localhost:8000` in a browser with NeoLine (≥ 5.8.1) installed. Wa
 | Network guard | `provider.network` must equal `config.network`, re-checked on `networkchanged`; Send is disabled otherwise | §6.6 |
 | Token info, balance | `provider.call` (test invoke) of `symbol`, `decimals`, `totalSupply`, `balanceOf`; amounts formatted with BigInt | G102 |
 | Transfer | recipient as `N…` address (checksum checked) or hash; amount parsed with BigInt (rejects more decimals than the token has); `invoke` with `abortOnFail: true`, signer scope `CalledByEntry`, `Integer` as a string | G30, §6.2–6.4 |
+| Fee preview | before the wallet opens: `invokescript` of the wallet's exact script (calls + ASSERT) with the user as `CalledByEntry` signer → system fee; `calculatenetworkfee` of the same script with a stand-in single-signature signer → network fee (NEP-21 gives no verification script). Shown as "about"; a FAULTing test run is shown as "the test run fails". Needs `config.rpc`; e2e checks it equals the sent tx's fees | G182 |
+| RPC nodes | `config.rpc` may list several; every read fails over on a refused connection, timeout, 5xx or non-JSON reply and keeps the node that answered (mid-session too). Reads only: the wallet sends | G181 |
 | Confirm | poll `getApplicationLog(txid)` every 3 s (60 s max); success = `HALT` **and** a matching `Transfer` event | G30 |
 | Cancel | code `10006` or type `CANCELED` (NEP-21), `1` or `5000` (WalletConnect) → quiet message, not an error | G39, G137 |
 | WalletConnect | `createConnection` → own QR code (not `connect()`, G135); session account `neo3:<chain>:N…`; guard on the session chain **and** `getNetworkVersion` magic (G136); same invocation mapped by `wcInvocationMulti` (`scriptHash`, signer hash without `0x`, `Rules`, G40; fee fields in datoshi if any, G38); session restored on reload; Disconnect | `n3-dapp-wallets.md` §4 |
 | History | optional `getnep17transfers` on `config.rpc` (NeoGo nodes have it; C# nodes need TokensTracker) plus this session's transfers. Rows are labelled by kind: transfer, to yourself, mint, burn, **fee** (NeoGo's block-level GAS burn; the page finds the paying tx in the block, because the node gives the block hash), block reward. Transactions sent from the page (kept in `localStorage`) or found through fee rows whose transfers the node left out are read from their app logs and marked "app log". Times are shown in the viewer's zone with the offset. Default `rpc` is NSPCC's NeoGo TestNet node, because COZ `testnet1` returned no transaction-level transfers on 2026-12-03. A local NeoGo node needs `EnableCORSWorkaround: true` | G106, G111 |
 
-`provider.call` takes no signers, so a transfer can't be test-invoked from the page (G30, `n3-dapp-wallets.md` §6.1); `abortOnFail` makes a failing transfer FAULT instead of HALTing with `false`. In the e2e run the mock wallet (neon-dappkit) refused to send an over-balance transfer because its test run FAULTed on the ASSERT; what NeoLine does there is not tested yet.
+`provider.call` takes no signers, so a transfer can't be test-invoked through the wallet (G30, `n3-dapp-wallets.md` §6.1); with `config.rpc` the fee preview test-runs it with signers through the RPC instead (G182); `abortOnFail` makes a failing transfer FAULT instead of HALTing with `false`. In the e2e run the mock wallet (neon-dappkit) refused to send an over-balance transfer because its test run FAULTed on the ASSERT; what NeoLine does there is not tested yet.
 
 ## Making it yours
 1. Contract: rename the class, `[DisplayName]` and `Symbol`; also change `ContractArtifactsPath` and the `Neo.SmartContract.Testing.DemoToken` references in the tests (G28).

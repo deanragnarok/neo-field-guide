@@ -3,9 +3,17 @@
 
   n3_contract.py address     <rpc> <contract>          → prints the contract's N-address (stdout), name + hash (stderr)
   n3_contract.py is-contract <rpc> <address|hash>      → exit 0 if a contract is deployed there, 1 if it's a plain account
-  n3_contract.py check-event <rpc> <txid> <contract> [Event] [--wait S]
+  n3_contract.py check-event <rpc> <txid> <contract> [Event] [--wait S] [--no-backups]
                                                        → exit 0 if the tx HALTed and <contract> emitted [Event]
-                                                         (any event if none named); 1 if not; 2 if the tx FAULTed/is missing
+                                                         (any event if none named); 1 if not; 2 if the tx FAULTed;
+                                                         3 if the outcome is UNKNOWN (no node reachable, or the tx not
+                                                         found on any node within --wait, default 90 s)
+
+<rpc> may be several URLs separated by commas. The script also tries the known public nodes of the same network
+(checked by its magic; TestNet and MainNet lists below) unless --no-backups is given, and retries until --wait runs
+out: a public node can refuse connections for minutes (rpc.t5.n3.nspcc.ru did on 2026-12-09, G181).
+Exit 3 never means "the payment failed". Don't send it again: re-run check-event later or look the txid up on an
+explorer. A tx that isn't in a block by its ValidUntilBlock never will be; only then is it safe to send a new one.
 
 <contract> = 0x… hash (display order), 40 hex chars, N… address, a native contract name (GasToken, NeoToken, …) or a
 contract id. The node's `getcontractstate` decides: nothing is converted by hand or read from `neo-go util convert`
@@ -23,6 +31,15 @@ B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 ADDRESS_VERSION = 0x35
 _ids = itertools.count(1)  # fresh id per request (G70)
 
+# Known public nodes by network magic (checked 2026-12-09: getversion, getapplicationlog, getrawmempool; G181).
+BACKUPS = {
+    894710606: ["https://n3seed1.ngd.network:20332", "https://n3seed2.ngd.network:20332", "https://testnet1.neo.coz.io:443",
+                "https://testnet2.neo.coz.io:443", "https://rpc.t5.n3.nspcc.ru:20331", "http://seed1t5.neo.org:20332"],   # TestNet T5
+    860833102: ["https://mainnet1.neo.coz.io:443", "https://mainnet2.neo.coz.io:443", "https://n3seed1.ngd.network:10332",
+                "https://n3seed2.ngd.network:10332", "http://seed1.neo.org:10332"],                                       # MainNet
+}
+NET_ERRORS = (urllib.error.URLError, OSError, ValueError)   # refused, timeout, TLS, HTTP 5xx, a non-JSON reply
+
 
 class Fail(Exception):
     def __init__(self, msg, code=1):
@@ -32,7 +49,7 @@ class Fail(Exception):
 def rpc(url, method, params):
     req = urllib.request.Request(url, json.dumps({"jsonrpc": "2.0", "id": next(_ids), "method": method, "params": params}).encode(),
                                  {"content-type": "application/json", "user-agent": "neo-kb-check"})  # G15
-    with urllib.request.urlopen(req, timeout=60) as r:
+    with urllib.request.urlopen(req, timeout=20) as r:
         d = json.load(r)
     if "error" in d:
         raise Fail(f"{method}: {d['error'].get('message')} ({d['error'].get('code')})", 3)
@@ -98,19 +115,76 @@ def contract_address(url, contract):
     return hash_to_address(st["hash"]), st
 
 
-def check_event(url, txid, contract, event=None, wait=30):
-    want = contract_state(url, contract)["hash"].lower()
+class Nodes:
+    """The given URLs (comma-separated) first; when they fail, the known public nodes of the same network (BACKUPS),
+    each added only after its own getversion reports the magic of a given node (or TestNet's, if none answered)."""
+    def __init__(self, rpcs, backups=True):
+        self.urls = [u.strip() for u in rpcs.split(",") if u.strip()]
+        self.backups, self.extended = backups, False
+
+    def extend(self):
+        if self.extended or not self.backups: return False
+        self.extended, magic = True, None
+        for u in self.urls:
+            try: magic = rpc(u, "getversion", [])["protocol"]["network"]; break
+            except (Fail, *NET_ERRORS): continue
+        added = []
+        for u in BACKUPS.get(magic if magic is not None else 894710606, []):
+            if u in self.urls: continue
+            try:
+                if rpc(u, "getversion", [])["protocol"]["network"] == (magic or 894710606): added.append(u)
+            except (Fail, *NET_ERRORS): continue
+        if added:
+            print(f"n3_contract: also trying {', '.join(added)}"
+                  + ("" if magic else " (no given node answered; assuming TestNet, pass --no-backups if it isn't)"), file=sys.stderr)
+        self.urls += added
+        return bool(added)
+
+
+UNKNOWN = ("The payment's outcome is UNKNOWN, not failed. Don't send it again: re-run check-event later (e.g. --wait 300, "
+           "another RPC) or look the txid up on an explorer. Only once the chain is past the tx's ValidUntilBlock and no "
+           "node has it is it safe to send a new one.")
+
+
+def first_up(nodes, fn):
+    """fn(url) on the first node that answers; network errors move on to the next node (and then the backups)."""
+    errs, last = [], None
+    while True:
+        for u in nodes.urls:
+            if u in errs: continue
+            try: return fn(u)
+            except NET_ERRORS as e: errs.append(u); last = e
+        if not nodes.extend():
+            raise Fail(f"no RPC answered ({', '.join(nodes.urls)}; last error: {last})", 3)
+
+
+def check_event(url, txid, contract, event=None, wait=90, backups=True):
+    nodes = Nodes(url, backups)
+    try:
+        want = first_up(nodes, lambda u: contract_state(u, contract))["hash"].lower()
+    except Fail as e:
+        if e.code == 3: raise Fail(f"{e}. {UNKNOWN}", 3)
+        raise
     txid = "0x" + txid.lower().removeprefix("0x")
     deadline = time.time() + wait
-    while True:
-        try:
-            log = rpc(url, "getapplicationlog", [txid]); break
-        except Fail as e:
-            if time.time() > deadline: raise Fail(f"{txid}: no application log ({e})", 2)
-            time.sleep(2)
+    log, seen, pending = None, {}, False
+    while log is None:
+        for u in nodes.urls:
+            try:
+                log = rpc(u, "getapplicationlog", [txid]); break
+            except Fail as e: seen[u] = f"not found ({e})"
+            except NET_ERRORS as e: seen[u] = f"unreachable ({e})"
+            try: pending = pending or txid in rpc(u, "getrawmempool", [])
+            except (Fail, *NET_ERRORS): pass
+        if log is None and not nodes.extend():
+            if time.time() > deadline:
+                where = "; ".join(f"{u}: {v}" for u, v in seen.items())
+                state = "in a node's mempool (still pending)" if pending else "not found on any node"
+                raise Fail(f"{txid}: {state} after {wait:g} s ({where}). {UNKNOWN}", 3)
+            time.sleep(3)
     ex = log["executions"][0]
     if ex["vmstate"] != "HALT":
-        raise Fail(f"{txid}: {ex['vmstate']} {ex.get('exception') or ''}", 2)
+        raise Fail(f"{txid}: {ex['vmstate']} {ex.get('exception') or ''} (a FAULTed tx moves no tokens; only its fees are spent)", 2)
     notes = ex.get("notifications", [])
     mine = [n["eventname"] for n in notes if n["contract"].lower() == want]
     if (event and event in mine) or (not event and mine):
@@ -122,28 +196,29 @@ def check_event(url, txid, contract, event=None, wait=30):
 
 def main(argv):
     args = [a for a in argv if not a.startswith("--")]
-    wait = 30
+    wait, backups = 90, "--no-backups" not in argv
     if "--wait" in argv: wait = float(argv[argv.index("--wait") + 1]); args.remove(argv[argv.index("--wait") + 1])
     if len(args) < 3: print(__doc__, file=sys.stderr); return 64
     cmd, url = args[0], args[1]
     try:
         if cmd == "address":
-            addr, st = contract_address(url, args[2])
+            addr, st = first_up(Nodes(url, backups), lambda u: contract_address(u, args[2]))
             print(f"{st['manifest']['name']} {st['hash']} (id {st['id']})", file=sys.stderr)
             print(addr)
         elif cmd == "is-contract":
-            _, st = contract_address(url, args[2])
+            _, st = first_up(Nodes(url, backups), lambda u: contract_address(u, args[2]))
             print(f"contract {st['manifest']['name']} {st['hash']}")
         elif cmd == "check-event" and len(args) >= 4:
-            mine = check_event(url, args[2], args[3], args[4] if len(args) > 4 else None, wait)
+            mine = check_event(url, args[2], args[3], args[4] if len(args) > 4 else None, wait, backups)
             print(f"ok: {', '.join(mine)}")
         else:
             print(__doc__, file=sys.stderr); return 64
         return 0
     except Fail as e:
         print(f"n3_contract: {e}", file=sys.stderr); return e.code
-    except (urllib.error.URLError, OSError) as e:
+    except NET_ERRORS as e:
         print(f"n3_contract: RPC {url}: {e}", file=sys.stderr); return 3
+
 
 
 if __name__ == "__main__":

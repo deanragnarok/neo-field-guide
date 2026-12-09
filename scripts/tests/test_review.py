@@ -372,6 +372,20 @@ class Sends(unittest.TestCase):
         self.assertIn("SEND-NO-ADDRESS-CHECK", rules(run(review_sends, {"fund.sh": other})))
 
 
+    def test_forge_flag_after_constructor_args(self):
+        # G184: forge 1.10.1 deployed T("x", "--json") from `--constructor-args x --json`.
+        bad = "forge create src/T.sol:T --rpc-url $R --account deployer --broadcast --constructor-args x --json\n"  # review-ok: FORGE-ARGS-NOT-LAST the test input
+        self.assertEqual(rules(run(review_sends, {"deploy.sh": bad})), ["FORGE-ARGS-NOT-LAST"])
+        cont = "forge create src/T.sol:T --rpc-url $R \\\n  --constructor-args 1000 \\\n  --broadcast\n"  # review-ok: FORGE-ARGS-NOT-LAST the test input
+        self.assertEqual(rules(run(review_sends, {"deploy.sh": cont})), ["FORGE-ARGS-NOT-LAST"])
+        good = ("forge create src/T.sol:T --rpc-url $R --account deployer --broadcast --priority-gas-price 20gwei "
+                "--gas-price 40gwei --constructor-args 1000 -5 | tee d.log\n"
+                "forge create src/T.sol:T --broadcast --constructor-args-path args.txt --json\n")
+        self.assertEqual(run(review_sends, {"deploy.sh": good}), [])
+        md = "Deploy: `forge create src/T.sol:T --broadcast --constructor-args \"a b\"` then read it back.\n"
+        self.assertEqual(run(review_sends, {"r.md": md}), [])
+
+
 class Solidity(unittest.TestCase):
     def test_classics(self):
         bad = """// SPDX-License-Identifier: MIT

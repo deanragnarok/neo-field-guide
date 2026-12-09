@@ -15,3 +15,4 @@ th, td { text-align: left; padding: .3rem .4rem; border-bottom: 1px solid #e5e5e
 #wcQr svg { width: 280px; height: 280px; display: block; margin: .5rem 0; background: #fff; }
 #wcUri { min-width: 0; flex: 1; font-size: 11px; }
 #toResolved[data-state="ok"] { color: #1a7f37; } #toResolved[data-state="error"] { color: #b42318; }
+#fee[data-state="error"] { color: #b42318; }

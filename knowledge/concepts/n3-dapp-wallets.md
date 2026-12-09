@@ -172,7 +172,7 @@ const symbol = NeonParser.parseRpcResponse(r.stack[0]);
 ---
 
 ## 6. Patterns every dApp needs
-1. **Test-invoke before invoking.** `call` / `testInvoke` gives `state`, `exception`, `gasconsumed` and the return stack for free. Show the user the expected outcome. ⚠️ NEP-21 **`call(invocation)` takes no signers** (neon-dapi 5.10.1 types), so methods that check a witness (e.g. `transfer`) return `false` or FAULT in `call`. Test those with WalletConnect/NeonInvoker `testInvoke` (which accept signers) or rely on the wallet's own simulation.
+1. **Test-invoke before invoking.** `call` / `testInvoke` gives `state`, `exception`, `gasconsumed` and the return stack for free. Show the user the expected outcome. ⚠️ NEP-21 **`call(invocation)` takes no signers** (neon-dapi 5.10.1 types), so methods that check a witness (e.g. `transfer`) return `false` or FAULT in `call`. Test those with WalletConnect/NeonInvoker `testInvoke` (which accept signers) or rely on the wallet's own simulation. Or, with an RPC node in the page's config, `invokescript` with the user's hash as signer (CheckWitness passes in a test run), which is also the system fee to show before signing (G182).
 2. **Abort on false.** Set `abortOnFail: true` on transfers and any boolean-returning write.
 3. **Narrow scopes.** `CalledByEntry` for direct calls; `CustomContracts` with an explicit list when your contract calls tokens on the user's behalf.
 4. **Amounts as integers** in the token's smallest unit: GAS ×10^8, NEO ×1, others ×10^decimals. Use strings for big values.
@@ -180,3 +180,5 @@ const symbol = NeonParser.parseRpcResponse(r.stack[0]);
 6. **Network guard.** Refuse to act if the wallet's network ≠ your contract's network.
 7. **Handle CANCELED quietly** (code `10006` / type `CANCELED`). It's the user saying no.
 8. **Hashes vs addresses.** NEP-21 `Hash160` args take `0x…` hashes. WalletConnect/legacy NeoLine also accept `Address` (`N…`) as an arg type. Convert with `neon-js` `wallet.getScriptHashFromAddress` / `wallet.getAddressFromScriptHash` and mind byte order (G12).
+9. **Show the fee before the wallet opens.** System fee from that test run; network fee from `calculatenetworkfee` priced with a stand-in single-signature signer, because NEP-21 gives the page no verification script (G182; `templates/n3-dapp-nep17`).
+10. **More than one RPC node.** Public TestNet nodes drop out for minutes; fail over on every read, mid-session too (G181).

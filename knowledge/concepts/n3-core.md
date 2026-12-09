@@ -154,6 +154,7 @@ Total cost = **SystemFee** (execution) + **NetworkFee** (size and verification).
 **Network fee**
 - Tx size × **FeePerByte** (*default* 1,000 datoshi), plus the cost of running each witness's verification script, plus any **attribute fees**.
 - Use the RPC `calculatenetworkfee` or SDK helpers. Don't hand-roll this.
+- For a standard single-signature account it comes to **FeePerByte × size + one CheckSig**: 2,331 datoshi on TestNet (Huyao) and 32,784 on MainNet until its Huyao, with size = script + 158 bytes for one `CalledByEntry` signer (checked 2026-12-09, G182). A page that only has the account's hash (NEP-21) gets the exact figure from `calculatenetworkfee` with a stand-in signer (G182; `templates/n3-dapp-nep17`).
 
 ---
 

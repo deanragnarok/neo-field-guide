@@ -34,6 +34,7 @@ class Fake(http.server.BaseHTTPRequestHandler):
 
 
 def run(*args):
+    if not LIVE: args = (*args, "--no-backups")   # offline: never fall back to the real public nodes
     p = subprocess.run([sys.executable, str(TOOL), *args], capture_output=True, text=True, timeout=120)
     return p.returncode, p.stdout.strip(), p.stderr.strip()
 
@@ -73,13 +74,47 @@ class T(unittest.TestCase):
         self.assertEqual(run("check-event", URL, GOOD_TX, NEOFS, "Deposit")[:2], (0, "ok: Deposit"))
         self.assertEqual(run("check-event", URL, GOOD_TX, NEOFS_ADDR)[:2], (0, "ok: Deposit"))   # any event, address input
 
-    def test_missing_tx_is_an_error_not_a_pass(self):
+    def test_missing_tx_is_unknown_not_failed(self):
+        # Not found is neither a pass nor "the payment failed": it must never lead to paying again (G181).
         rc, _, err = run("check-event", URL, "0x" + "00" * 32, NEOFS, "Deposit", "--wait", "1")
-        self.assertEqual(rc, 2, err)
+        self.assertEqual(rc, 3, err)
+        self.assertIn("UNKNOWN, not failed", err); self.assertIn("Don't send it again", err)
+
+    def test_a_dead_node_falls_over_to_the_next(self):
+        # 2026-12-09: NSPCC refused connections right after a NeoFS deposit and check-event exited 3; the deposit was fine.
+        dead = "http://127.0.0.1:9"
+        self.assertEqual(run("check-event", f"{dead},{URL}", GOOD_TX, NEOFS, "Deposit", "--wait", "5")[:2], (0, "ok: Deposit"))
+        self.assertEqual(run("address", f"{dead},{URL}", NEOFS)[:2], (0, NEOFS_ADDR))
+
+    def test_no_node_reachable_is_unknown_not_failed(self):
+        # (with backups on, the known public nodes would answer: shown live by test_a_dead_node_falls_over_to_the_next)
+        rc, _, err = run("check-event", "http://127.0.0.1:9", GOOD_TX, NEOFS, "Deposit", "--wait", "1", "--no-backups")
+        self.assertEqual(rc, 3, err)
+        self.assertIn("Don't send it again", err)
 
     def test_bad_checksum_is_rejected_locally(self):
         rc, _, err = run("is-contract", URL, NEOFS_ADDR[:-1] + ("L" if NEOFS_ADDR[-1] != "L" else "M"))
         self.assertEqual(rc, 1); self.assertIn("checksum", err)
+
+
+class Backups(unittest.TestCase):
+    """The backup list is used only for the network the given node reports (getversion magic)."""
+    def test_backups_join_only_on_the_same_network(self):
+        if LIVE: self.skipTest("offline only")
+        sys.path.insert(0, str(TOOL.parent)); import n3_contract as nc
+        srv = http.server.HTTPServer(("127.0.0.1", 0), Fake); threading.Thread(target=srv.serve_forever, daemon=True).start()
+        fake = f"http://127.0.0.1:{srv.server_address[1]}"
+        magic = FIX["getversion"]["result"]["protocol"]["network"]
+        saved = dict(nc.BACKUPS)
+        try:
+            nc.BACKUPS.clear(); nc.BACKUPS[magic] = [fake]; nc.BACKUPS[1] = ["http://127.0.0.1:8"]
+            n = nc.Nodes("http://127.0.0.1:9")            # given node dead: backups of TestNet, checked by magic
+            self.assertTrue(n.extend()); self.assertEqual(n.urls, ["http://127.0.0.1:9", fake])
+            self.assertEqual(nc.check_event("http://127.0.0.1:9", GOOD_TX, NEOFS, "Deposit", wait=5), ["Deposit"])
+            n = nc.Nodes("http://127.0.0.1:9", backups=False)
+            self.assertFalse(n.extend())
+        finally:
+            nc.BACKUPS.clear(); nc.BACKUPS.update(saved); srv.shutdown()
 
 
 if __name__ == "__main__":

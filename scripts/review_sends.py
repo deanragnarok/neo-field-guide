@@ -13,6 +13,7 @@ Rules:
   SEND-NO-ADDRESS-CHECK  high    a contract is paid with an address not taken from `n3_contract.py address`
   SEND-NO-EVENT-CHECK    medium  a contract is paid and the file never checks its event (`n3_contract.py check-event`)
   N3-REVERSED-HASH       high    (from review_n3) a well-known contract hash in the other byte order
+  FORGE-ARGS-NOT-LAST    high    a forge-create command with a flag after --constructor-args: it becomes a constructor argument (G184)
 """
 from __future__ import annotations
 
@@ -83,11 +84,34 @@ def check_file(path, text: str):
                           "moved. Run `n3_contract.py check-event <rpc> <txid> <contract> <Event>` after sending.")
 
 
+def forge_creates(text: str):
+    """(start index, command text) for each `forge create`, joining `\\`-continued lines; in Markdown the command
+    ends at its code span."""
+    for m in re.finditer(r"forge\s+create\b", text):
+        b = text.find("\n", m.end()); b = len(text) if b < 0 else b
+        cmd = text[m.start():b]
+        while cmd.rstrip().endswith("\\") and b < len(text):
+            c = text.find("\n", b + 1); c = len(text) if c < 0 else c
+            cmd += text[b:c]; b = c
+        yield m.start(), re.split(r"`|\s[|&;>]|\)", cmd)[0]
+
+
+def check_forge(path, text: str):
+    for start, cmd in forge_creates(text):
+        m = re.search(r"\s--constructor-args(?=\s)(.*)$", cmd, re.S)
+        if m and re.search(r"(?:^|\s)--?[a-zA-Z][\w-]*", m.group(1)):
+            yield Finding("FORGE-ARGS-NOT-LAST", "high", str(path), line_of(text, start),
+                          "`--constructor-args` takes every word after it, flags included: a flag after it becomes a "
+                          "constructor argument, and with a matching count forge deploys the wrong values without an "
+                          "error (G184). Put `--constructor-args` last, or use `--constructor-args-path <file>`.")
+
+
 def check(paths):
     for f in iter_files(paths, EXTS):
         text = read(f)
         yield from check_file(f, text)
         yield from check_hashes(f, text)
+        yield from check_forge(f, text)
 
 
 if __name__ == "__main__":

@@ -87,7 +87,16 @@ const configs = () => ({
   // An RPC that leaves out every transaction-level transfer, like COZ testnet1 on 2026-12-03 (G111).
   "/cozlike.json": { ...config, rpc: PAGE + "rpc-cozlike" },
   "/gas-cozlike.json": { ...config, contract: GAS, rpc: PAGE + "rpc-cozlike" },
+  // Two nodes; the first is a proxy that the test takes down mid-session (G181).
+  "/failover.json": { ...config, rpc: [PAGE + "rpc-down", RPC] },
 });
+let rpcDownNow = false;
+async function downRpc(req, res) {
+  let body = ""; for await (const c of req) body += c;
+  if (rpcDownNow) { res.writeHead(503); return res.end(); }
+  const r = await (await fetch(RPC, { method: "POST", headers: { "content-type": "application/json" }, body })).text();
+  res.writeHead(200, { "content-type": "application/json" }); res.end(r);
+}
 async function cozlikeRpc(req, res) {
   let body = ""; for await (const c of req) body += c;
   const r = await (await fetch(RPC, { method: "POST", headers: { "content-type": "application/json" }, body })).json();
@@ -100,6 +109,7 @@ const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/cs
 const server = http.createServer(async (req, res) => {
   const p = new URL(req.url, "http://x").pathname.replace(/^\/$/, "/index.html");
   if (p === "/rpc-cozlike") return cozlikeRpc(req, res);
+  if (p === "/rpc-down") return downRpc(req, res);
   const cfg = configs()[p];
   if (cfg) { res.writeHead(200, { "content-type": "application/json" }); return res.end(JSON.stringify(cfg)); }
   try {
@@ -121,7 +131,7 @@ page.on("pageerror", (e) => consoleErrors.push(String(e)));
 // WalletConnect isn't set up here: the page's optional fetch of walletconnect.local.json gets a 404, which
 // Chromium logs as "Failed to load resource". Count only 404s of other files as errors.
 const notFound = [];
-page.on("response", (r) => { if (r.status() === 404) notFound.push(new URL(r.url()).pathname); });
+page.on("response", (r) => { if (r.status() === 404 || r.status() === 503) notFound.push(`${r.status()} ${new URL(r.url()).pathname}`); });
 await page.exposeFunction("__mockWallet", async (method, args) => {
   try { return { ok: await handlers[method](...args) }; } catch (e) { return { err: { code: e.code, message: e.message, data: e.data } }; }
 });
@@ -289,6 +299,10 @@ try {
     check((await page.textContent("#toResolved")).includes(`${NNS_NAME} → ${RECIPIENT}`), `NNS: "${TO}" lower-cased and resolved to the recipient from its TXT record`, await page.textContent("#toResolved"));
   }
   await page.fill("#amount", "1.5");
+  // Fee preview before the wallet opens (G182): test run with the real signer + network fee via a stand-in signer.
+  await page.waitForFunction(() => document.getElementById("fee").dataset.network, null, { timeout: 20000 }).catch(() => {});
+  const feeShown = await page.$eval("#fee", (e) => ({ text: e.textContent, system: e.dataset.system, network: e.dataset.network }));
+  check(/^Fee about [\d.]+ GAS \(system [\d.]+ \+ network [\d.]+\)/.test(feeShown.text), "fee preview shown before the wallet opens", feeShown.text);
   await clickSend();
   await waitStatus(["pending"]);   // the previous step's error is still showing until the page starts
   s = await waitStatus(["ok", "error"]);
@@ -303,9 +317,14 @@ try {
   check(rows.some((r) => r[2] === RECIPIENT && r[3] === "1.5"), "transfer listed with recipient address and 1.5", JSON.stringify(rows.slice(0, 3)));
   const txid = s.text.match(/0x[0-9a-f]{64}/)?.[0];
   console.log(`    tx ${txid}`);
+  const sentTx = await rawRpc("getrawtransaction", [txid, true]);
+  check(String(sentTx.netfee) === feeShown.network, `fee preview: network fee ${feeShown.network} datoshi = the sent tx's (wallet used calculatenetworkfee with the real key)`, `tx ${sentTx.netfee}`);
+  check(String(sentTx.sysfee) === feeShown.system, `fee preview: system fee ${feeShown.system} datoshi = the sent tx's`, `tx ${sentTx.sysfee}`);
 
   // More than the balance: with abortOnFail the test run FAULTs (ASSERT), so nothing should go through.
   await page.fill("#amount", "100000");
+  await page.waitForFunction(() => document.getElementById("fee").dataset.state === "error", null, { timeout: 20000 }).catch(() => {});
+  check(/test run fails/.test(await page.textContent("#fee")), "fee preview: above balance → 'the test run fails' before the wallet opens", await page.textContent("#fee"));
   await clickSend();
   s = await waitStatus(["error"]);
   check(s.state === "error", "transfer above balance → error shown (abortOnFail)", s.text);
@@ -373,8 +392,20 @@ try {
   check(h.rows.some((r) => r.kind === "self" && r.title.startsWith(gasTx) && /app log/.test(r.cells[4])) && h.rows.some((r) => r.kind === "fee" && r.title === gasTx),
     "GAS page on a COZ-like RPC: fee row + self-send recovered (what the real-wallet test should have shown)", JSON.stringify(h.rows.slice(0, 4).map((r) => r.cells)));
 
-  const realErrors = consoleErrors.filter((e) => !/Failed to load resource: .*404/.test(e));
-  const other404 = notFound.filter((p) => p !== "/walletconnect.local.json");
+  // RPC failover (G181): config.rpc lists two nodes; the first answers, then goes down mid-session.
+  rpcDownNow = false;
+  h = await history("failover.json");
+  check(h.note.includes(`History from ${new URL(PAGE).host}`), "rpc list: the first node serves while it's up", h.note);
+  rpcDownNow = true;
+  await page.fill("#to", RECIPIENT);
+  await page.dispatchEvent("#to", "change");
+  await page.waitForFunction(() => /Plain account|answered|failed/i.test(document.getElementById("toResolved").textContent), null, { timeout: 30000 });
+  check(/Plain account/.test(await page.textContent("#toResolved")), "first node down mid-session (503) → the read goes to the next node", await page.textContent("#toResolved"));
+  h = await history("failover.json");
+  check(h.note.includes(`History from ${new URL(RPC).host}`), "after a reload with the first node down: history from the second", h.note);
+
+  const realErrors = consoleErrors.filter((e) => !/Failed to load resource: .*(404|503)/.test(e));
+  const other404 = notFound.filter((p) => p !== "404 /walletconnect.local.json" && p !== "503 /rpc-down");
   check(realErrors.length === 0 && other404.length === 0, "no console errors (only the optional walletconnect.local.json 404s)", [...realErrors, ...other404].join(" | "));
   console.log(`RESULT_TX=${txid}`);
 } catch (e) {

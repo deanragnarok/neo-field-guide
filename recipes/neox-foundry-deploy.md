@@ -69,6 +69,8 @@ Then (prompts for the keystore password; for unattended runs add `--password-fil
 ```bash
 forge create src/MyToken.sol:MyToken --rpc-url https://neoxt4seed1.ngd.network --account deployer --broadcast --priority-gas-price 20gwei --gas-price 40gwei --constructor-args 1000000000000000000000
 ```
+**Keep `--constructor-args` last:** it takes every word after it, flags included (a trailing `--json` became a constructor argument and deployed without an error, G184). For JSON output put `--json` before it.
+
 Or run the scripted version: `NEOX_ACCOUNT=deployer bash scripts/verify_neox.sh` (uses `NEOX_PASSWORD_FILE`, else `~/.foundry/password-files/<account>` if it exists, via `--password-file`; never reads it).
 
 **Real run on T4, 2026-12-03** (`NEOX_ACCOUNT=t4-account`, Foundry 1.10.1, block ≈ 11,418,716):

@@ -291,6 +291,7 @@ Severity used here:
 - **Look for:**
   - Network guard before every send. With WalletConnect, check the network the wallet actually connected on (G136).
   - Recipient shown in full.
+  - The fee shown before the wallet opens, and a send stopped when the test run FAULTs (it would still cost its fees). On N3 a NEP-21 page prices the network fee with a stand-in signer (G182).
   - The contract-or-account check (§4.1).
   - **NNS names resolved again at send and compared with what was shown** (G145).
 - **Why:**
@@ -305,12 +306,16 @@ Severity used here:
 - **Look for:**
   - Indexers and pages that take notifications from FAULTed transactions.
   - Confirmations based on a single node.
+  - **Payment scripts that treat an RPC error after sending as "failed" and pay again**, or that retry by building a new transaction.
 - **Why:**
   - NeoGo's app log of a FAULTed tx still lists its notifications (G142).
-  - Public nodes differ (G111, G143).
+  - Public nodes differ (G111, G143), and they drop out for minutes (G181). On 2026-12-09 `check-event` exited 3 on a refused connection after a NeoFS deposit that had succeeded.
+  - `neo-go wallet nep17 transfer` / `contract invokefunction` build a new transaction (new nonce) every run, so a retry pays twice.
 - **Test:**
   - Take notifications only from `vmstate == "HALT"` executions (`templates/indexer-transfers`).
   - A FAULTing transfer in the test run must leave no row.
+  - Pages and scripts list several RPC nodes and fail over mid-session (`templates/n3-dapp-nep17` `rpcCall`, `n3_contract.py`).
+  - After a send, "can't tell" stops the script (`check-event` exit 3) and never leads to a new payment. A retry re-sends the same signed transaction (`neo-go wallet sign` on the same `ctx.json`, G183).
 
 ---
 
@@ -519,6 +524,7 @@ The three Neo X templates pass the automated checks and have only owner powers t
 | AGENT-PLACEHOLDER-ENDPOINT | medium | `review_web.py` | §6.7 |
 | WALLET-ON-SHARED-ORIGIN | high (info for marked TestNet demos) | `review_web.py` | §8.5 |
 | SOL-* (12 rules) | high … info | `review_neox.py` | §7 |
+| FORGE-ARGS-NOT-LAST | high | `review_sends.py` (a flag after `--constructor-args` in a `forge create` command becomes a constructor argument, G184) | §7 |
 
 Tests: `python3 scripts/tests/test_review.py`. It has a flawed and a fixed snippet for each rule, and a gate that fails if any template has an unsilenced high or medium finding.
 
