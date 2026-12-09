@@ -449,6 +449,7 @@ The three Neo X templates pass the automated checks and have only owner powers t
 - **Why:** every container's pages on a gateway share one origin (G177). Wallets remember approvals per origin (MetaMask) or per hostname (NeoLine), and a WalletConnect session lives in the origin's storage. So once a user connects your dApp, **anyone's page on the same gateway** reads their account without a prompt and sends signing requests that the wallet shows as coming from your site (confirmed with WalletConnect: your dApp's name and a `VALID` Verify origin). Users can't tell the difference.
 - **Fix:** serve the dApp from your own domain: a reverse proxy in front of the gateway (`templates/neofs-static-site/proxy.mjs`) behind your TLS. The files can stay in NeoFS. A site without a wallet connection may stay on the gateway, with no secrets in browser storage.
 - **Test:** rule `WALLET-ON-SHARED-ORIGIN`. Open the deployed URL and check `location.origin` is your own domain.
+- **The one exception: TestNet demos.** A page meant only to show a template on TestNet with test accounts may stay on the gateway if **every** page carries `<meta name="neo-demo" content="testnet">` and a visible banner starting "TestNet demo: connect a test wallet account only" (linking G177), and **no config is MainNet** (N3 magic 860833102, Neo X chain 47763, or a mainnet RPC). The rule then reports info instead of high; with a MainNet config it stays high. `scripts/neofs_demos_build.py` adds both marks and refuses MainNet configs.
 
 ---
 
@@ -516,7 +517,7 @@ The three Neo X templates pass the automated checks and have only owner powers t
 | SESSION-KEY-STORED | medium | `review_web.py` | §6.5 |
 | X402-NO-CAP | medium | `review_web.py` | §6.6 |
 | AGENT-PLACEHOLDER-ENDPOINT | medium | `review_web.py` | §6.7 |
-| WALLET-ON-SHARED-ORIGIN | high | `review_web.py` | §8.5 |
+| WALLET-ON-SHARED-ORIGIN | high (info for marked TestNet demos) | `review_web.py` | §8.5 |
 | SOL-* (12 rules) | high … info | `review_neox.py` | §7 |
 
 Tests: `python3 scripts/tests/test_review.py`. It has a flawed and a fixed snippet for each rule, and a gate that fails if any template has an unsilenced high or medium finding.

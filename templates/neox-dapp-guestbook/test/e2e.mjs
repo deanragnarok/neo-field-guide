@@ -6,6 +6,8 @@
 //          The wallet forwards eth_sendTransaction to Anvil, which signs for its own dev accounts. No keys.
 //   t4:    node e2e.mjs t4 <contract> <deployBlock> <user>
 //          Live Neo X T4, read + simulate only: the wallet cancels every send, so nothing is broadcast.
+//          E2E_PAGE_URL=<deployed index.html> runs these checks on a deployed copy (e.g. the NeoFS TestNet demo)
+//          instead of web/ served locally; the copy's own config.json (T4 demo) is used.
 import http from "node:http";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -147,7 +149,8 @@ await page.addInitScript(() => {
 const text = (id) => page.locator("#" + id).textContent();
 const statusText = () => text("status");
 async function open(cfg = "config.json") {
-  await page.goto(BASE + (cfg === "config.json" ? "" : `?config=${cfg}`));
+  const url = process.env.E2E_PAGE_URL ?? BASE;
+  await page.goto(url + (cfg === "config.json" ? "" : `?config=${cfg}`));
   await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 60_000 });
   return page.evaluate(() => document.body.dataset.ready);
 }
@@ -267,7 +270,8 @@ if (MODE === "local") {
   console.log(`== e2e T4 read/simulate (chain ${CHAIN_ID}, contract ${CONTRACT}); the wallet cancels every send`);
   W.known.add(CHAIN_ID);   // a wallet that already has T4
   check(await open() === "1", "page ready against live T4");
-  check(/neoxt4seed1\.ngd\.network.*skipped: http:\/\/127\.0\.0\.1:9 down/.test(await text("rpcUsed")), "RPC fallback on T4", await text("rpcUsed"));
+  if (process.env.E2E_PAGE_URL) check(/ngd\.network|banelabs/.test(await text("rpcUsed")), `deployed page at ${process.env.E2E_PAGE_URL} reads T4`, await text("rpcUsed"));
+  else check(/neoxt4seed1\.ngd\.network.*skipped: http:\/\/127\.0\.0\.1:9 down/.test(await text("rpcUsed")), "RPC fallback on T4", await text("rpcUsed"));
   const count = Number(await text("count"));
   check(count >= 1 && await rows() === Math.min(count, 50), `T4 state: ${count} entries, min tip ${await text("minTip")}, ${await rows()} listed (${await text("eventsNote")})`);
   await page.click("#connect");

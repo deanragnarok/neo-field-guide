@@ -1,0 +1,9 @@
+{
+  "name": "neofs-demos-probe",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "playwright": "1.65.2",
+    "viem": "2.58.8"
+  }
+}

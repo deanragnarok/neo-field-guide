@@ -11,8 +11,9 @@
 #      FilePath=<path relative to --dir> (forward slashes), Content-Type=<from the extension>
 #      and SiteDeploy=<a new deploy id>.
 #   2. Only if every upload succeeded: deletes the objects of earlier deploys, i.e. objects that
-#      carry a SiteDeploy attribute other than this deploy's id. Objects without SiteDeploy
-#      (uploaded by other tools) are never touched.
+#      carry a SiteDeploy attribute other than this deploy's id, anywhere in the container. So keep
+#      one site per container, or deploy several sites from one folder (G180). Objects without
+#      SiteDeploy (uploaded by other tools) are never touched.
 #   3. Prints the site's URL: <gateway>/v1/objects/<cid>/by_attribute/FilePath/<index>.
 #
 # Why it works this way (checked on NeoFS TestNet, 2026-12-09, recipes/neofs-static-site.md):

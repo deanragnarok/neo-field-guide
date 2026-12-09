@@ -26,7 +26,11 @@ Rules:
   WALLET-ON-SHARED-ORIGIN high  a page that connects a wallet (NEP-21/NeoLine, EIP-1193/EIP-6963, WalletConnect)
                              in a project whose scripts or config host its pages on a NeoFS gateway (`neofs_site_deploy`,
                              or a `…/by_attribute/FilePath/….html` URL; Markdown isn't counted): every container's pages share the gateway's
-                             origin, so the user's wallet approval covers them all (G177) (§8.5)
+                             origin, so the user's wallet approval covers them all (G177) (§8.5). One documented
+                             exception, reported as info: a TestNet demo whose every shipped HTML page carries
+                             <meta name="neo-demo" content="testnet"> and the visible banner "TestNet demo: connect a
+                             test wallet account only…", and whose config files have no MainNet setting (N3 magic
+                             860833102, Neo X chain 47763, or "mainnet"); with a MainNet config it stays high
 """
 from __future__ import annotations
 
@@ -190,6 +194,9 @@ def check_agent_wallets(path, rel: str, text: str, project_text: str):
 WALLET_CONNECT = re.compile(r"\bNEOLine(?:N3)?\s*\.\s*Init\b|Neo\s*\.\s*DapiProvider\b|NEO\.DapiProvider\b|"
                             r"window\s*\.\s*ethereum\b|eip6963:requestProvider|EthereumProvider\s*\.\s*init\b|"
                             r"@walletconnect/|wallet-connect-sdk|WcSdk\b|eth_requestAccounts")
+DEMO_MARKER = re.compile(r"""<meta\s+name=["']neo-demo["']\s+content=["']testnet["']""", re.I)
+DEMO_BANNER = "TestNet demo: connect a test wallet account only"
+MAINNET_CONFIG = re.compile(r"\"network\"\s*:\s*\"?860833102\b|\"chainId\"\s*:\s*\"?(?:47763|0xbaa3)\b|mainnet", re.I)
 GATEWAY_HOSTED = re.compile(r"neofs_site_deploy|/v1/objects/[^/\s\"'`]+/by_attribute/FilePath/[^\s\"'`)]*\.html?\b")
 
 
@@ -216,10 +223,26 @@ def check_shared_origin(files_text: dict, root):
                        and not NOT_SHIPPED.search(rel) and (m := WALLET_CONNECT.search(t))), None)
         if not wallet:
             continue
+        pages = [(p, t) for p, rel, t in files if p.suffix in (".html", ".htm") and not NOT_SHIPPED.search(rel)]
+        demo = bool(pages) and all(DEMO_MARKER.search(t) and DEMO_BANNER in t for p, t in pages)
+        mainnet = next(((p, m) for p, rel, t in files if p.suffix == ".json" and p.name.startswith("config")
+                        and (m := MAINNET_CONFIG.search(t))), None)
         for p, rel, t in files:
             if p.suffix == ".md":   # prose mentions don't host anything; deploy scripts and configs do
                 continue
             m = GATEWAY_HOSTED.search(t)
+            if m and demo and not mainnet:
+                yield Finding("WALLET-ON-SHARED-ORIGIN", "info", str(p), line_of(t, m.start()),
+                              "TestNet demo exception: every page is marked (neo-demo meta + banner) and no config is "
+                              "MainNet. Fine for test accounts on TestNet; a real dApp needs its own domain (G177).")
+                break
+            if m and demo and mainnet:
+                mp, mm = mainnet
+                yield Finding("WALLET-ON-SHARED-ORIGIN", "high", str(p), line_of(t, m.start()),
+                              f"marked as a TestNet demo, but {mp.name}:{line_of(read(mp), mm.start())} is a MainNet "
+                              "config. The demo exception covers TestNet/T4 only: serve a MainNet dApp from your own "
+                              "domain (templates/neofs-static-site/proxy.mjs) (G177).")
+                break
             if m:
                 wp, wt, wm = wallet
                 yield Finding("WALLET-ON-SHARED-ORIGIN", "high", str(p), line_of(t, m.start()),

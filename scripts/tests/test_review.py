@@ -295,6 +295,19 @@ class Pages(unittest.TestCase):
                                           "site/README.md": "x", "site/deploy.sh": deploy["deploy.sh"]}), [])
         self.assertEqual(rules(run(review_web, {"dapp/README.md": "x", "dapp/web/app.js": page["web/app.js"],
                                                 "dapp/scripts/deploy.sh": deploy["deploy.sh"]})), ["WALLET-ON-SHARED-ORIGIN"])
+        # the documented exception: marked TestNet demo pages (meta + banner), no MainNet config → info only
+        meta = '<meta name="neo-demo" content="testnet">'
+        banner = '<div class="neo-demo-banner">TestNet demo: connect a test wallet account only. This gateway address is shared with other sites (G177).</div>'
+        demo = {"web/index.html": f"<head>{meta}</head><body>{banner}<script type=module src=app.js></script></body>",
+                "web/app.js": page["web/app.js"], "web/config.json": '{"network": 894710606, "rpc": "https://rpc.t5.n3.nspcc.ru:20331"}', **deploy}
+        self.assertEqual(run(review_web, demo), [("WALLET-ON-SHARED-ORIGIN", "info", "deploy.sh", 1)])
+        # …refused with a MainNet config (N3 magic, Neo X chain 47763, or a mainnet RPC)
+        for cfg in ('{"network": 860833102}', '{"chainId": 47763}', '{"rpc": "https://mainnet1.neo.coz.io:443"}'):
+            self.assertEqual(run(review_web, {**demo, "web/config.json": cfg}), [("WALLET-ON-SHARED-ORIGIN", "high", "deploy.sh", 1)], cfg)
+        # …and needs both marks on every shipped page
+        self.assertEqual(rules(run(review_web, {**demo, "web/index.html": f"<head>{meta}</head><body><p>no banner</p></body>"})), ["WALLET-ON-SHARED-ORIGIN"])
+        self.assertEqual(run(review_web, {**demo, "web/index.html": f"<head></head><body>{banner}</body>"})[0][1], "high")
+        self.assertEqual(run(review_web, {**demo, "web/other.html": "<body>unmarked page</body>"})[0][1], "high")
         # the wallet code only in tests doesn't count
         self.assertEqual(run(review_web, {"test/e2e.mjs": "window.ethereum = stub;\n", **deploy}), [])
 

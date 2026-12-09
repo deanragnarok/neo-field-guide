@@ -52,7 +52,7 @@ URL: https://rest.t5.fs.neo.org/v1/objects/2fKW7qiDFHBbVfaiHKcU8RfWEa4Teu6zXhmti
 For each file the script runs `neofs-cli object put` with `--attributes "FilePath=<path>,Content-Type=<type>,SiteDeploy=<deploy id>"`. It:
 - sets **`Content-Type` from the extension**. Without it the gateway guesses (`text/plain` for CSS) and sends `nosniff`, so the browser drops the stylesheet (G176);
 - refuses paths containing `,` or `=` (`--attributes` is comma-separated) and skips dotfiles;
-- deletes earlier deploys' objects **only after every upload succeeded** (G178). Until then the gateway already serves the newer objects (newest `Timestamp` wins), so visitors never see a half-deployed site. A failed upload leaves the old deploy untouched;
+- deletes earlier deploys' objects **only after every upload succeeded** (G178), anywhere in the container: keep **one site per container**, or deploy several sites as subfolders of one folder (G180); Until then the gateway already serves the newer objects (newest `Timestamp` wins), so visitors never see a half-deployed site. A failed upload leaves the old deploy untouched;
 - options: `--rpc`, `--gateway`, `--index`, `--lifetime <epochs>` (objects expire by themselves), `--keep-old`, `--dry-run` (lists files and types, needs no wallet).
 
 Time: 66 s for 7 files (7 puts + 7 deletes, ≈ 4–5 s per operation against st1.t5). Puts and deletes cost nothing beyond storage: the NeoFS balance stayed at 0.01999988372 GAS across four deploys.

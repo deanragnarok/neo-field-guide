@@ -2,6 +2,7 @@
 
 **Status:** ✅ Tested 2026-12-09 (macOS arm64) with `bash scripts/verify_onesig_t4.sh` (Anvil, live T4 with `T4=1`, and the page in headless Chromium). Tools: Node 24.22.3, `@cityofzion/onesig` **v0.2.0** (GitHub tag, `8e1f323`), viem 2.58.10, @noble/curves 1.9.1, Foundry 1.10.1 (`anvil`, `cast`), esbuild 0.28.2, Playwright 1.65.2. Not yet tested with a real MetaMask click-through.
 **Costs on T4:** the session wallet's payment plus three plain transfers (fund, pay, sweep back): about 0.003 GAS in gas. T4 transactions: fund `0x735c8fccd2df55955be4b2d78541caf6eb5dff8cbd80c48a9da97367adc7e7a5`, payment from the session wallet `0x5d00a8691c14d83b7d47a8ba32cc0f60e557e8aaf37726073bb8ba2b33031836`, sweep `0x629694a316cafe0e4dfadbf873cb3118493d3939fda27c94fb951389bbeda81c`.
+**Live demo (TestNet):** <https://rest.t5.fs.neo.org/v1/objects/CJTQd2hrudXaFvjMny4Hjqyxs4ZtZfoMRT8euHh3E23s/by_attribute/FilePath/onesig/index.html> (the page from `scripts/probes/onesig/page`, on T4). Use a test MetaMask account only: the demo is served from the shared NeoFS gateway, where a wallet connection also applies to other sites (G177). Checked 2026-12-09 in headless Chromium with a stand-in wallet (`scripts/verify_neofs_demos.sh`).
 **Background:** `knowledge/concepts/neox-agents.md` §1 (what onesig is, when to use it instead of session keys), `knowledge/security-review.md` §6.5, gotchas G167, G168, G175.
 
 ## 1. What you get, and the rules

@@ -32,6 +32,14 @@ Ask your agent for something real, in plain words, the way you'd ask a colleague
 
 The agent should test on a local chain first, then TestNet. **It never needs your private key or seed phrase:** don't paste one into a chat. Use throwaway TestNet accounts for testing, and expect anything you put on TestNet to be public.
 
+## Live demos (TestNet)
+Some of the browser templates run live on NeoFS TestNet, so you can see them before building anything: <https://rest.t5.fs.neo.org/v1/objects/CJTQd2hrudXaFvjMny4Hjqyxs4ZtZfoMRT8euHh3E23s/by_attribute/FilePath/index.html>
+- N3 token dApp (NeoLine or WalletConnect): <https://rest.t5.fs.neo.org/v1/objects/CJTQd2hrudXaFvjMny4Hjqyxs4ZtZfoMRT8euHh3E23s/by_attribute/FilePath/nep17/index.html>
+- Neo X guestbook (MetaMask or WalletConnect): <https://rest.t5.fs.neo.org/v1/objects/CJTQd2hrudXaFvjMny4Hjqyxs4ZtZfoMRT8euHh3E23s/by_attribute/FilePath/guestbook/index.html>
+- onesig session wallet on Neo X (MetaMask): <https://rest.t5.fs.neo.org/v1/objects/CJTQd2hrudXaFvjMny4Hjqyxs4ZtZfoMRT8euHh3E23s/by_attribute/FilePath/onesig/index.html>
+
+Connect a **test wallet account** with TestNet GAS only. The demos share their web address with every other site on the NeoFS gateway, so a wallet connection you approve there also applies to those sites (`knowledge/gotchas/neofs.md`, G177). Disconnect the site in your wallet afterwards.
+
 ## Reporting a problem
 
 Open an issue: **[New issue → Problem report](https://github.com/deanragnarok/neo-field-guide/issues/new/choose)**. The form asks for:
