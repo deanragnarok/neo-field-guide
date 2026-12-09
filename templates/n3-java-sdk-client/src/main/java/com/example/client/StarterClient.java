@@ -48,8 +48,14 @@ import static io.neow3j.types.ContractParameter.integer;
  *   send-faulting-mint <contract> <to> <amount>
  *                                         sends even if the test run FAULTs, to show TransactionSubmission
  *                                         on an on-chain FAULT (local chains only)
+ *   mint-stock <contract> <to> <amount>   mint with stock TransactionBuilder.sign() instead of signForAnyNode
+ *                                         (works on NeoGo nodes from neow3j 3.25.2, G80)
  *   builder-fee <address>                 stock TransactionBuilder.getUnsignedTransaction() for a hash-only
  *                                         signer: works on C# nodes, fails on NeoGo nodes (G80)
+ *   fees <address>                        read-only network fee estimates for a GAS balanceOf call, three ways:
+ *                                         stock builder with a hash-only signer, stock builder with the account's
+ *                                         verification script (from NEO_WALLET, no password, nothing decrypted),
+ *                                         and signForAnyNode's estimate. Nothing is signed or sent.
  * The password is read from an env var, never from argv, and no key material is printed.
  */
 public class StarterClient {
@@ -66,7 +72,9 @@ public class StarterClient {
             case "balance": balance(args[1], args[2]); break;
             case "mint": mint(args[1], args[2], new BigInteger(args[3]), false); break;
             case "send-faulting-mint": mint(args[1], args[2], new BigInteger(args[3]), true); break;
+            case "mint-stock": mintStock(args[1], args[2], new BigInteger(args[3])); break;
             case "builder-fee": builderFee(args[1]); break;
+            case "fees": fees(args[1]); break;
             case "dryrun-mint": dryrunMint(args[1], args[2], args[3], new BigInteger(args[4])); break;
             default: usage();
         }
@@ -74,7 +82,7 @@ public class StarterClient {
     }
 
     static void usage() {
-        System.err.println("usage: StarterClient info|deploy|owner|balance|mint|dryrun-mint|send-faulting-mint ...");
+        System.err.println("usage: StarterClient info|deploy|owner|balance|mint|mint-stock|dryrun-mint|send-faulting-mint|builder-fee|fees ...");
         System.exit(2);
     }
 
@@ -90,7 +98,7 @@ public class StarterClient {
     /**
      * Loads one account from a NEP-6 wallet and decrypts only that account.
      * Not Wallet.fromNEP6Wallet(): it throws "does not contain any default account" unless an account has
-     * isDefault=true, and NeoGo (and other) wallets often have none (G80).
+     * isDefault=true, and NeoGo (and other) wallets often have none (G81).
      */
     static Account sender() throws Exception {
         NEP6Wallet nep6 = ObjectMapperFactory.getObjectMapper().readValue(new File(env("NEO_WALLET", null)), NEP6Wallet.class);
@@ -156,6 +164,12 @@ public class StarterClient {
      * the account's real verification script and an empty invocation script, which C# and NeoGo nodes both accept.
      */
     static Transaction signForAnyNode(TransactionBuilder b, Account acct) throws Exception {
+        Transaction tx = unsignedForAnyNode(b, acct);
+        return tx.addWitness(acct);   // signs getHashData() (network magic from the node)
+    }
+
+    /** The fee-estimating half of signForAnyNode: needs the account's verification script, not its key. */
+    static Transaction unsignedForAnyNode(TransactionBuilder b, Account acct) throws Exception {
         if (b.getSigners().size() != 1) throw new IllegalArgumentException("one signer only in this helper");
         // System fee: the test run's GasConsumed, exactly as sign() does (no margin, see G58 for Neo-Express).
         InvocationResult r = b.callInvokeScript().getInvocationResult();
@@ -170,9 +184,39 @@ public class StarterClient {
                 new ArrayList<>(Collections.singletonList(new Witness(new byte[0], acct.getVerificationScript().getScript()))));
         long netfee = neow3j.calculateNetworkFee(Numeric.toHexStringNoPrefix(probe.toArray())).send()
                 .getNetworkFee().getNetworkFee().longValue();
-        Transaction tx = new Transaction(neow3j, (byte) 0, nonce, vub, b.getSigners(), sysfee, netfee,
+        return new Transaction(neow3j, (byte) 0, nonce, vub, b.getSigners(), sysfee, netfee,
                 new ArrayList<>(), b.getScript(), new ArrayList<>());
-        return tx.addWitness(acct);   // signs getHashData() (network magic from the node)
+    }
+
+    /** Stock TransactionBuilder.sign() with a real account. Works on NeoGo nodes from neow3j 3.25.2 (G80). */
+    static void mintStock(String contract, String to, BigInteger amount) throws Throwable {
+        Account acct = sender();
+        TransactionSubmission sub = new SmartContract(new Hash160(contract), neow3j)
+                .invokeFunction("mint", hash160(Hash160.fromAddress(to)), integer(amount))
+                .signers(AccountSigner.calledByEntry(acct))
+                .sign().send().await(Duration.ofSeconds(60));
+        report("mint-stock", sub);
+    }
+
+    /** Read-only: the three ways to estimate the network fee, for one GAS balanceOf call. No key is decrypted. */
+    static void fees(String address) throws Throwable {
+        Hash160 h = Hash160.fromAddress(address);
+        System.out.println("node=" + neow3j.getVersion().send().getVersion().getUserAgent());
+        NEP6Wallet nep6 = ObjectMapperFactory.getObjectMapper().readValue(new File(env("NEO_WALLET", null)), NEP6Wallet.class);
+        NEP6Account entry = nep6.getAccounts().stream().filter(a -> a.getAddress().equals(address)).findFirst()
+                .orElseThrow(() -> new IllegalStateException("account " + address + " not in wallet"));
+        Account acct = Account.fromNEP6Account(entry);   // verification script only, key stays encrypted
+        String[] names = {"stock-hash-only", "stock-account", "anynode"};
+        for (String n : names) {
+            TransactionBuilder b = new GasToken(neow3j).invokeFunction("balanceOf", hash160(h))
+                    .signers(n.equals("stock-hash-only") ? AccountSigner.calledByEntry(h) : AccountSigner.calledByEntry(acct));
+            try {
+                Transaction tx = n.equals("anynode") ? unsignedForAnyNode(b, acct) : b.getUnsignedTransaction();
+                System.out.println(n + " ok netfee=" + tx.getNetworkFee() + " sysfee=" + tx.getSystemFee());
+            } catch (Throwable e) {
+                System.out.println(n + " failed: " + e.getMessage());
+            }
+        }
     }
 
     /** The stock path, for comparison: fee estimation only, hash-only signer, no key needed. */

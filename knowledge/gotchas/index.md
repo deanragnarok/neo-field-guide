@@ -83,7 +83,7 @@ Every gotcha by number, with its file. The always-read core is [`../gotchas.md`]
 | [G77](oracles.md#g77) | Oracle / StdLib | `oracles.md` | `StdLib.JsonDeserialize` FAULTs on a JSON number with a fraction (`Decimal value is not allowed`). |
 | [G78](java.md#g78) | Java | `java.md` | neow3j 3.25.0 removed `StorageContext`. |
 | [G79](neox.md#g79) | Neo X / eth_call | `neox.md` | `eth_call` of a payable call with fee fields fails with `insufficient funds` even when `value` is covered. |
-| [G80](java.md#g80) | Java SDK / NeoGo nodes | `java.md` | neow3j can't build any transaction through a NeoGo node, including the public COZ endpoints (`testnet1`/`mainnet1.neo.coz.io`). |
+| [G80](java.md#g80) | Java SDK / NeoGo nodes | `java.md` | neow3j's stock fee estimate fails through NeoGo nodes (incl. `*.neo.coz.io`) for hash-only signers; up to 3.25.1 for every signer (fixed for account signers in 3.25.2-SNAPSHOT). |
 | [G81](java.md#g81) | Java SDK / wallets | `java.md` | neow3j `Wallet.fromNEP6Wallet` throws when the NEP-6 wallet has no default account. |
 | [G82](python.md#g82) | Python SDK / wallets | `python.md` | neo-mamba 3.3.0 can't load a NeoGo NEP-6 wallet, and the schema error prints the encrypted keys. |
 | [G83](python.md#g83) | Python SDK | `python.md` | neo-mamba's `ChainFacade.invoke` sends a transaction even when its test run FAULTs, and you pay for it. |

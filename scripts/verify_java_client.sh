@@ -3,7 +3,10 @@
 #   compile templates/n3-java-starter -> build templates/n3-java-sdk-client -> start the privnet from NeoGo's own
 #   config -> fund the deployer from the committee (neo-go CLI; neow3j can't sign the multisig in sign())
 #   -> client: info (Hash160.toString() has 0x since 3.25.0), deploy (TransactionSubmission.await), hash vs
-#   neo-go calc-hash, (stock TransactionBuilder.sign() is refused by NeoGo, G80; the client signs via signForAnyNode), owner == deployer, balanceOf unknown == 0, mint 10 (HALT + Mint event), balance 10,
+#   neo-go calc-hash, owner == deployer, balanceOf unknown == 0, mint 10 via signForAnyNode (HALT + Mint event), balance 10,
+#   G80: stock fee estimate with a hash-only signer (refused by NeoGo in every version so far) and with a real account
+#   (refused up to 3.25.1, works from 3.25.2), then mint-stock (stock sign() with the real key; expected to fail
+#   up to 3.25.1 and work from 3.25.2),
 #   non-owner dry run (invokescript with a hash-only signer → FAULT "only owner", no key needed),
 #   sign() refuses a FAULTing script, and with allowTransmissionOnFault the FAULT tx is mined and
 #   TransactionSubmission.hasHalted() is false.
@@ -11,6 +14,11 @@
 # passed to the client by path + env var. No keys are created, read or printed.
 # Needs: JDK 21 (Homebrew openjdk@21), Gradle, neo-go CLI + module source (recipes/n3-go-contract-setup.md), free port 30333.
 # Usage: bash scripts/verify_java_client.sh
+#   NEOW3J_VERSION=3.25.2-SNAPSHOT bash scripts/verify_java_client.sh   test another neow3j SDK version (a -SNAPSHOT
+#                                         adds the Sonatype Central snapshots repo to the client build)
+#   PUBLIC_FEES=1 bash scripts/verify_java_client.sh   also run the read-only `fees` command against public TestNet and
+#                                         MainNet RPC nodes (NeoGo and C#). Nothing is signed or sent there; only the
+#                                         public test wallet's verification script is used, no key is decrypted.
 set -uo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/neo-java-client.XXXXXX")"
@@ -46,8 +54,17 @@ cp -R "$REPO/templates/n3-java-starter" "$WORK/contract"
   && pass "contract: neow3jCompile ($(grep -Eo "devpack:[0-9.]+" "$WORK/contract/build.gradle"))" || { fail "contract compile"; tail -15 "$WORK/b1.log"; exit 1; }
 NEF="$WORK/contract/build/neow3j/MyJavaContract.nef"; MAN="$WORK/contract/build/neow3j/MyJavaContract.manifest.json"
 cp -R "$REPO/templates/n3-java-sdk-client" "$WORK/client"
+if [ -n "${NEOW3J_VERSION:-}" ]; then
+  sed -i '' -e "s#io.neow3j:contract:[0-9A-Za-z.-]*#io.neow3j:contract:$NEOW3J_VERSION#" "$WORK/client/build.gradle"
+  case "$NEOW3J_VERSION" in *-SNAPSHOT)
+    sed -i '' -e "s#repositories { mavenCentral() }#repositories { mavenCentral(); maven { url = 'https://central.sonatype.com/repository/maven-snapshots/' } }#" "$WORK/client/build.gradle";;
+  esac
+fi
+V="$(grep -Eo "contract:[0-9A-Za-z.-]+" "$WORK/client/build.gradle" | cut -d: -f2)"
+# G80 account-signer fix is in neow3j 3.25.2 and later (3.25.2-SNAPSHOT included)
+FIXED=0; [ "$(printf '%s\n%s\n' 3.25.2 "${V%-SNAPSHOT}" | sort -V | head -1)" = 3.25.2 ] && FIXED=1
 ( cd "$WORK/client" && gradle installDist --no-daemon -q ) >"$WORK/b2.log" 2>&1 && [ -x "$WORK/client/build/install/n3-java-client/bin/n3-java-client" ] \
-  && pass "client: installDist ($(grep -Eo "contract:[0-9.]+" "$WORK/client/build.gradle"))" || { fail "client build"; tail -15 "$WORK/b2.log"; exit 1; }
+  && pass "client: installDist (contract:$V)" || { fail "client build"; tail -15 "$WORK/b2.log"; exit 1; }
 CLI="$WORK/client/build/install/n3-java-client/bin/n3-java-client"
 export NEO_RPC="$R" NEO_WALLET="$WORK/wallet1_solo.json" NEO_ACCOUNT="$OWN" NEO_WALLET_PASSWORD=one
 
@@ -67,9 +84,15 @@ echo "== 3. neow3j client"
 run() { local log="$1"; shift; "$CLI" "$@" >"$log" 2>&1; local rc=$?; sed 's/^/      /' "$log" | grep -v -E '^\s*$|SLF4J' | head -12; return $rc; }
 kv() { grep -Eo "$1=[^ ]+" "$2" | head -1 | cut -d= -f2-; }
 
-run "$WORK/c-bf.log" builder-fee "$OWN"
-grep -q "witness hash mismatch" "$WORK/c-bf.log" && pass "G80: stock TransactionBuilder fee estimate refused by NeoGo (witness hash mismatch)" \
-  || { grep -q "builder-fee ok" "$WORK/c-bf.log" && echo "  ⚠️  G80 no longer reproduces: stock builder works on this NeoGo (update G80)" || fail "builder-fee"; }
+run "$WORK/c-fees.log" fees "$OWN"
+grep -q "stock-hash-only failed: .*witness hash mismatch" "$WORK/c-fees.log" && pass "G80: stock fee estimate, hash-only signer → refused (witness hash mismatch)" \
+  || { grep -q "stock-hash-only ok" "$WORK/c-fees.log" && echo "  ⚠️  hash-only signers work on NeoGo with $V (update G80)" || fail "fees: hash-only"; }
+if [ "$FIXED" = 1 ]; then
+  grep -q "stock-account ok" "$WORK/c-fees.log" && pass "G80: stock fee estimate, real account → works ($V)" || fail "fees: stock with a real account ($V)"
+else
+  grep -q "stock-account failed: .*witness hash mismatch" "$WORK/c-fees.log" && pass "G80: stock fee estimate, real account → refused ($V)" || fail "fees: stock with a real account ($V)"
+fi
+grep -q "anynode ok" "$WORK/c-fees.log" && pass "signForAnyNode fee estimate works" || fail "fees: anynode"
 
 run "$WORK/c-info.log" info && grep -q "hash=0x" "$WORK/c-info.log" && pass "info (Hash160.toString() is 0x-prefixed)" || fail "info"
 
@@ -86,6 +109,15 @@ run "$WORK/c-mint.log" mint "$H" "$OWN" 10
 [ "$(kv halted "$WORK/c-mint.log")" = true ] && grep -q "event Mint" "$WORK/c-mint.log" && pass "mint 10 → HALT + Mint event" || fail "mint"
 run "$WORK/c-b1.log" balance "$H" "$OWN"; [ "$(kv balance "$WORK/c-b1.log")" = 10 ] && pass "balanceOf(owner) == 10" || fail "balance after mint"
 
+run "$WORK/c-ms.log" mint-stock "$H" "$OWN" 1
+if [ "$FIXED" = 1 ]; then
+  [ "$(kv halted "$WORK/c-ms.log")" = true ] && grep -q "event Mint" "$WORK/c-ms.log" && pass "mint-stock: stock sign() with the real key → HALT + Mint event ($V)" || fail "mint-stock ($V)"
+else
+  grep -q "witness hash mismatch" "$WORK/c-ms.log" && pass "mint-stock: stock sign() refused by NeoGo ($V, G80)" || fail "mint-stock ($V)"
+fi
+EXP=$([ "$FIXED" = 1 ] && echo 11 || echo 10)
+run "$WORK/c-b1s.log" balance "$H" "$OWN"; [ "$(kv balance "$WORK/c-b1s.log")" = "$EXP" ] && pass "balanceOf(owner) == $EXP" || fail "balance after mint-stock"
+
 run "$WORK/c-dry.log" dryrun-mint "$H" "$COM" "$COM" 5
 grep -q "state=FAULT" "$WORK/c-dry.log" && grep -q "only owner" "$WORK/c-dry.log" && pass "non-owner dry run → FAULT 'only owner' (hash-only signer, no key)" || fail "non-owner dry run"
 
@@ -96,7 +128,24 @@ run "$WORK/c-f1.log" mint "$H" "$OWN" 0; rc=$?
 run "$WORK/c-f2.log" send-faulting-mint "$H" "$OWN" 0
 [ "$(kv halted "$WORK/c-f2.log")" = false ] && grep -q "amount must be positive" "$WORK/c-f2.log" && [ "$(kv height "$WORK/c-f2.log")" != null ] \
   && pass "allowTransmissionOnFault: tx mined, await() returns, hasHalted() == false" || fail "on-chain FAULT handling"
-run "$WORK/c-b2.log" balance "$H" "$OWN"; [ "$(kv balance "$WORK/c-b2.log")" = 10 ] && pass "balance unchanged after the FAULT tx" || fail "balance after FAULT"
+run "$WORK/c-b2.log" balance "$H" "$OWN"; [ "$(kv balance "$WORK/c-b2.log")" = "$EXP" ] && pass "balance unchanged after the FAULT tx" || fail "balance after FAULT"
+
+if [ "${PUBLIC_FEES:-}" = 1 ]; then
+  stop_node
+  echo "== 4. Public nodes, read-only fee estimates (nothing signed or sent)"
+  for url in https://testnet1.neo.coz.io:443 http://seed1t5.neo.org:20332 https://mainnet1.neo.coz.io:443 http://seed1.neo.org:10332; do
+    NEO_RPC="$url" run "$WORK/c-pub.log" fees "$OWN" >/dev/null
+    echo "    $url: $(grep -Eo 'node=[^ ]+' "$WORK/c-pub.log") $(grep -E '^(stock-hash-only|stock-account|anynode)' "$WORK/c-pub.log" | sed -E 's/(failed: ).*(witness hash mismatch).*/\1\2/; s/ sysfee=[0-9]+//' | tr '\n' ' ')"
+    grep -q "anynode ok" "$WORK/c-pub.log" || fail "fees on $url"
+    if grep -q "NEO-GO" "$WORK/c-pub.log"; then
+      if [ "$FIXED" = 1 ]; then grep -q "stock-account ok" "$WORK/c-pub.log" || fail "stock-account on $url ($V)"
+      else grep -q "stock-account failed" "$WORK/c-pub.log" || fail "stock-account on $url ($V)"; fi
+      grep -q "stock-hash-only failed" "$WORK/c-pub.log" || echo "  ⚠️  hash-only works on $url (update G80)"
+    else
+      grep -q "stock-account ok" "$WORK/c-pub.log" && grep -q "stock-hash-only ok" "$WORK/c-pub.log" || fail "stock on C# node $url"
+    fi
+  done
+fi
 
 echo
 if [ "$FAILED" = 0 ]; then echo "RESULT: ALL STEPS PASSED"; else echo "RESULT: SOME STEPS FAILED"; fi

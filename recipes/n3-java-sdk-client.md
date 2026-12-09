@@ -1,8 +1,8 @@
 # Recipe: Deploy and call an N3 contract from Java (neow3j SDK 3.25)
 
-**Status:** ✅ Tested end to end, 2026-11-25 (commands below run literally on a fresh NeoGo privnet)
-**Tested on:** macOS arm64 · openjdk 21.0.13 (Homebrew `openjdk@21`) · Gradle 9.9.2 · neow3j **3.25.1** (`io.neow3j:contract`, devpack + Gradle plugin for the contract) · NeoGo v0.123.0 single-node privnet (re-run on **v0.124.0** 2026-12-03)
-**Automated check:** `scripts/verify_java_client.sh` (18 checks).
+**Status:** ✅ Tested end to end, 2026-11-25; re-run 2026-12-09 (commands below run literally on a fresh NeoGo privnet)
+**Tested on:** macOS arm64 · openjdk 21.0.13 (Homebrew `openjdk@21`) · Gradle 9.9.2 · neow3j **3.25.1** (`io.neow3j:contract`, devpack + Gradle plugin for the contract) · NeoGo **v0.124.0** single-node privnet (2026-12-09; also neow3j `3.25.2-SNAPSHOT`, G80)
+**Automated check:** `scripts/verify_java_client.sh` (21 checks; `NEOW3J_VERSION=…` tests another SDK version, `PUBLIC_FEES=1` adds read-only fee estimates on public TestNet/MainNet nodes).
 **Time:** ~5 min the first time (Gradle downloads), ~1 min after.
 
 Uses `templates/n3-java-sdk-client/` (client) and `templates/n3-java-starter/` (contract). Run from the repo root.
@@ -58,18 +58,23 @@ A non-owner, checked without any key (invokescript with a hash-only signer):
 ```bash
 build/install/n3-java-client/bin/n3-java-client dryrun-mint <hash> NfgHwwTi3wHAS8aFAN243C5vGbkYDpqLHP NfgHwwTi3wHAS8aFAN243C5vGbkYDpqLHP 5
 ```
-What stock neow3j does on this node (G80):
+What stock neow3j does on this node (G80), read-only (needs `NEO_WALLET` for the account's verification script, no password):
 ```bash
-build/install/n3-java-client/bin/n3-java-client builder-fee Nhfg3TbpwogLvDGVvAvqyThbsHgoSUKwtn
+build/install/n3-java-client/bin/n3-java-client fees Nhfg3TbpwogLvDGVvAvqyThbsHgoSUKwtn
+```
+And stock `sign()` with the real key (works on NeoGo from neow3j 3.25.2 only):
+```bash
+build/install/n3-java-client/bin/n3-java-client mint-stock <hash> Nhfg3TbpwogLvDGVvAvqyThbsHgoSUKwtn 1
 ```
 
-**Expected** (2026-11-25 on NeoGo v0.123.0, genesis policy on the privnet, so execution costs ~30× MainNet, G18/G19). **On NeoGo v0.124.0 (re-run 2026-12-03, all passed)** the privnet has Huyao on from block 0 (G100) and fees drop: deploy `sysfee=1003187193 netfee=1667911`, mint `sysfee=3967140 netfee=286911`, dry run `gas=507809`; everything else is the same.
-- `info`: `node=/NEO-GO:/`, `magic=56753`, `hash=0xb248508f4ef7088e10c48f14d04be3272ca29eee unprefixed=b248508f…9eee` (3.25 `toString()` has `0x`), `gas=1003.5…`.
-- `deploy`: `sysfee=1004353360 netfee=2581520 … halted=true` (10.0435 + 0.0258 GAS), a `Deploy` event, `exists=true`. The hash equals `neo-go contract calc-hash -s Nhfg3TbpwogLvDGVvAvqyThbsHgoSUKwtn --in <nef> -m <manifest>` (`--in`, not `-i`, although the CLI's usage line says `-i`). The hash changes with the neow3j compiler version (it's in the NEF).
+**Expected** (2026-12-09 on NeoGo v0.124.0: genesis policy on the privnet, Huyao on from block 0, G100, G18/G19):
+- `info`: `node=/NEO-GO:/`, `magic=56753`, `hash=0xb248508f4ef7088e10c48f14d04be3272ca29eee unprefixed=b248508f…9eee` (3.25 `toString()` has `0x`), `gas=1001.5…`.
+- `deploy`: `sysfee=1003187193 netfee=2111911 … halted=true` (10.0319 + 0.0211 GAS), a `Deploy` event, `exists=true`. The hash equals `neo-go contract calc-hash -s Nhfg3TbpwogLvDGVvAvqyThbsHgoSUKwtn --in <nef> -m <manifest>` (`--in`, not `-i`, although the CLI's usage line says `-i`). The hash changes with the neow3j compiler version (it's in the NEF).
 - `owner=Nhfg3TbpwogLvDGVvAvqyThbsHgoSUKwtn`; `balance=0` before the mint.
-- `mint`: `sysfee=7627000 netfee=1200520 … halted=true`, `event Mint … [BYTE_STRING:NfgHww… INTEGER:10]`; then `balance=10`.
-- `dryrun-mint`: `state=FAULT gas=2266800 exception=… Reason: only owner`.
-- `builder-fee`: `failed: … code=-508, message='Invalid signature', data='"witness 0: witness hash mismatch: expected b248…9eee, got a8baab…5b90"'`.
+- `mint`: `sysfee=3967140 netfee=286911 … halted=true`, `event Mint … [BYTE_STRING:Nhfg3T… INTEGER:10]`; then `balance=10`.
+- `dryrun-mint`: `state=FAULT gas=507809 exception=… Reason: only owner`.
+- `fees`: `stock-hash-only failed: … code=-508, message='Invalid signature', data='"witness 0: witness hash mismatch: expected b248…9eee, got a8baab…5b90"'` with every neow3j version; `stock-account` fails the same way with 3.25.1 and gives `ok netfee=290911 sysfee=1083556` with 3.25.2-SNAPSHOT; `anynode ok netfee=290911 sysfee=1083556` with both.
+- `mint-stock`: 3.25.1 → the same `witness hash mismatch`; 3.25.2-SNAPSHOT → `sysfee=1867049 netfee=286911 … halted=true` and a `Mint` event.
 
 On a NeoGo node the system fee = `GasConsumed` with no margin was enough for the deploy (`_deploy` writes storage). On Neo-Express the node's estimate for a deploy is short (3.10.1: 16–64 datoshi; 3.11.3: 0.001 GAS at MainNet policy, 0.05 GAS at genesis policy), so a no-margin deploy FAULTs `Insufficient GAS` (G58; `neoxp contract deploy` pads it itself, a client doesn't). With neow3j there, add `.additionalSystemFee(…)` to the builder (0.1 GAS covered every case).
 
@@ -96,7 +101,7 @@ if (!sub.hasHalted()) { /* FAULT: sub.getApplicationLog().getFirstExecution().ge
 ## Failure modes
 | Symptom | Cause | Fix |
 |---|---|---|
-| `witness hash mismatch: expected <you>, got a8baab…` from `sign()` | NeoGo node (incl. `*.neo.coz.io`) refuses neow3j's dummy-key fee estimate (G80) | `signForAnyNode` in the template, or a C# RPC node |
+| `witness hash mismatch: expected <you>, got a8baab…` from `sign()` / `getUnsignedTransaction()` | NeoGo node (incl. `*.neo.coz.io`) refuses neow3j's dummy-key fee estimate: hash-only signers, or any signer on neow3j ≤ 3.25.1 (G80) | neow3j ≥ 3.25.2 with an `Account` signer; otherwise `signForAnyNode` in the template, or a C# RPC node |
 | `The NEP-6 wallet does not contain any default account.` | `Wallet.fromNEP6Wallet` needs an `isDefault` account (G81) | Load the one account via `NEP6Wallet` + `Account.fromNEP6Account` |
 | `cannot find symbol … getSendRawTransaction` / `track()` on `NeoSendRawTransaction` | 3.25 `TransactionSubmission` change | Use the `TransactionSubmission` methods above |
 | `TransactionConfigurationException: The vm exited …` | The test run FAULTed; nothing was sent | Fix the call (or `dryrun-*` it to see why) |
