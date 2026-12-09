@@ -1,0 +1,6 @@
+# Probe: wallet connections on a shared NeoFS gateway origin (G177)
+
+- `wc-origin.mjs`: headless, over the real WalletConnect relay. A WalletConnect session approved on a page of container A is picked up by a page of container B on the same gateway: `eth_accounts` with no pairing, and a `personal_sign` that the wallet sees as container A's dApp. Nothing is signed or sent. `npm install && npx playwright install chromium-headless-shell && node wc-origin.mjs` (needs a WalletConnect project ID in `$WALLETCONNECT_PROJECT_ID`).
+- `pages/`: the same question for browser-extension wallets, answered by a person. `connect.html` (site A) connects NeoLine or MetaMask; `other.html` (site B, another container) reads accounts quietly and asks for a signature. Upload `connect.html` + `wallet.js` with `FilePath=wallet-probe/<file>` to one container and `other.html` + `wallet.js` to another, each with its `Content-Type`. Live on TestNet:
+  - site A: <https://rest.t5.fs.neo.org/v1/objects/2fKW7qiDFHBbVfaiHKcU8RfWEa4Teu6zXhmtiMAKrVD6/by_attribute/FilePath/wallet-probe/connect.html>
+  - site B: <https://rest.t5.fs.neo.org/v1/objects/GrsHZ65hXqDAXdsf6GGQQNVSrZm6mfarQtyRCgoNf26p/by_attribute/FilePath/wallet-probe/other.html>

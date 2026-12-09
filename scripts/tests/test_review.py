@@ -280,6 +280,24 @@ class Pages(unittest.TestCase):
                                                            'useSessionWallet(opts);'}), [])
         self.assertEqual(rules(run(review_web, {"web/Agent.tsx": "useSessionWallet(opts);"})), ["SESSION-KEY-STORED"])
 
+    def test_wallet_on_shared_origin_g177(self):
+        page = {"web/app.js": "const provider = await new Promise(r => window.addEventListener('Neo.DapiProvider.ready', r));\n"}
+        deploy = {"deploy.sh": "scripts/neofs_site_deploy.sh --cid $CID --dir web --config $CFG --address $A\n"}
+        self.assertEqual(run(review_web, {**page, **deploy}), [("WALLET-ON-SHARED-ORIGIN", "high", "deploy.sh", 1)])
+        url = {"site.json": "{\"url\": \"https://rest.t5.fs.neo.org/v1/objects/2fKW7qiDFHBbVfaiHKcU8RfWEa4Teu6zXhmtiMAKrVD6/by_attribute/FilePath/index.html\"}"}
+        self.assertEqual(rules(run(review_web, {"web/index.html": "<script>window.ethereum.request({method:'eth_requestAccounts'})</script>", **url})), ["WALLET-ON-SHARED-ORIGIN"])
+        self.assertEqual(run(review_web, {**page, "README.md": "Deploy with scripts/neofs_site_deploy.sh\n"}), [])
+        # no wallet: a static site on the gateway is fine; a wallet dApp that only reads images by attribute is fine
+        self.assertEqual(run(review_web, deploy), [])
+        self.assertEqual(run(review_web, {**page, "web/nft.js": "img.src = `${GW}/v1/objects/${cid}/by_attribute/FileName/sword.png`;\n"}), [])
+        # two projects side by side: one's wallet page and the other's site deploy don't pair up
+        self.assertEqual(run(review_web, {"dapp/README.md": "x", "dapp/web/app.js": page["web/app.js"],
+                                          "site/README.md": "x", "site/deploy.sh": deploy["deploy.sh"]}), [])
+        self.assertEqual(rules(run(review_web, {"dapp/README.md": "x", "dapp/web/app.js": page["web/app.js"],
+                                                "dapp/scripts/deploy.sh": deploy["deploy.sh"]})), ["WALLET-ON-SHARED-ORIGIN"])
+        # the wallet code only in tests doesn't count
+        self.assertEqual(run(review_web, {"test/e2e.mjs": "window.ethereum = stub;\n", **deploy}), [])
+
     def test_agent_placeholder_endpoint_g173(self):
         cfg = {"src/agent-config.ts": 'export const C = {\n  active: true,\n  services: [\n    {\n      "name": "A2A",\n'
                                       '      "endpoint": "https://YOUR_PUBLIC_HOST/.well-known/agent-card.json"\n    }\n  ],\n};\n'}

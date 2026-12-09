@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Wallet probe, site A (the dApp you trust)</title>
+<style>body{font-family:system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem}button{margin:.2rem}li.ok{color:#06713f}li.bad{color:#b00020}code{background:#eee;padding:0 .2rem}</style></head>
+<body><h1>Wallet probe, site A (the dApp you trust)</h1><p>Origin: <code id="origin"></code></p>
+<p>Test page for G177 (TestNet, nothing is sent). Connect your wallet here as you would to any dApp. Then open site B, a page in a <b>different</b> NeoFS container on the same gateway.</p>
+<p><button id="n">Connect NeoLine (NEP-21)</button> <button id="m">Connect MetaMask</button></p>
+<p><a id="b" href="#">Open site B</a></p>
+<ol id="log"></ol>
+<script type="module">
+import * as w from "./wallet.js";
+document.getElementById("n").onclick = () => w.neoAccounts();
+document.getElementById("m").onclick = () => w.ethAccounts(true);
+document.getElementById("b").href = location.origin + "/v1/objects/GrsHZ65hXqDAXdsf6GGQQNVSrZm6mfarQtyRCgoNf26p/by_attribute/FilePath/wallet-probe/other.html";
+</script></body></html>

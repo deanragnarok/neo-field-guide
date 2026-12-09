@@ -31,5 +31,5 @@ GATEWAY=https://rest.t5.fs.neo.org CID=<cid> node proxy-check.mjs
 ## Writing pages for NeoFS
 - **Relative links** (`style.css`, `docs/guide.html`, `../index.html`) work through the gateway. Root-relative links (`/style.css`) only work behind the proxy, where `/` is the site root; `404.html` uses them because only the proxy serves it.
 - **Link to files, not folders:** the gateway has no index page (`docs/` → 404); link to `docs/index.html`, or use the proxy.
-- **No secrets in browser storage** on a gateway-hosted site: every site on the gateway shares one origin (G177).
+- **A page that connects a wallet must not be served from the gateway URL.** Every site on the gateway shares one origin, so a user's wallet approval (NeoLine, MetaMask, a WalletConnect session) would also cover other people's pages there (G177). Serve a dApp through `proxy.mjs` on your own domain. For the same reason, keep no secrets in browser storage on a gateway-hosted site.
 - The deploy script sets `Content-Type` from the extension (G176); add a line to its `content_type` table for a type it doesn't know (it falls back to `application/octet-stream`).

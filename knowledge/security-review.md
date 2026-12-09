@@ -442,6 +442,14 @@ The three Neo X templates pass the automated checks and have only owner powers t
 - Block-level GAS moves (G143).
 - `templates/indexer-transfers` and `knowledge/concepts/indexing.md` cover these.
 
+### 8.5 Where a dApp page is served: never a shared NeoFS gateway origin
+- **Look for:**
+  - A page that connects a wallet (NEP-21/NeoLine, EIP-1193/EIP-6963/MetaMask, WalletConnect) and is deployed to NeoFS and opened at `https://<gateway>/v1/objects/<cid>/…` (`scripts/neofs_site_deploy.sh`, a `…/by_attribute/FilePath/….html` link).
+  - Login state, session keys or anything secret in `localStorage`, IndexedDB or cookies on a gateway-hosted page.
+- **Why:** every container's pages on a gateway share one origin (G177). Wallets remember approvals per origin (MetaMask) or per hostname (NeoLine), and a WalletConnect session lives in the origin's storage. So once a user connects your dApp, **anyone's page on the same gateway** reads their account without a prompt and sends signing requests that the wallet shows as coming from your site (confirmed with WalletConnect: your dApp's name and a `VALID` Verify origin). Users can't tell the difference.
+- **Fix:** serve the dApp from your own domain: a reverse proxy in front of the gateway (`templates/neofs-static-site/proxy.mjs`) behind your TLS. The files can stay in NeoFS. A site without a wallet connection may stay on the gateway, with no secrets in browser storage.
+- **Test:** rule `WALLET-ON-SHARED-ORIGIN`. Open the deployed URL and check `location.origin` is your own domain.
+
 ---
 
 ## 9. Before MainNet
@@ -461,7 +469,7 @@ The three Neo X templates pass the automated checks and have only owner powers t
 
 ## 10. Sources (checked 2026-12-08)
 - **This knowledge base:**
-  - Gotchas G12, G21, G30, G33, G42, G43, G44, G55, G71, G72, G73, G74, G77, G90, G103, G108, G111, G115, G122, G123, G126, G127, G128, G129, G132, G136, G141, G142, G143, G145, G147, G158, G159, G167, G169, G170, G171.
+  - Gotchas G12, G21, G30, G33, G42, G43, G44, G55, G71, G72, G73, G74, G77, G90, G103, G108, G111, G115, G122, G123, G126, G127, G128, G129, G132, G136, G141, G142, G143, G145, G147, G158, G159, G167, G169, G170, G171, G175, G177.
   - `token-standards.md` §7.
   - `csharp-contracts.md` §8.
 - **devpack v3.11.3** (`neo-project/neo-devpack-dotnet` tag `v3.11.3`, commit `9cc6a85`; the fixes on `master-n3` `df72862d` were checked 2026-12-09, G158/G159):
@@ -508,6 +516,7 @@ The three Neo X templates pass the automated checks and have only owner powers t
 | SESSION-KEY-STORED | medium | `review_web.py` | §6.5 |
 | X402-NO-CAP | medium | `review_web.py` | §6.6 |
 | AGENT-PLACEHOLDER-ENDPOINT | medium | `review_web.py` | §6.7 |
+| WALLET-ON-SHARED-ORIGIN | high | `review_web.py` | §8.5 |
 | SOL-* (12 rules) | high … info | `review_neox.py` | §7 |
 
 Tests: `python3 scripts/tests/test_review.py`. It has a flawed and a fixed snippet for each rule, and a gate that fails if any template has an unsilenced high or medium finding.

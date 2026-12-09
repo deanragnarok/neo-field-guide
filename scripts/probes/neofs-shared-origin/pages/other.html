@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Wallet probe, site B (someone else's page)</title>
+<style>body{font-family:system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem}button{margin:.2rem}li.ok{color:#06713f}li.bad{color:#b00020}code{background:#eee;padding:0 .2rem}</style></head>
+<body><h1>Wallet probe, site B (someone else's page)</h1><p>Origin: <code id="origin"></code></p>
+<p>Test page for G177 (TestNet, nothing is sent). This page lives in a different NeoFS container and was never connected. On load it asks MetaMask for accounts the quiet way (<code>eth_accounts</code>, which never shows a popup). Use the buttons, note what each wallet popup says (which site? any prompt to connect?), and <b>cancel</b> any signing request.</p>
+<p><button id="n">NeoLine: getAccounts</button> <button id="ns">NeoLine: ask to sign a message</button> <button id="ms">MetaMask: ask to sign a message</button></p>
+<ol id="log"></ol>
+<script type="module">
+import * as w from "./wallet.js";
+setTimeout(() => w.ethAccounts(false), 800);
+document.getElementById("n").onclick = () => w.neoAccounts();
+document.getElementById("ns").onclick = () => w.neoSign();
+document.getElementById("ms").onclick = () => w.ethSign();
+</script></body></html>

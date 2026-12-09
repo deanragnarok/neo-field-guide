@@ -23,6 +23,10 @@ Rules:
                              policy, or spend controls switched off (§6.6)
   AGENT-PLACEHOLDER-ENDPOINT medium  an agent registration config still has the generator's
                              `https://YOUR_PUBLIC_HOST/…` service endpoint, which register publishes (G173) (§6.7)
+  WALLET-ON-SHARED-ORIGIN high  a page that connects a wallet (NEP-21/NeoLine, EIP-1193/EIP-6963, WalletConnect)
+                             in a project whose scripts or config host its pages on a NeoFS gateway (`neofs_site_deploy`,
+                             or a `…/by_attribute/FilePath/….html` URL; Markdown isn't counted): every container's pages share the gateway's
+                             origin, so the user's wallet approval covers them all (G177) (§8.5)
 """
 from __future__ import annotations
 
@@ -183,12 +187,57 @@ def check_agent_wallets(path, rel: str, text: str, project_text: str):
                       "x402 spend controls switched off: any asset, any amount (G169).")
 
 
+WALLET_CONNECT = re.compile(r"\bNEOLine(?:N3)?\s*\.\s*Init\b|Neo\s*\.\s*DapiProvider\b|NEO\.DapiProvider\b|"
+                            r"window\s*\.\s*ethereum\b|eip6963:requestProvider|EthereumProvider\s*\.\s*init\b|"
+                            r"@walletconnect/|wallet-connect-sdk|WcSdk\b|eth_requestAccounts")
+GATEWAY_HOSTED = re.compile(r"neofs_site_deploy|/v1/objects/[^/\s\"'`]+/by_attribute/FilePath/[^\s\"'`)]*\.html?\b")
+
+
+def _project_of(path, root):
+    """The nearest folder (up to root) with a package.json, README.md or .git: one project in a multi-project tree."""
+    d = path.parent
+    while True:
+        if any((d / n).exists() for n in ("package.json", "README.md", ".git")) or d == root or root not in d.parents:
+            return d
+        d = d.parent
+
+
+def check_shared_origin(files_text: dict, root):
+    """files_text: {path: (rel, text)}. Wallet code and gateway hosting must be in the same project."""
+    import pathlib
+    root = pathlib.Path(root)
+    projects: dict = {}
+    for p, (rel, t) in files_text.items():
+        projects.setdefault(_project_of(p, root) if root.is_dir() else root, []).append((p, rel, t))
+    for files in projects.values():
+        # in a project nested inside another, the outer one's files don't see the inner one's (and vice versa)
+        wallet = next(((p, t, m) for p, rel, t in files
+                       if p.suffix in (".js", ".mjs", ".ts", ".tsx", ".jsx", ".html", ".vue", ".svelte")
+                       and not NOT_SHIPPED.search(rel) and (m := WALLET_CONNECT.search(t))), None)
+        if not wallet:
+            continue
+        for p, rel, t in files:
+            if p.suffix == ".md":   # prose mentions don't host anything; deploy scripts and configs do
+                continue
+            m = GATEWAY_HOSTED.search(t)
+            if m:
+                wp, wt, wm = wallet
+                yield Finding("WALLET-ON-SHARED-ORIGIN", "high", str(p), line_of(t, m.start()),
+                              f"pages hosted on a NeoFS gateway, and {wp.name}:{line_of(wt, wm.start())} connects a wallet. "
+                              "Every site on the gateway shares its origin, so the user's wallet approval (NeoLine per "
+                              "hostname, MetaMask per origin, a WalletConnect session) also covers other people's pages "
+                              "there: silent account reads, signing requests shown as your site. Serve the dApp from your "
+                              "own domain (templates/neofs-static-site/proxy.mjs) (G177).")
+                break
+
+
 def check(paths):
     import pathlib
     for root in paths:
         root = pathlib.Path(root)
         files = list(iter_files([root], EXTS))
         project_text = "\n".join(read(f) for f in files if f.suffix in (".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".html", ".json", ".sh", ".toml"))
+        yield from check_shared_origin({f: (str(f.relative_to(root)) if root.is_dir() else f.name, read(f)) for f in files}, root)
         for f in files:
             text = read(f)
             rel = str(f.relative_to(root)) if root.is_dir() else f.name

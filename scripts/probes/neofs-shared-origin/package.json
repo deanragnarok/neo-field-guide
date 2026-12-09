@@ -1,0 +1,14 @@
+{
+  "name": "neofs-shared-origin-probe",
+  "private": true,
+  "type": "module",
+  "scripts": { "wc": "node wc-origin.mjs" },
+  "devDependencies": {
+    "@reown/walletkit": "1.7.0",
+    "@walletconnect/core": "2.26.1",
+    "@walletconnect/ethereum-provider": "2.26.1",
+    "@walletconnect/utils": "2.26.1",
+    "esbuild": "0.28.2",
+    "playwright": "1.65.2"
+  }
+}

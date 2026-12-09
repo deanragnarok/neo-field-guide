@@ -25,6 +25,10 @@
 #   - neofs-cli takes attributes as a comma-separated list, so a path with "," or "=" can't be
 #     passed; the script refuses such files instead of uploading them under a wrong path.
 #
+# Don't publish a dApp that connects a wallet at the printed gateway URL: every site on a gateway shares one
+# origin, so the user's wallet approval would also cover other people's pages there (G177). Serve it from your
+# own domain (templates/neofs-static-site/proxy.mjs).
+#
 # The unlock file holds the wallet path and password (neofs-cli's -c config). Pass it only by
 # path; never print it. Needs neofs-cli (v0.59.0 tested) on PATH.
 set -euo pipefail

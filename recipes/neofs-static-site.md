@@ -3,6 +3,8 @@
 **Status:** ✅ Tested end to end 2026-12-09 on NeoFS TestNet with `scripts/verify_neofs_site.sh` (deploy, headless Chromium through the public gateway, re-deploy, anonymous writes refused, reverse proxy).
 **Tested with:** `neofs-cli` v0.59.0 (built from `nspcc-dev/neofs-node` tag v0.59.0, prints `Version: dev`), neo-go v0.124.0 (deposit), REST gateway `https://rest.t5.fs.neo.org` (`neofs-rest-gw` v0.21.0 behind nginx), storage nodes st1–st4.t5 (neofs-node 0.59.0), Node 24.22.3, Playwright 1.65.2 (Chromium headless shell).
 **Files:** `scripts/neofs_site_deploy.sh` (deploy a folder), `templates/neofs-static-site/` (example site, Chromium checker, reverse proxy, offline test).
+> **A dApp that connects a wallet must not be served from the gateway URL.** Every site on a gateway shares its origin, and wallets remember approvals per origin or hostname, so other people's pages on the gateway would inherit your users' wallet connection (G177, security review §8.5). Serve such a dApp from your own domain (step 6). The gateway URL is fine for a site without a wallet.
+
 **Background:** `knowledge/concepts/n3-services.md` §3 (*Static websites*). **Gotchas:** G176, G177, G178, G179; also G108 (eACL), G147 (fees), G110 (12-decimal units).
 
 The live example: <https://rest.t5.fs.neo.org/v1/objects/2fKW7qiDFHBbVfaiHKcU8RfWEa4Teu6zXhmtiMAKrVD6/by_attribute/FilePath/index.html> (TestNet; it stays up while the container's owner keeps a NeoFS balance).
@@ -70,7 +72,7 @@ The gateway gives none of these, and a CNAME to it fails (TLS name, nginx host; 
 ```bash
 GATEWAY=https://rest.t5.fs.neo.org CID=<cid> PORT=8080 MAX_AGE=60 node templates/neofs-static-site/proxy.mjs
 ```
-It maps `/x/y.css` to `…/by_attribute/FilePath/x/y.css`, `/` and `…/` to `index.html`, a missing object to the site's own `404.html` (status 404), adds `Cache-Control: public, max-age=60`, passes `Range`, and refuses anything but GET/HEAD (405). Run behind TLS (Caddy, nginx or a CDN). Tested 2026-12-09 with `test/proxy-check.mjs` (the Chromium checks plus `/`, the 404 page, `Cache-Control` and PUT → 405) against the TestNet deploy. Your own domain also gives the site its own browser origin; on the gateway every site shares one (G177).
+It maps `/x/y.css` to `…/by_attribute/FilePath/x/y.css`, `/` and `…/` to `index.html`, a missing object to the site's own `404.html` (status 404), adds `Cache-Control: public, max-age=60`, passes `Range`, and refuses anything but GET/HEAD (405). Run behind TLS (Caddy, nginx or a CDN). Tested 2026-12-09 with `test/proxy-check.mjs` (the Chromium checks plus `/`, the 404 page, `Cache-Control` and PUT → 405) against the TestNet deploy. Your own domain also gives the site its own browser origin; on the gateway every site shares one, including wallet approvals (G177). **For a dApp with a wallet connection this step is required**, not optional.
 
 ## Costs
 | | TestNet | MainNet |
