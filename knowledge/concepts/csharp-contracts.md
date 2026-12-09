@@ -245,7 +245,7 @@ neoxp checkpoint create before-test
 - **Hardforks:** the default chain enables **all** forks at height 0, including Huyao (live on TestNet; MainNet at block 15,990,000 ≈ 2026-12-24), so local gas is lower than MainNet's until then. Set `protocol.Hardforks.HF_Huyao` in the chain file's `settings` to match MainNet (G9). Forks after Huyao can't be set there (`neoxp run` refuses); activate them with `Policy.activateHardfork` (G69).
 
 ## 8. Security checklist (condensed from `docs/security/`)
-**The full review is `knowledge/security-review.md`** (with `scripts/review.py`); the devpack docs behind this list have unsafe examples (G159) and `nccs --security-analysis` is noisy (G158).
+**The full review is `knowledge/security-review.md`** (with `scripts/review.py`); the devpack 3.11.3 docs behind this list have unsafe examples (G159; fixed on `master-n3`, unreleased) and `nccs --security-analysis` is noisy (G158).
 - [ ] Every state-changing method checks a witness (`Runtime.CheckWitness`) or role.
 - [ ] Validate all inputs: `UInt160.IsValid && NotZero`, amounts `> 0`, lengths.
 - [ ] Reentrancy: update state **before** external calls (including token transfers that trigger `onNEP17Payment`), or use `[NoReentrant]`.

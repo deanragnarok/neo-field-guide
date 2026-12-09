@@ -2,7 +2,7 @@
 
 **Use this when** someone asks "review my contract/dApp before I deploy it", before any MainNet deploy, and on your own work before you call it finished. It covers N3 contracts (C#, Go, Python, Java), Neo X contracts (Solidity), the pages and scripts that call them, and the off-chain parts (NeoFS, oracles, indexers, game servers).
 
-**Built from** the gotchas and incidents in this knowledge base (each check names the one behind it), the devpack's `docs/security/` and `guidance/security-guide.md` (v3.11.3; read with G159 in mind), the compiler's `--security-analysis` (G158), Red4Sec's public N3 audit of the NeoVM bridge, and the usual EVM checklists (SWC, OWASP Smart Contract Top 10 2026, SCSVS, EthTrust). Sources are listed in §10. Written 2026-12-08; every template passes the automated checks (§11).
+**Built from** the gotchas and incidents in this knowledge base (each check names the one behind it), the devpack's `docs/security/` and `guidance/security-guide.md` (v3.11.3, the latest release, whose examples are wrong in places (G159); fixed on `master-n3`, not yet released), the compiler's `--security-analysis` (G158), Red4Sec's public N3 audit of the NeoVM bridge, and the usual EVM checklists (SWC, OWASP Smart Contract Top 10 2026, SCSVS, EthTrust). Sources are listed in §10. Written 2026-12-08; every template passes the automated checks (§11).
 
 Every check below has three parts. **Look for** says what to find in the code. **Why** gives the KB incident or gotcha it comes from. **Test** says how to prove it, with a test that fails on the flawed code.
 
@@ -18,8 +18,9 @@ Every check below has three parts. **Look for** says what to find in the code. *
 
    Exit code 1 means there is a high or medium finding. A finding that is right on purpose gets a `review-ok: <RULE> <reason>` comment on its line; the reason is required. These checks find the flaws this knowledge base has actually hit, quickly. They don't prove a contract safe.
 2. **C# only: compiler pass.** Run `dotnet tool run nccs <project>.csproj --security-analysis`. It prints `[SECURITY]` lines to stdout and doesn't change the exit code.
-   - **Expect noise.** It reports read-only natives (Ledger, CryptoLib) before a storage write as reentrancy; only pure StdLib calls are exempt. `GAS`/`NEO` transfer and `ContractManagement` reports are real. It also says callbacks that correctly check `CallingScriptHash` need `CheckWitness`, which is wrong (G74).
-   - **It misses things.** It didn't flag `Verify() => CheckWitness(owner)` (G158).
+   - **Expect noise.** It reports read-only natives (Ledger, CryptoLib) before a storage write as reentrancy; only pure StdLib calls are exempt. `GAS`/`NEO` transfer and `ContractManagement` reports are real.
+   - **Ignore its `CheckWitness` advice for callbacks.** nccs 3.11.3 tells correctly guarded `onNEP17Payment`/`onNEP11Payment`/`onOracleResponse` to add `CheckWitness`, which is wrong (G74). Builds from `master-n3` since 2026-12-08 (PR #2452) check those three for a caller check instead, but an oracle callback with any other name still gets the `CheckWitness` advice (G158).
+   - **It misses things.** It doesn't flag `Verify() => CheckWitness(owner)` (G158).
    - Use it as a second list to read through, not as a verdict.
 3. **Manual pass.** Work through §1–§9 for the parts the project has. Read every public method with this question in mind: *who can call this, with what arguments, and what can they take?*
 4. **Write the findings down.** For each one, give the file:line, what happens (a concrete attack or loss), the severity, and the fix. **Every fix gets a test that fails on the old code**, so it can't come back.
@@ -59,7 +60,7 @@ Severity used here:
 - **Why:** the **n3-dapp-nep17 flaw**.
   - A test-set run found it on 2026-12-07 (`token-standards.md` §7).
   - **This review found the same code in `templates/n3-csharp-nep11`** (2026-12-08, fixed).
-  - The devpack's own `OwnableTests.TestVerify` expects a verify that returns the owner's witness (G159).
+  - The devpack's own `OwnableTests.TestVerify` expects a verify that returns the owner's witness (G159). In 3.11.3 the templates don't say what it allows; on `master-n3` (PR #2456, unreleased) their comments say to remove it from contracts that hold others' assets.
 - **Test:**
   - Unit test: the manifest ABI has no `verify` (`Nobody_can_sign_as_the_contract` in both C# templates).
   - On chain: `invokecontractverify` with the owner as signer gives "Invalid verification function".
@@ -150,7 +151,7 @@ Severity used here:
   - Classic reentrancy (SWC-107, OWASP SC08). On N3 a callback can re-enter before your state update.
   - Pushing a refund lets one recipient block everyone: `templates/n3-go-gas-auction` credits outbid bidders and lets them `withdraw()` (pull), clearing the credit before the transfer.
   - Locked funds: `templates/n3-java-starter` accepted GAS with no way out until this review (fixed: owner `withdraw` with a checked transfer).
-  - The devpack has `[NoReentrant]` (one storage lock for all marked methods) and `[NoReentrantMethod]` (one per method). The devpack's security pages don't mention either; only `docs/framework/ReentrantAttack.md` does (G159).
+  - The devpack has `[NoReentrant]` (one storage lock for all marked methods) and `[NoReentrantMethod]` (one per method). They're documented in `docs/framework/ReentrantAttack.md`; the 3.11.3 security pages don't link it (linked on `master-n3`, G159).
 - **Test:**
   - A test contract that re-enters from `onNEP17Payment` and expects a FAULT or unchanged balances.
   - The withdraw path tested end to end (`ownerWithdrawsGasPaidIn`, the auction's `verify_go_auction.sh`).
@@ -177,7 +178,7 @@ Severity used here:
   - In C#, `int`/`long`/`uint`/`ulong` arithmetic: nccs only checks overflow with `--checked`. The template csproj passes it when `CheckForOverflowUnderflow` is `true`. `BigInteger` FAULTs only past 256 bits.
 - **Why:**
   - Flamingo's staking exploit (2026-08-31): a cross-contract reward calculation was wrong, and repeated tiny withdrawals compounded it into about 2.19 trillion FLM minted (OWASP SC02/SC07).
-  - `int.MaxValue + 1` returns `int.MinValue` without `--checked`. This was run 2026-12-08 (G159); it is documented only in the devpack's `SemanticDifferences.md`.
+  - `int.MaxValue + 1` returns `int.MinValue` without `--checked`. This was run 2026-12-08 (G159); it is documented in the devpack's `SemanticDifferences.md`, which the 3.11.3 security pages don't link (linked on `master-n3`).
 - **Test:** unit tests at 0, 1, the maximum and maximum + 1, and with dust amounts repeated.
 
 ---
@@ -202,7 +203,7 @@ Severity used here:
   - `Neo.SmartContract.Testing` repeats it for identical calls (G126).
   - If gas depends on the roll, the test run under-estimates the fee and the real tx FAULTs (G127).
 - **Test:**
-  - Use commit-reveal for valuables. Commit to `hash(value ‖ salt ‖ sender)`, never `value + salt` added as numbers (the devpack guide's example, G159).
+  - Use commit-reveal for valuables. Commit to `hash(value ‖ salt ‖ sender)`, never `value + salt` added as numbers (the devpack 3.11.3 guide's example, G159; fixed on `master-n3`).
   - Unit tests over many nonces (G126); measure the gas spread (G127).
   - Rule `N3-RANDOM`.
 
@@ -240,7 +241,7 @@ Severity used here:
 - **Automated:** `N3-STATIC-STATE` (medium) flags a C# `static` field (not `const`/`readonly`) that a method assigns. Contract statics start again on every call (G21), so a `paused` flag kept there never pauses.
 - **Look for:**
   - Own prefixes that overlap the devpack token base classes (`0x00`–`0x06`, G33).
-  - Static fields used as state, e.g. a "paused" flag; they reset every invocation (G21, and the devpack's own pause example, G159).
+  - Static fields used as state, e.g. a "paused" flag; they reset every invocation (G21, and the devpack 3.11.3 pause example, G159; fixed on `master-n3`).
   - Data that should be private: all storage is public, and a `[Safe]` getter that "checks the requester" hides nothing.
 - **Test:** unit tests that read every value back after a second invocation.
 
@@ -463,10 +464,10 @@ The three Neo X templates pass the automated checks and have only owner powers t
   - Gotchas G12, G21, G30, G33, G42, G43, G44, G55, G71, G72, G73, G74, G77, G90, G103, G108, G111, G115, G122, G123, G126, G127, G128, G129, G132, G136, G141, G142, G143, G145, G147, G158, G159, G167, G169, G170, G171.
   - `token-standards.md` §7.
   - `csharp-contracts.md` §8.
-- **devpack v3.11.3** (`neo-project/neo-devpack-dotnet` tag `v3.11.3`, commit `9cc6a85`):
+- **devpack v3.11.3** (`neo-project/neo-devpack-dotnet` tag `v3.11.3`, commit `9cc6a85`; the fixes on `master-n3` `df72862d` were checked 2026-12-09, G158/G159):
   - `docs/security/` (11 files), `guidance/security-guide.md`, `guidance/PRODUCTION-DEPLOYMENT-GUIDE.md`.
   - `src/Neo.Compiler.CSharp/SecurityAnalyzer/`.
-  - The docs have wrong examples (G159): use their list of topics, not their code.
+  - The 3.11.3 docs have wrong examples (G159): use their list of topics, not their code.
 - **Red4Sec, NeoVM bridge contracts audit** (finalised 2024-08-07): `bane-labs/docs` `security/audits/reports/red4sec-neovm-bridge-audit-report.pdf`, fix in `bane-labs/bridge-neo-contracts` PR #56. Findings NBN-01 to NBN-10.
   - The other Neo X audits are indexed at https://github.com/bane-labs/docs/tree/main/security/audits: governance, EVM bridge, zk-DKG anti-MEV, message bridge, xGAS.
 - **NeoSPCC, *Thou shalt check their witnesses*** (2021): https://neospcc.medium.com/thou-shalt-check-their-witnesses-485d2bf8375d
