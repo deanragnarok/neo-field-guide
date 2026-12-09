@@ -18,7 +18,7 @@ docker exec aio neofs-cli netmap snapshot -c /config/cli-cfg-sn.yaml --rpc-endpo
 Expect `Node 1: 022bb404… ONLINE`. If not, `make tick.epoch` and check again. Endpoints: REST `http://localhost:8090` (OpenAPI at `/v1/docs`), gRPC `localhost:8080`, FS-chain RPC `localhost:30333`, S3 `localhost:9000`. All fees are 0 here (G110 for real values).
 
 ## 2. CLI round trip
-`neofs-cli` is inside the container. Give it a config with the REST gateway's test wallet (password `one`):
+`neofs-cli` is inside the container. Give it a config with the REST gateway's test wallet (password `one`). **Don't use this wallet to own a container whose write protection you want to test** (a site container with the G108 eACL): the gateway signs anonymous requests with the same key, so a stranger's PUT and DELETE through the gateway succeed as the owner. Own such a container with the aio's s3-gw test wallet instead (G108). If Docker runs in Colima, bind-mount folders under `$HOME` only; Colima shares only `$HOME` with its VM (G107):
 ```bash
 printf 'wallet: /config/wallet-rest.json\npassword: one\nrpc-endpoint: 127.0.0.1:8080\n' | docker exec -i aio sh -c 'cat > /tmp/kb-cli.yaml'
 ```

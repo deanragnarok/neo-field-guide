@@ -12,6 +12,7 @@ site/                 the website: put your own files here
   docs/guide.html     a subfolder page with ../ links
   404.html            used by proxy.mjs (the gateway's own 404 is JSON)
 proxy.mjs             reverse proxy for your own domain: / → index.html, 404.html, Cache-Control, GET/HEAD only
+Caddyfile             own domain with Caddy alone (TLS, index pages, plain 404, Cache-Control); G179
 test/check.mjs        headless Chromium checks against any deployed URL
 test/local.mjs        npm test: the same checks against a local stand-in for the gateway
 test/proxy-check.mjs  the checks through proxy.mjs against a real deploy
@@ -20,7 +21,8 @@ test/proxy-check.mjs  the checks through proxy.mjs against a real deploy
 ## Use
 ```bash
 # deploy (owner's wallet unlock file by path; see the recipe for the container)
-scripts/neofs_site_deploy.sh --cid <cid> --dir templates/neofs-static-site/site --config <unlock.yml> --address <N3 address>
+scripts/neofs_site_deploy.sh --cid <cid> --site my-site --dir templates/neofs-static-site/site --config <unlock.yml> --address <N3 address>
+# more sites in the same container: own --site name and --prefix folder (G180)
 # check
 cd templates/neofs-static-site/test && npm install && npx playwright install chromium-headless-shell
 npm test                                   # offline

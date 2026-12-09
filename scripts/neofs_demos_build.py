@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the live TestNet demos of the browser templates into one folder, ready for scripts/neofs_site_deploy.sh.
+"""Build the live TestNet demos of the browser templates into one folder, ready for scripts/neofs_site_deploy.sh (--site neo-testnet-demos).
 
   python3 scripts/neofs_demos_build.py --out <folder> [--wc-project-id-file <file>]
 

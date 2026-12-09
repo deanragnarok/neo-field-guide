@@ -1,11 +1,11 @@
 # Recipe: host a static website on NeoFS (TestNet)
 
-**Status:** ✅ Tested end to end 2026-12-09 on NeoFS TestNet with `scripts/verify_neofs_site.sh` (deploy, headless Chromium through the public gateway, re-deploy, anonymous writes refused, reverse proxy).
+**Status:** ✅ Tested end to end 2026-12-09 on NeoFS TestNet with `scripts/verify_neofs_site.sh` (deploy, headless Chromium through the public gateway, re-deploy, two sites in one container, anonymous writes refused, reverse proxy).
 **Tested with:** `neofs-cli` v0.59.0 (built from `nspcc-dev/neofs-node` tag v0.59.0, prints `Version: dev`), neo-go v0.124.0 (deposit), REST gateway `https://rest.t5.fs.neo.org` (`neofs-rest-gw` v0.21.0 behind nginx), storage nodes st1–st4.t5 (neofs-node 0.59.0), Node 24.22.3, Playwright 1.65.2 (Chromium headless shell).
 **Files:** `scripts/neofs_site_deploy.sh` (deploy a folder), `templates/neofs-static-site/` (example site, Chromium checker, reverse proxy, offline test).
 > **A dApp that connects a wallet must not be served from the gateway URL.** Every site on a gateway shares its origin, and wallets remember approvals per origin or hostname, so other people's pages on the gateway would inherit your users' wallet connection (G177, security review §8.5). Serve such a dApp from your own domain (step 6). The gateway URL is fine for a site without a wallet.
 
-**Background:** `knowledge/concepts/n3-services.md` §3 (*Static websites*). **Gotchas:** G176, G177, G178, G179; also G108 (eACL), G147 (fees), G110 (12-decimal units).
+**Background:** `knowledge/concepts/n3-services.md` §3 (*Static websites*). **Gotchas:** G176, G177, G178, G179, G180; also G108 (eACL), G147 (fees), G110 (12-decimal units).
 
 The live example: <https://rest.t5.fs.neo.org/v1/objects/2fKW7qiDFHBbVfaiHKcU8RfWEa4Teu6zXhmtiMAKrVD6/by_attribute/FilePath/index.html> (TestNet; it stays up while the container's owner keeps a NeoFS balance).
 
@@ -39,21 +39,31 @@ Don't pass `--global-name`: that registers the name in NNS for **0.63 GAS** (G14
 
 ## 3. Deploy a folder
 ```bash
-scripts/neofs_site_deploy.sh --cid <cid> --dir ./site --config ~/.neo-go/wallets/neofs-account.yml --address <address>
+scripts/neofs_site_deploy.sh --cid <cid> --site my-site --dir ./site --config ~/.neo-go/wallets/neofs-account.yml --address <address>
 ```
 ```
-deploy 20261209T021753Z-15707: 7 files from templates/neofs-static-site/site to container 2fKW7qiDFHBbVfaiHKcU8RfWEa4Teu6zXhmtiMAKrVD6
+deploy 20261209T033307Z-1884 of site 'neofs-static-site': 7 files from templates/neofs-static-site/site to container 2fKW7qiDFHBbVfaiHKcU8RfWEa4Teu6zXhmtiMAKrVD6
   put 404.html (text/html; charset=utf-8) -> GUDAWwnAfkVhpFZBVbyeFVDyPkbni7YFQLSWEWBfyb7U
   …
   put style.css (text/css; charset=utf-8) -> EuwxFdeUK7NohQt9a32W8HppgRL37uud8HYZEUeSouT3
-removing 7 objects from earlier deploys
+removing 7 objects of earlier deploys of site 'neofs-static-site'
+  deleted 7
 URL: https://rest.t5.fs.neo.org/v1/objects/2fKW7qiDFHBbVfaiHKcU8RfWEa4Teu6zXhmtiMAKrVD6/by_attribute/FilePath/index.html
 ```
-For each file the script runs `neofs-cli object put` with `--attributes "FilePath=<path>,Content-Type=<type>,SiteDeploy=<deploy id>"`. It:
+For each file the script runs `neofs-cli object put` with `--attributes "FilePath=<path>,Content-Type=<type>,SiteName=<site>,SiteDeploy=<deploy id>"`. It:
 - sets **`Content-Type` from the extension**. Without it the gateway guesses (`text/plain` for CSS) and sends `nosniff`, so the browser drops the stylesheet (G176);
 - refuses paths containing `,` or `=` (`--attributes` is comma-separated) and skips dotfiles;
-- deletes earlier deploys' objects **only after every upload succeeded** (G178), anywhere in the container: keep **one site per container**, or deploy several sites as subfolders of one folder (G180); Until then the gateway already serves the newer objects (newest `Timestamp` wins), so visitors never see a half-deployed site. A failed upload leaves the old deploy untouched;
-- options: `--rpc`, `--gateway`, `--index`, `--lifetime <epochs>` (objects expire by themselves), `--keep-old`, `--dry-run` (lists files and types, needs no wallet).
+- deletes **only this site's** earlier objects (`SiteName` = `--site`, older `SiteDeploy`), **only after every upload succeeded** (G178). Until then the gateway already serves the newer objects (newest `Timestamp` wins), so visitors never see a half-deployed site, and a failed upload leaves the old deploy untouched. Other sites in the container, and files you uploaded by hand, are never deleted (G180);
+- refuses to start if one of its paths already belongs to another site or a hand-uploaded file, because the newer upload would hide it (G180). Put each site in its own folder with `--prefix <folder>`;
+- options: `--prefix`, `--rpc`, `--gateway`, `--index`, `--lifetime <epochs>` (objects expire by themselves), `--keep-old`, `--dry-run` (lists files and types, needs no wallet);
+- other modes: `--list` (every served object with its site and deploy), `--undeploy` (delete one site's objects), `--adopt-legacy` (once, for a site deployed by an earlier version of the script that set no `SiteName`: it takes over the untagged objects at the paths it uploads).
+
+**Several sites in one container** (checked 2026-12-09, `scripts/verify_neofs_site.sh` step 4b):
+```bash
+scripts/neofs_site_deploy.sh --cid <cid> --site blog --prefix blog --dir ./blog …   # → …/FilePath/blog/index.html
+scripts/neofs_site_deploy.sh --cid <cid> --site docs --prefix docs --dir ./docs …   # → …/FilePath/docs/index.html
+```
+Re-deploying `blog` leaves every `docs` object in place (same object IDs), and a deploy of a third site onto `docs/…` is refused before anything is uploaded. **Never deploy a partial build:** the deploy replaces the whole site with what the folder holds, so a script that builds and then deploys must stop if the build failed.
 
 Time: 66 s for 7 files (7 puts + 7 deletes, ≈ 4–5 s per operation against st1.t5). Puts and deletes cost nothing beyond storage: the NeoFS balance stayed at 0.01999988372 GAS across four deploys.
 
@@ -64,15 +74,23 @@ node check.mjs "<URL>" --build dev
 ```
 Checks in headless Chromium: every response 200 with the right `Content-Type`, the stylesheet applied (computed colour), the PNG decoded, the script ran, the SVG favicon, the link into `docs/guide.html` and its `../` links back, no console errors, and `missing.html` → 404. `--gone`/`--present` check paths after a re-deploy. `npm test` runs the same checks offline against a local stand-in for the gateway.
 
+**Check strangers can't write** (no wallet needed): an anonymous upload and a delete through the gateway must both be refused with 403. The gateway returns an object's ID in `X-Object-Id`, so a `HEAD` gives you something to try to delete:
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' -X POST "$GW/v1/objects/<cid>" -H 'X-Attributes: {"FilePath":"index.html"}' --data-binary defaced   # 403
+OID=$(curl -sI "$GW/v1/objects/<cid>/by_attribute/FilePath/index.html" | tr -d '\r' | sed -n 's/^x-object-id: //Ip')
+curl -s -o /dev/null -w '%{http_code}\n' -X DELETE "$GW/v1/objects/<cid>/$OID"   # 403
+```
+Testing on a local `neofs-aio` first? Don't own that container with the REST gateway's wallet, or these succeed (G108).
+
 ## 5. Update the site
-Run the deploy script again on the changed folder. In `scripts/verify_neofs_site.sh` a v2 deploy (new build id, `old.html` dropped) showed the new build at once, `old.html` → 404, and the container held only v2's objects.
+Run the deploy script again on the changed folder. In `scripts/verify_neofs_site.sh` a v2 deploy (new build id, `old.html` dropped) showed the new build at once, `old.html` → 404, and only v2's objects of the site were left. To take a site down: `--undeploy`.
 
 ## 6. Your own domain, index pages, a real 404 page, caching
 The gateway gives none of these, and a CNAME to it fails (TLS name, nginx host; G179). Put a reverse proxy in front: `templates/neofs-static-site/proxy.mjs` (Node, no dependencies):
 ```bash
 GATEWAY=https://rest.t5.fs.neo.org CID=<cid> PORT=8080 MAX_AGE=60 node templates/neofs-static-site/proxy.mjs
 ```
-It maps `/x/y.css` to `…/by_attribute/FilePath/x/y.css`, `/` and `…/` to `index.html`, a missing object to the site's own `404.html` (status 404), adds `Cache-Control: public, max-age=60`, passes `Range`, and refuses anything but GET/HEAD (405). Run behind TLS (Caddy, nginx or a CDN). Tested 2026-12-09 with `test/proxy-check.mjs` (the Chromium checks plus `/`, the 404 page, `Cache-Control` and PUT → 405) against the TestNet deploy. Your own domain also gives the site its own browser origin; on the gateway every site shares one, including wallet approvals (G177). **For a dApp with a wallet connection this step is required**, not optional.
+**Caddy alone** also works and gets TLS certificates itself: `templates/neofs-static-site/Caddyfile` (index pages, a plain 404, `Cache-Control`, GET/HEAD only; checked 2026-12-09 with Caddy v2.11.9 against the TestNet gateway). Keep its nested `route @dir`: two flat rewrites don't combine in Caddy (G179). The Node proxy: it maps `/x/y.css` to `…/by_attribute/FilePath/x/y.css`, `/` and `…/` to `index.html`, a missing object to the site's own `404.html` (status 404), adds `Cache-Control: public, max-age=60`, passes `Range`, and refuses anything but GET/HEAD (405). Run behind TLS (Caddy, nginx or a CDN). Tested 2026-12-09 with `test/proxy-check.mjs` (the Chromium checks plus `/`, the 404 page, `Cache-Control` and PUT → 405) against the TestNet deploy. Your own domain also gives the site its own browser origin; on the gateway every site shares one, including wallet approvals (G177). **For a dApp with a wallet connection this step is required**, not optional.
 
 ## Costs
 | | TestNet | MainNet |

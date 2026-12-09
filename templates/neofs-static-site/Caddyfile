@@ -1,0 +1,37 @@
+# Serve the NeoFS-hosted site on your own domain with Caddy (automatic HTTPS from Let's Encrypt).
+# Replace www.example.com and <CID>; for MainNet use https://rest.fs.neo.org.
+# Checked 2026-12-09 with Caddy v2.11.9 (caddy:2 in Docker, HTTP on a local port) against the TestNet gateway:
+# / and index.html 200, missing page and a folder without index.html plain 404 (not the gateway's own
+# /docs/index.html API page), Cache-Control public, max-age=300 on hits and no-store on 404, PUT 405. G179.
+www.example.com {
+	@get method GET HEAD
+	handle @get {
+		# / and folder URLs → their index.html (the gateway has no index pages), then the gateway path.
+		# Two rewrites in one block are mutually exclusive in Caddy (only the first match runs, even
+		# inside route), so the index rewrite sits in its own nested route.
+		@dir path / */
+		route {
+			route @dir {
+				rewrite {path}index.html
+			}
+			rewrite * /v1/objects/<CID>/by_attribute/FilePath{path}
+		}
+		reverse_proxy https://rest.t5.fs.neo.org {
+			# Drop gateway headers a website doesn't need (CORS *, object attributes).
+			header_down -Access-Control-Allow-Origin
+			header_down -Access-Control-Allow-Headers
+			header_down -Access-Control-Expose-Headers
+			header_down -X-Attributes
+			header_down -X-Attributes-Base64
+			# The gateway's 404 is JSON; send a plain one (or serve your own 404.html here).
+			@missing status 404
+			handle_response @missing {
+				header Cache-Control no-store
+				respond "Page not found" 404
+			}
+		}
+		header Cache-Control "public, max-age=300"
+	}
+	# Nothing but GET/HEAD reaches NeoFS through your domain.
+	respond 405
+}
