@@ -4,8 +4,8 @@ Read **every item of an iterator** returned by an N3 contract method over JSON-R
 
 **Status:** ✅ (macOS, Python 3.13.1):
 - Neo-Express 3.11.3 (2026-12-09), NEP-11 `templates/n3-csharp-nep11`: `tokensOf(bob)` with 3 NFTs, `--page 2`, session and VM modes both return the 3 ids (`scripts/verify_csharp_nep11.sh`, last step).
-- Public TestNet, 2026-11-22, `NEO.getAllCandidates` (35 items), `--page 7`: identical results (same digest) from `seed1t5.neo.org` (neo-cli), `testnet1.neo.coz.io` and `testnet2.neo.coz.io` (both NeoGo 0.123.0) in every mode that the node supports (see below); session mode on `mainnet1.neo.coz.io` (39 items) gives the same digest as vm mode.
-- Local NeoGo 0.123.0 privnet, 2026-11-22 (`scripts/verify_go_privnet.sh`): 250 storage items, `--page 50`, all three modes, with plain sessions, `SessionBackedByMPT`, `SessionExpansionEnabled` and both.
+- Public TestNet and MainNet, 2026-12-10, ContractManagement `getContractHashes` (TestNet 7,696 items, MainNet 758): `vm` and `auto` mode on all eight nodes in the table below return the full list, identical to a session read from the C# seed of the same network. Session mode works on the three nodes that still have sessions.
+- Local NeoGo 0.124.0 privnet, 2026-12-10 (`scripts/verify_go_privnet.sh`): 250 storage items, `--page 50`, all three modes, with plain sessions, `SessionBackedByMPT`, `SessionExpansionEnabled` and both.
 
 ## Use
 ```bash
@@ -23,23 +23,24 @@ Args: `hash160:0x…` (big-endian, as displayed), `int:`, `str:`, `bytes:<base64
 | Mode | Calls | Works when |
 |---|---|---|
 | `session` | `invokefunction` → stack[0] `InteropInterface` with `id`, result has `session` → `traverseiterator(session, id, page)` until a short page → `terminatesession` (always, in `finally`) | Node has `SessionEnabled: true`, and paging advances (G70) |
-| `vm` | `invokescript` with a script that calls the method and copies the iterator into an Array inside the VM (same loop as the G68 test helper) | Any node. Bounded by the node's `MaxGasInvoke`, so fine for hundreds of items |
+| `vm` | `invokescript` with a script that calls the method, steps over the items already read and copies the next ≤ 500 into an Array inside the VM; one call per window until a short one (the window halves if it hits the VM's 2,048 stack items, G186) | Any node, any length. Each window re-runs the method, so its cost grows with the list; for tens of thousands of items use an indexer |
 | `auto` (default) | `session`, and falls back to `vm` if the node has no sessions, truncates the inline expansion, or returns the first page again | Any node |
 
 Every request gets a new JSON-RPC `id`. Some public endpoints cache responses by request body for ~2 s, so a fixed id makes every `traverseiterator` page look like the first one (G70).
 
-## What the nodes actually do (checked 2026-11-21/22)
+## What the nodes actually do (checked 2026-12-10, G186)
 | Node | `invokefunction` result | `traverseiterator` |
 |---|---|---|
 | Neo-Express 3.11.3 (local) | `session` + iterator `id` | pages correctly |
-| `seed1t5.neo.org:20332` (neo-cli, TestNet) | `session` + iterator `id` | pages correctly |
-| `testnet1.neo.coz.io` / `mainnet1.neo.coz.io` (NeoGo 0.123.0) | `session` + iterator `id` | pages correctly **only with a fresh request `id` per call**; an identical request within ~2 s gets the cached first page (G70) |
-| NeoGo 0.123.0 privnet, `SessionExpansionEnabled: true` (local) | first 100 items inline under `"iterator"` **plus** `session` + `id` for the rest | pages correctly |
-| `testnet2.neo.coz.io` (NeoGo 0.123.0) | no session; items inline under `"iterator"` with `"truncated"` | n/a |
+| `seed1t5.neo.org:20332` (TestNet), `seed1.neo.org:10332` (MainNet) (neo-cli 3.11.3 / 3.10.2) | `session` + iterator `id` | pages correctly |
+| `mainnet1.neo.coz.io` (NeoGo 0.124.0) | `session` + iterator `id` | pages correctly **only with a fresh request `id` per call**; an identical request within ~2 s gets the cached first page (G70) |
+| `testnet1.neo.coz.io`, `testnet2.neo.coz.io`, `mainnet2.neo.coz.io`, `rpc.t5.n3.nspcc.ru:20331`, `rpc10.n3.nspcc.ru:10331` (NeoGo 0.124.0) | no session; first 100 items inline under `"iterator"`, `"truncated": true` when there are more | `-601 Sessions disabled` |
+| NeoGo privnet with `SessionExpansionEnabled: true` (local) | first 100 items inline under `"iterator"` **plus** `session` + `id` for the rest | pages correctly |
 
 ## Rules for client code
 - Use a new JSON-RPC `id` on every request (G70).
-- Never assume sessions: public nodes differ. Handle the inline `iterator`/`truncated` form, and fall back to an in-VM unwrap.
+- Never assume sessions: most public nodes have them off (G186). Handle the inline `iterator`/`truncated` form, and fall back to an in-VM read **in windows** (one Array for the whole list FAULTs past ~2,048 stack items).
+- A session lives on the node that opened it: if your client fails over to another node (G181), start the read again there.
 - Always `terminatesession`. Sessions are a limited pool (NeoGo default 20, 15 s lifetime).
 - Use a page size ≤ the node's `MaxIteratorResultItems` (default 100 on both node types).
 - Hash160 args: pass the big-endian `0x…` form to RPC; push **little-endian** bytes in scripts (G12).

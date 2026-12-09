@@ -222,6 +222,14 @@ class N3Contracts(unittest.TestCase):
 
 
 class Pages(unittest.TestCase):
+    def test_iterator_session_only_g186(self):
+        sess = 'const r = await rpc("invokefunction", [h, "tokensOf", a]);\nconst page = await rpc("traverseiterator", [r.session, r.stack[0].id, 100]);\n'
+        f = run(review_web, {"web/app.js": sess})
+        self.assertEqual([x[0] for x in f], ["ITERATOR-SESSION-ONLY"])
+        self.assertEqual(run(review_web, {"web/app.js": sess + 'if (r.stack[0].truncated) await readInVm();\n'}), [])
+        self.assertEqual(run(review_web, {"test/e2e.mjs": sess}), [])
+        self.assertEqual(run(review_web, {"web/app.js": "// traverseiterator is not used here\n"}), [])
+
     def test_key_in_page(self):
         wif = "KxDgvEKzgSBPPfuVfw67oPQBSjidEiqTHURKSDL1R7yGaGYAeYnr"   # NeoGo's published test key (wallet1)
         r = run(review_web, {"web/app.js": f'const k = "{wif}";', "test/e2e.mjs": f'const k = "{wif}";'})

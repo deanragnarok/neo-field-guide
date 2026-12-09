@@ -1,6 +1,6 @@
 # Recipe: a NEP-17 token dApp (C# contract + web page + NEP-21 or WalletConnect wallet)
 
-**Status:** ✅ Tested 2026-12-03 on macOS arm64, unattended: `bash scripts/verify_dapp_nep17.sh`. Tools: .NET SDK 11.0.100 (`DOTNET_ROLL_FORWARD=Major`, G24), devpack/Testing **3.11.3**, NeoGo **v0.124.0** single-node privnet, Node 24.22.3, Playwright 1.65.2 (headless Chromium), neon-dappkit 1.0.0 (neon-js 5.7.0) in the mock wallet. **Real wallet:** run with NeoLine 5.9.10 on TestNet on 2026-12-03 (§5; the NEP-21 calls also in `templates/n3-dapp-nep21-probe`, G101, G102).
+**Status:** ✅ Tested 2026-12-10 on macOS arm64, unattended: `bash scripts/verify_dapp_nep17.sh` (all steps pass, 91 checks, including the fee preview, RPC failover and WalletConnect steps). Tools: .NET SDK 11.0.100 (`DOTNET_ROLL_FORWARD=Major`, G24), devpack/Testing **3.11.3**, NeoGo **v0.124.0** single-node privnet, Node 24.22.3, Playwright 1.65.2 (headless Chromium), neon-dappkit 1.0.0 (neon-js 5.7.0) in the mock wallet. **Real wallet:** run with NeoLine 5.9.10 on TestNet on 2026-12-03 (§5; the NEP-21 calls also in `templates/n3-dapp-nep21-probe`, G101, G102).
 **WalletConnect:** ✅ 2026-12-07, unattended, over the real relay: step 4b of the same script, with a scripted wallet on CoZ's wallet SDK (§6). Tools: `@cityofzion/wallet-connect-sdk-core` 3.3.4 with `@walletconnect/sign-client` **2.26.1** (npm override), `wallet-connect-sdk-wallet-core` 4.4.2 in the test wallet, esbuild 0.28.2, qrcode-generator 2.0.4, jsQR 1.4.0. **Real Neon Wallet ✅ 2026-12-07 (phone, TestNet).**
 **Task it answers:** "build me a token and a web page where people connect their wallet, see their balance and send tokens" (from a browser extension or a phone wallet).
 **Code:** `templates/n3-dapp-nep17` (contract, page, tests). Read its README for what each part of the page does and why.
@@ -12,13 +12,13 @@ cp -R templates/n3-dapp-nep17 /tmp/mydapp && cd /tmp/mydapp/contract
 ```bash
 DOTNET_ROLL_FORWARD=Major dotnet test DemoToken.sln -m:1
 ```
-Expect `Passed! - Failed: 0, Passed: 11`. `-m:1` avoids the parallel-build race (G29). The NEF and manifest are in `DemoToken/bin/sc/`. The token is `dotnet new neocontractnep17` (3.11.3) with the placeholders filled in: symbol `DEMO`, 8 decimals, owner-only `mint`/`burn`, owner = deployer (G53), and the template's `Verify() => IsOwner()` removed so nobody can sign as the contract (`token-standards.md` §7). The tests inherit `Nep17Tests<T>`; two traps there (G105): its `TestTransfer` needs the token to be pre-minted to Alice, and `AssertTransferEvent` compares **every** Transfer since the last assert, so assert the mint first.
+Expect `Passed! - Failed: 0, Passed: 12`. `-m:1` avoids the parallel-build race (G29). The NEF and manifest are in `DemoToken/bin/sc/`. The token is `dotnet new neocontractnep17` (3.11.3) with the placeholders filled in: symbol `DEMO`, 8 decimals, owner-only `mint`/`burn`, owner = deployer (G53), and the template's `Verify() => IsOwner()` removed so nobody can sign as the contract (`token-standards.md` §7). The tests inherit `Nep17Tests<T>`; two traps there (G105): its `TestTransfer` needs the token to be pre-minted to Alice, and `AssertTransferEvent` compares **every** Transfer since the last assert, so assert the mint first.
 
 ## 2. Page helpers: unit tests
 ```bash
 cd /tmp/mydapp/test && node --test nep17.test.mjs
 ```
-9 tests, no dependencies. On Node 24 give the file, not the folder (`node --test test/` fails with "test failed" for a directory). Address ↔ hash vectors come from `neo-go util convert` (G71 for NeoGo's reversed labels).
+30 tests, no dependencies. On Node 24 give the file, not the folder (`node --test test/` fails with "test failed" for a directory). Address ↔ hash vectors come from `neo-go util convert` (G71 for NeoGo's reversed labels).
 
 ## 3. Local chain
 A NeoGo v0.124.0 privnet from NeoGo's own config and public test wallet, as in `recipes/n3-go-contract-setup.md` §7, with **one change: `EnableCORSWorkaround: true`** under `ApplicationConfiguration.RPC`, or the page can't read history from it (G106). Then fund the deployer (`Nhfg3TbpwogLvDGVvAvqyThbsHgoSUKwtn`) with 1000 GAS from the committee account, as in §7.
@@ -29,17 +29,17 @@ From the folder with `wc.yml` (§7 of the Go recipe):
 ```bash
 neo-go contract deploy -r http://127.0.0.1:30333 --wallet-config wc.yml -a Nhfg3TbpwogLvDGVvAvqyThbsHgoSUKwtn -i /tmp/mydapp/contract/DemoToken/bin/sc/DemoToken.nef -m /tmp/mydapp/contract/DemoToken/bin/sc/DemoToken.manifest.json --force --await
 ```
-Prints `Contract: b7a0f617367a7e1a465db25c5fb835864579494d` (same deployer and NEF give the same hash). Mint 1000 DEMO (amounts in raw units, 8 decimals):
+Prints `Contract: 9514fd5c52910350a73061e4605dad5049aa3ed6` (same deployer and NEF give the same hash). Mint 1000 DEMO (amounts in raw units, 8 decimals):
 ```bash
-neo-go contract invokefunction -r http://127.0.0.1:30333 --wallet-config wc.yml -a Nhfg3TbpwogLvDGVvAvqyThbsHgoSUKwtn --force --await b7a0f617367a7e1a465db25c5fb835864579494d mint Nhfg3TbpwogLvDGVvAvqyThbsHgoSUKwtn 100000000000 -- Nhfg3TbpwogLvDGVvAvqyThbsHgoSUKwtn:CalledByEntry
+neo-go contract invokefunction -r http://127.0.0.1:30333 --wallet-config wc.yml -a Nhfg3TbpwogLvDGVvAvqyThbsHgoSUKwtn --force --await 9514fd5c52910350a73061e4605dad5049aa3ed6 mint Nhfg3TbpwogLvDGVvAvqyThbsHgoSUKwtn 100000000000 -- Nhfg3TbpwogLvDGVvAvqyThbsHgoSUKwtn:CalledByEntry
 ```
 
-**Measured (genesis policy, Huyao on):** deploy sysfee 10.03256817 + netfee 0.03685911 GAS; mint 0.06748426 + 0.00294911; the page's 1.5 DEMO transfer 0.06044666 + 0.00318911. Genesis policy executes ~30× dearer than MainNet (G18/G19).
+**Measured (genesis policy, Huyao on):** deploy sysfee 10.03256817 + netfee 0.03603911 GAS; mint 0.06748426 + 0.00294911; the page's 1.5 DEMO transfer 0.06044666 + 0.00318911. Genesis policy executes ~30× dearer than MainNet (G18/G19).
 
 **On TestNet:** follow `recipes/n3-testnet-deploy.md` (a deploy costs ≈ 10.0024 GAS; mint ≈ 0.0038 GAS, transfer ≈ 0.0035 GAS at MainNet-equal policy before Huyao). The current build is live at `0xd0f396d094bd56733ac27591fed9ce48410e8a6d` (no `verify` method), which `web/config.testnet-demo.json` uses. Don't use the older `0xd6df456c…d446` for anything that holds funds: it keeps the template's `Verify() => IsOwner()`, so its owner can sign as the contract.
 
 ## 5. The page
-Put the chain's magic, the contract hash and the RPC nodes in `web/config.json` (for the privnet: `56753`, `0xb7a0…494d`, `http://127.0.0.1:30333`). `rpc` takes one URL or a list; on a public network give several: every read fails over on a refused connection, timeout, 5xx or non-JSON reply, mid-session too (G181). Then:
+Put the chain's magic, the contract hash and the RPC nodes in `web/config.json` (for the privnet: `56753`, `0x9514…3ed6`, `http://127.0.0.1:30333`). `rpc` takes one URL or a list; on a public network give several: every read fails over on a refused connection, timeout, 5xx or non-JSON reply, mid-session too (G181). Then:
 ```bash
 cd /tmp/mydapp/web && python3 -m http.server 8000 --bind 127.0.0.1
 ```

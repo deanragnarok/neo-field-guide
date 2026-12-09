@@ -6,7 +6,8 @@ using System;
 using System.ComponentModel;
 using System.Numerics;
 
-// Examples from neo-devpack-dotnet master-n3 df72862d (PRs #2453, #2454, #2455), copied verbatim
+// Examples from neo-devpack-dotnet master-n3 df72862d (PRs #2453, #2454, #2455; the randomness page from
+// ad3100b1, which adds PR #2461), copied verbatim
 // by line range. Only what's marked "Added" is ours: owner storage and a method that uses the pause.
 namespace DocExamplesMerged
 {
@@ -119,7 +120,7 @@ public class SecureRandomContract : SmartContract
 }
 }
 
-// ---- docs/security/runtime-and-randomness.md (lines 191-244), verbatim
+// ---- docs/security/runtime-and-randomness.md (lines 191-239 at ad3100b1, after PR #2461), verbatim
 namespace DocExamplesMerged
 {
 public class Neo3RandomnessPatterns : SmartContract
@@ -158,18 +159,13 @@ public class Neo3RandomnessPatterns : SmartContract
     {
         ExecutionEngine.Assert(length > 0 && length <= 64, "Invalid length for random bytes");
         
-        // Generate base randomness
-        BigInteger baseRandom = GetSecureRandom();
-        ByteString baseBytes = (ByteString)baseRandom;
+        // Each call gives a new random value; hashing one gives 32 bytes
+        ByteString baseBytes = CryptoLib.Sha256((ByteString)GetSecureRandom());
         
-        // If we need more bytes, generate additional entropy
+        // If we need more bytes, draw a second value
         if (length > baseBytes.Length)
         {
-            // Generate additional entropy using different sources
-            var additionalEntropy = CryptoLib.Sha256(
-                baseBytes.Concat(Runtime.ExecutingScriptHash)
-            );
-            baseBytes = baseBytes.Concat(additionalEntropy);
+            baseBytes = baseBytes.Concat(CryptoLib.Sha256((ByteString)GetSecureRandom()));
         }
         
         // Return requested length

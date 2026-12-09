@@ -63,6 +63,9 @@ Rules:
   NEP17-BY-SYMBOL    medium  code that reads `getnep17balances` and picks a token by its symbol or name: NeoGo MainNet
                              nodes list fake tokens named "GAS" with 100,000,000 for every address; match `assethash`
                              (G185) (§5.5)
+  ITERATOR-SESSION-ONLY low  code that pages an iterator with `traverseiterator` and never handles the inline form
+                             (`truncated`) or reads in the VM (`invokescript` with `Iterator.Next`): most public N3 nodes
+                             have sessions off and return only the first 100 items (G186) (§5.5)
   JAVA-HASH-TOSTRING low     neow3j `Hash160/Hash256.toString()` compared as a string: 3.25+ adds `0x` and the
                              comparison breaks silently (G165)
 """
@@ -464,6 +467,21 @@ def check_by_symbol(path, rel: str, text: str):
         break
 
 
+# ---------- G186 ----------
+def check_iterator_session(path, rel: str, text: str):
+    if path.suffix == ".md" or TEST_ONLY.search(rel) or "traverseiterator" not in text.lower():
+        return
+    src = strip_comments(text, LANG_OF[path.suffix]) if path.suffix in LANG_OF else text
+    m = re.search(r"traverseiterator", src, re.I)
+    if not m or re.search(r"truncated|Iterator\.Next|System_Iterator_Next|SessionsDisabled|sessions? disabled", src, re.I):
+        return
+    yield Finding("ITERATOR-SESSION-ONLY", "low", str(path), line_of(src, m.start()),
+                  "reads an iterator only through RPC sessions (traverseiterator). Most public N3 nodes (COZ testnet1/2, "
+                  "mainnet2, NSPCC) have sessions off: no `session` in the result, only the first 100 items inline with "
+                  "`truncated: true` (G186). Handle the inline form and read the rest in the VM in windows, like "
+                  "templates/n3-rpc-iterator-client/iterate.py, or read a bounded list with one invokescript.")
+
+
 # ---------- G165 ----------
 JAVA_HASH_STR = re.compile(r"\b\w*(?:[Hh]ash|Hash160|Hash256)\w*(?:\([^()]*\))?\s*\.\s*toString\s*\(\s*\)\s*\.\s*equals(?:IgnoreCase)?\s*\("
                            r"|\.equals(?:IgnoreCase)?\s*\(\s*\w*(?:[Hh]ash)\w*(?:\([^()]*\))?\s*\.\s*toString\s*\(\s*\)\s*\)")
@@ -572,6 +590,7 @@ def check(paths):
             yield from check_neofs(f, text)
             yield from check_java_hash(f, text)
             yield from check_by_symbol(f, rel, text)
+            yield from check_iterator_session(f, rel, text)
 
 
 if __name__ == "__main__":

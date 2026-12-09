@@ -51,6 +51,10 @@ Default branch on the core repos is `master-n3`, not `master`.
 | 32 | Chain dump format | Accepted |
 | 33 | Application Authentication URI Scheme, `neoauth://` (open PR #222, see below) | Accepted |
 
+**Open drafts, not live (checked 2026-12-10 with `gh`; none is scheduled in a hardfork yet):**
+- **Native SmartAccount standard**, `neo-project/proposals` issue #242 (opened 2026-09-17). The N3 post-quantum account design (announced by a Neo core developer, Neo News Today 2026-12-05) builds on it: accounts would switch to quantum-resistant signatures while keeping their address. Needs a hardfork.
+- **Block header version 1** (leave the witness script out when the consensus is unchanged, from Iara on): NEP draft `proposals` PR #244, `neo` PR #4874, `neo-node` PR #1171 (all open, 2026-12-05/07). Matters to anyone who parses block headers (indexers, light clients, bridge relayers) once Iara is scheduled.
+
 ⚠️ **NEP-20** (wallet authentication) and **NEP-33** (dApp auth URI, `neoauth://`) are implemented by NeoLine and OneGate v2, but they **aren't in the proposals master branch**. **Located 2026-12-07:** master's README lists both as **Accepted** and links to open PRs: NEP-20 = PR #134, branch `authentication-scheme` (`nep-20.mediawiki`, head `d23eade`, 2026-04-03); NEP-33 = PR #222, branch `dapp-auth-uri-scheme` (head `66bf71d`, 2026-04-04). Implementations read: NeoLine v5.9.10 (`NeoNextClub/neoline`, NEP-20 layout since v5.9.7) and OneGate (`neoorder/OneGateApp`, `a03c17e` 2026-11-08). Details: `concepts/n3-dapp-wallets.md` §2, G8, G123.
 
 ---
@@ -89,6 +93,7 @@ Default branch on the core repos is `master-n3`, not `master`.
 | C# testing | `Neo.SmartContract.Testing` (devpack) | v3.11.3 (NuGet, checked 2026-12-09) | Active | Unit tests without deploying; gas snapshots; coverage. |
 | IntelliJ plugin | [wozko/intellij-neo](https://github.com/wozko/intellij-neo) | n/a | Unknown | Community plugin. |
 | Existing Neo MCP server | `@r3e/neo-n3-mcp` (r3e-network) | 1.7.3 docker tag | To evaluate | An agent tool for N3 RPC. Could become part of the agent's toolkit. |
+| n3-conform | [apeirs/n3-conform](https://github.com/apeirs/n3-conform) | n/a (last commit 2026-11-29) | To evaluate | Checks whether an N3 contract conforms to the NEPs it claims (manifest, bytecode, simulated transfers over public RPC; read-only, no dependencies). GrantShares proposal "n3-conform, Phase 1" (deeper NEP-11/NEP-24 checks, monthly MainNet report; NNT Week in Review 30 Nov–6 Dec). Checked 2026-12-10 with `gh`. |
 
 ## 5. Neo N3: wallets (dApp integration targets)
 
@@ -154,6 +159,7 @@ Built by **Bane Labs** (NGD + NSPCC + AxLabs). All repos are in the [bane-labs](
 | [bane-labs/neox-tpke-examples](https://github.com/bane-labs/neox-tpke-examples) | Anti-MEV example dApps | v1.0.5 | 2026-05-26 | Slow |
 | bane-labs/mpc, bane-labs/zk-dkg | DKG ceremony + ZK library (node internals) | n/a | n/a | Reference only |
 | [AxLabs/neox-bridge-devnet](https://github.com/AxLabs/neox-bridge-devnet) | **Local N3 + Neo X private network with the native bridge** | n/a | 2026-07-02 | Active. **Key for cross-chain testing.** |
+| Neo Bridge Indexer (AxLabs) | <https://indexer.xbridge.neo.org> (hosted, no public repo found 2026-12-10) | n/a | Live | Native bridge status: pause flags from contract state, relay health, message execution tracking (NNT Week in Review 30 Nov–6 Dec). Not used by the KB's scripts yet; useful to see whether a deposit/withdrawal is waiting on the relayer. |
 | [AxLabs/neo-serializer-evm](https://github.com/AxLabs/neo-serializer-evm) | Solidity lib to build N3 calls on-chain (used by Oracle Gateway) | n/a | n/a | To check |
 
 **General EVM tooling used with Neo X** (versions run 2026-11-23, `recipes/neox-foundry-erc721.md`):

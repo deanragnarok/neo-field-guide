@@ -19,7 +19,7 @@ Every check below has three parts. **Look for** says what to find in the code. *
    Exit code 1 means there is a high or medium finding. A finding that is right on purpose gets a `review-ok: <RULE> <reason>` comment on its line; the reason is required. These checks find the flaws this knowledge base has actually hit, quickly. They don't prove a contract safe.
 2. **C# only: compiler pass.** Run `dotnet tool run nccs <project>.csproj --security-analysis`. It prints `[SECURITY]` lines to stdout and doesn't change the exit code.
    - **Expect noise.** It reports read-only natives (Ledger, CryptoLib) before a storage write as reentrancy; only pure StdLib calls are exempt. `GAS`/`NEO` transfer and `ContractManagement` reports are real.
-   - **Ignore its `CheckWitness` advice for callbacks.** nccs 3.11.3 tells correctly guarded `onNEP17Payment`/`onNEP11Payment`/`onOracleResponse` to add `CheckWitness`, which is wrong (G74). Builds from `master-n3` since 2026-12-08 (PR #2452) check those three for a caller check instead, but an oracle callback with any other name still gets the `CheckWitness` advice (G158).
+   - **Ignore its `CheckWitness` advice for callbacks.** nccs 3.11.3 tells correctly guarded `onNEP17Payment`/`onNEP11Payment`/`onOracleResponse` to add `CheckWitness`, which is wrong (G74). Builds from `master-n3` (PR #2452, 2026-12-08; PR #2460, 2026-12-09) check those three, and an oracle callback under any constant name passed to `Oracle.Request`, for a caller check instead (G158). Not in a release yet.
    - **It misses things.** It doesn't flag `Verify() => CheckWitness(owner)` (G158).
    - Use it as a second list to read through, not as a verdict.
 3. **Manual pass.** Work through §1–§9 for the parts the project has. Read every public method with this question in mind: *who can call this, with what arguments, and what can they take?*
@@ -310,14 +310,17 @@ Severity used here:
   - Indexers and pages that take notifications from FAULTed transactions.
   - Confirmations based on a single node.
   - **Payment scripts that treat an RPC error after sending as "failed" and pay again**, or that retry by building a new transaction.
+  - Lists read through RPC iterator sessions only (`traverseiterator`): most public nodes have sessions off and return the first 100 items, so holders, owned tokens or candidates past 100 silently disappear.
 - **Why:**
   - NeoGo's app log of a FAULTed tx still lists its notifications (G142).
   - Public nodes differ (G111, G143), and they drop out for minutes (G181). On 2026-12-09 `check-event` exited 3 on a refused connection after a NeoFS deposit that had succeeded.
   - `neo-go wallet nep17 transfer` / `contract invokefunction` build a new transaction (new nonce) every run, so a retry pays twice.
+  - Public NeoGo nodes inline only 100 iterator items with `truncated: true`, and an in-VM read into one Array FAULTs past 2,048 stack items (G186).
 - **Test:**
   - Take notifications only from `vmstate == "HALT"` executions (`templates/indexer-transfers`).
   - A FAULTing transfer in the test run must leave no row.
   - Pages and scripts list several RPC nodes and fail over mid-session (`templates/n3-dapp-nep17` `rpcCall`, `n3_contract.py`).
+  - Iterator reads handle the inline `truncated` form and read the rest in the VM in windows (`templates/n3-rpc-iterator-client/iterate.py`).
   - After a send, "can't tell" stops the script (`check-event` exit 3) and never leads to a new payment. A retry re-sends the same signed transaction (`neo-go wallet sign` on the same `ctx.json`, G183).
 
 
@@ -488,12 +491,12 @@ The three Neo X templates pass the automated checks and have only owner powers t
 
 ---
 
-## 10. Sources (checked 2026-12-09)
+## 10. Sources (checked 2026-12-10)
 - **This knowledge base:**
-  - Gotchas G6, G7, G12, G18, G19, G21, G30, G33, G37, G41, G42, G43, G44, G55, G66, G71, G72, G73, G74, G77, G83, G90, G103, G108, G111, G112, G113, G115, G122, G123, G125, G126, G127, G128, G129, G132, G136, G141, G142, G143, G145, G146, G147, G151, G158, G159, G165, G167, G169, G170, G171, G172, G173, G175, G176, G177, G178, G180, G181, G182, G183, G184, G185
+  - Gotchas G6, G7, G12, G18, G19, G21, G30, G33, G37, G41, G42, G43, G44, G55, G66, G71, G72, G73, G74, G77, G83, G90, G103, G108, G111, G112, G113, G115, G122, G123, G125, G126, G127, G128, G129, G132, G136, G141, G142, G143, G145, G146, G147, G151, G158, G159, G165, G167, G169, G170, G171, G172, G173, G175, G176, G177, G178, G180, G181, G182, G183, G184, G185, G186
   - `token-standards.md` §7.
   - `csharp-contracts.md` §8.
-- **devpack v3.11.3** (`neo-project/neo-devpack-dotnet` tag `v3.11.3`, commit `9cc6a85`; the fixes on `master-n3` `df72862d` were checked 2026-12-09, G158/G159):
+- **devpack v3.11.3** (`neo-project/neo-devpack-dotnet` tag `v3.11.3`, commit `9cc6a85`; the fixes on `master-n3` were checked at `df72862d` on 2026-12-09 and `ad3100b1` on 2026-12-10, G158/G159):
   - `docs/security/` (11 files), `guidance/security-guide.md`, `guidance/PRODUCTION-DEPLOYMENT-GUIDE.md`.
   - `src/Neo.Compiler.CSharp/SecurityAnalyzer/`.
   - The 3.11.3 docs have wrong examples (G159): use their list of topics, not their code.
@@ -543,6 +546,7 @@ The three Neo X templates pass the automated checks and have only owner powers t
 | RESEND-ON-UNKNOWN / CHECK-EVENT-NO-BACKUPS | medium / low | `review_sends.py` (a new send after check-event didn't confirm; check-event with one node only, G181) | §5.5 |
 | UNKNOWN-AS-FAILED / RPC-SINGLE-NODE | medium / low | `review_web.py` (a page or game that calls a missing app log or receipt "failed"; a config with one RPC URL, G181) | §5.5 |
 | NEP17-BY-SYMBOL | medium | `review_web.py` (`getnep17balances` results matched by symbol or name, G185) | §5.5 |
+| ITERATOR-SESSION-ONLY | low | `review_web.py` (`traverseiterator` with no inline/`truncated` handling or in-VM read, G186) | §5.5 |
 | FEE-NO-STANDIN / FEE-HARDCODED | low | `review_web.py` (`calculatenetworkfee` without the stand-in signer; a fixed fee shown to the user, G182) | §5.4 |
 | WC-NO-NETWORK-CHECK | medium | `review_web.py` (WalletConnect `createConnection` with no network check, G136) | §5.4 |
 | JAVA-HASH-TOSTRING | low | `review_web.py` (a neow3j `Hash160.toString()` compared as a string, G165) | §4.1 |

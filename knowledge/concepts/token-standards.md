@@ -57,7 +57,7 @@ A `transfer` that returns `false` still **HALTs**: the transaction succeeds, fee
 | `tokens` | ✓ | optional | → Iterator of all tokenIds |
 | `properties` | ✓ | optional | `tokenId` → Map (metadata) |
 
-**Reading iterator results from a client** (`tokensOf`, `tokens`, divisible `ownerOf`): over RPC they come back as an iterator `session` + `id` that you page with `traverseiterator`, or inline, depending on the node; some public endpoints cache identical requests for ~2 s, so send a new JSON-RPC `id` on every `traverseiterator` call or every page looks like the first (G70). Use `templates/n3-rpc-iterator-client/iterate.py` (sessions, falling back to an in-VM unwrap).
+**Reading iterator results from a client** (`tokensOf`, `tokens`, divisible `ownerOf`): over RPC they come back as an iterator `session` + `id` that you page with `traverseiterator`, or inline, depending on the node: most public nodes have sessions off and inline only the first 100 items (`truncated`, G186); some public endpoints cache identical requests for ~2 s, so send a new JSON-RPC `id` on every `traverseiterator` call or every page looks like the first (G70). Use `templates/n3-rpc-iterator-client/iterate.py` (sessions, falling back to an in-VM read in windows).
 
 **Event:** `Transfer(from, to, amount, tokenId)`. Mint/burn use `null` like NEP-17. For non-divisible, `amount` is 1.
 **Receiver:** contracts must implement `onNEP11Payment(from, amount, tokenId, data)` or **NFT transfers to them fail**.

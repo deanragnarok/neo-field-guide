@@ -1,19 +1,20 @@
 # devpack security probes (G158, G159)
 
 Probes for `nccs --security-analysis` (G158) and the code examples in the devpack's security docs (G159).
-Two versions are covered: the latest release, **3.11.3**, and `neo-devpack-dotnet` **`master-n3` `df72862d`**,
-which has the fixes merged on 2026-12-08 (PRs #2452–#2457) and isn't released yet.
-Last run 2026-12-09 with .NET SDK 10.0.404 (the devpack repo pins 10.0.400); nccs / Neo.SmartContract.Testing 3.11.3 from NuGet.
+Three versions are covered: the latest release, **3.11.3**; `neo-devpack-dotnet` **`master-n3` `df72862d`**, which has the
+fixes merged on 2026-12-08 (PRs #2452–#2457); and **`master-n3` `ad3100b1`**, which adds PR #2460 (oracle callbacks with
+other names) and PR #2461 (`GetRandomBytes`), merged 2026-12-09. None of the fixes is in a release yet.
+Last run 2026-12-10 (`ad3100b1`; 3.11.3 and `df72862d` on 2026-12-09) with .NET SDK 10.0.404 (the devpack repo pins 10.0.400); nccs / Neo.SmartContract.Testing 3.11.3 from NuGet.
 
-| Project | What it shows | 3.11.3 | `master-n3` `df72862d` |
-|---|---|---|---|
-| `Probe` | Ledger, CryptoLib and GAS calls before a write | 3 reentrancy reports, framework locations | same |
-| `Probe2` | `onNEP17Payment`, `onOracleResponse` with correct caller checks | told to add CheckWitness | no report |
-| `Probe3` | the same callbacks without caller checks | callback check names only `onNEP17Payment`; both told to add CheckWitness | both named by the callback check |
-| `Probe4` | oracle callbacks with other names (`onPrice` guarded, `onRate` not) | both told to add CheckWitness | same |
-| `DocExamples` (+ `.Tests`) | the 3.11.3 doc examples (pause, commit-reveal, "secure" random, `int` wrap) | 4 tests show the bugs | n/a |
-| `SecureRandomVerbatim` | 3.11.3 `SecureRandomContract`, verbatim | doesn't compile (3 errors) | n/a |
-| `DocExamplesMerged` (+ `.Tests`) | the `master-n3` examples, copied verbatim by line range | 5 tests: pause persists, commit-reveal only takes the committed pair, `GetRandom` differs within a tx; `GetRandomBytes` FAULTs above 48 bytes | |
+| Project | What it shows | 3.11.3 | `master-n3` `df72862d` | `master-n3` `ad3100b1` |
+|---|---|---|---|---|
+| `Probe` | Ledger, CryptoLib and GAS calls before a write | 3 reentrancy reports, framework locations | same | same |
+| `Probe2` | `onNEP17Payment`, `onOracleResponse` with correct caller checks | told to add CheckWitness | no report | no report |
+| `Probe3` | the same callbacks without caller checks | callback check names only `onNEP17Payment`; both told to add CheckWitness | both named by the callback check | same |
+| `Probe4` | oracle callbacks with other names (`onPrice` guarded, `onRate` not) | both told to add CheckWitness | same | only `onRate`, named by the callback check |
+| `DocExamples` (+ `.Tests`) | the 3.11.3 doc examples (pause, commit-reveal, "secure" random, `int` wrap) | 4 tests show the bugs | n/a | n/a |
+| `SecureRandomVerbatim` | 3.11.3 `SecureRandomContract`, verbatim | doesn't compile (3 errors) | n/a | n/a |
+| `DocExamplesMerged` (+ `.Tests`) | the `master-n3` examples, copied verbatim by line range (the randomness page from `ad3100b1`) | n/a | pause persists, commit-reveal only takes the committed pair, `GetRandom` differs within a tx; `GetRandomBytes` FAULTed above 48 bytes | 5 tests pass: the same, and `GetRandomBytes` gives every length 1–64 |
 
 ```bash
 cd scripts/probes/devpack-security && dotnet tool restore

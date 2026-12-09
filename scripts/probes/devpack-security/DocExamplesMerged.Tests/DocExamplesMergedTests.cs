@@ -13,7 +13,8 @@ using Patterns = Neo.SmartContract.Testing.Neo3RandomnessPatterns;
 
 namespace DocExamplesMerged.Tests
 {
-    // The examples as fixed in neo-devpack-dotnet master-n3 df72862d (PRs #2453, #2454, #2455).
+    // The examples as fixed in neo-devpack-dotnet master-n3 df72862d (PRs #2453, #2454, #2455) and, for
+    // GetRandomBytes, ad3100b1 (PR #2461).
     [TestClass]
     public class DocExamplesMergedTests
     {
@@ -93,16 +94,19 @@ namespace DocExamplesMerged.Tests
             }
         }
 
-        // #2455 regression: GetRandomBytes still accepts up to 64, but GetRandom gives 16 bytes and one
-        // 32-byte hash is added, so any length above 48 FAULTs (the old hash-based version returned 64).
+        // GetRandomBytes as fixed by #2461 (ad3100b1): each GetRandom value is hashed (32 bytes) and a second one is
+        // drawn above 32, so every accepted length works. (At df72862d, after #2455, lengths 49-64 FAULTed.)
         [TestMethod]
-        public void GetRandomBytes_faults_above_48()
+        public void GetRandomBytes_every_length_up_to_64()
         {
             var c = engine.Deploy<Patterns>(Patterns.Nef, Patterns.Manifest);
-            foreach (int n in new[] { 8, 32, 48 })
-                Assert.AreEqual(n, c.GetRandomBytes(n)!.Length);
-            foreach (int n in new[] { 49, 64 })
+            for (int n = 1; n <= 64; n++)
+                Assert.AreEqual(n, c.GetRandomBytes(n)!.Length, $"length {n}");
+            foreach (int n in new[] { 0, 65 })
                 Assert.ThrowsExactly<TestException>(() => c.GetRandomBytes(n), $"length {n}");
+            // (Two separate calls are not compared: the TestEngine replays the same GetRandom sequence, G126.)
+            var a = c.GetRandomBytes(64)!;
+            Assert.IsFalse(a.Take(32).SequenceEqual(a.Skip(32)), "the two halves come from different values");
         }
     }
 }

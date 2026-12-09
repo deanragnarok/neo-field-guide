@@ -3,6 +3,7 @@ using Neo;
 using Neo.Json;
 using Neo.Network.P2P.Payloads;
 using Neo.Network.RPC;
+using Neo.SmartContract;
 using Neo.SmartContract.Native;
 using Neo.VM;
 using Neo.Wallets;
@@ -64,16 +65,17 @@ public sealed class N3Chain
     // Pattern 2: what does this player own? Count + the kinds (from NEP-11 properties) when the collection has them.
     public async Task<(BigInteger count, List<string> kinds)> ItemsOfAsync(string collection, string player, bool readKinds, int max = 50)
     {
-        UInt160 c = ToHash(collection), p = ToHash(player);
+        UInt160 c = ToHash(collection), p = ToHash(player), c0 = c;
         var bal = await InvokeRead(c, "balanceOf", Hash160Arg(p));
         BigInteger count = BigInteger.Parse(bal["stack"]![0]!["value"]!.AsString());
         var kinds = new List<string>();
         if (!readKinds || count == 0) return (count, kinds);
-        // tokensOf returns an iterator: page it with traverseiterator (needs RPC sessions, on by default in NeoGo and neo-cli).
-        var res = await InvokeRead(c, "tokensOf", Hash160Arg(p));
-        string session = res["session"]!.AsString(), id = res["stack"]![0]!["id"]!.AsString();
-        var items = (JArray)await Rpc.RpcSendAsync("traverseiterator", new JString(session), new JString(id), new JNumber(max));
-        try { await Rpc.RpcSendAsync("terminatesession", new JString(session)); } catch { /* best effort */ }
+        // tokensOf returns an iterator. Read up to `max` ids inside the VM with one invokescript, not with RPC sessions:
+        // public NeoGo nodes have sessions off and return only the first 100 items inline (G186), and a session lives
+        // on one node, which failover can't move.
+        var res = await Read(c => c.RpcSendAsync("invokescript", new JString(Convert.ToBase64String(TokensOfScript(c0, p, max)))));
+        if (res["state"]!.AsString() != "HALT") throw new InvalidOperationException($"tokensOf failed: {res["exception"]?.AsString()}");
+        var items = (JArray)res["stack"]![0]!["value"]!;
         foreach (var it in items)
         {
             var props = await InvokeRead(c, "properties", new JObject { ["type"] = "ByteArray", ["value"] = it!["value"]!.AsString() });
@@ -81,6 +83,24 @@ public sealed class N3Chain
                 if (Dec(kv!["key"]!["value"]!.AsString()) == "kind") kinds.Add(Dec(kv["value"]!["value"]!.AsString()));
         }
         return (count, kinds);
+    }
+
+    // collection.tokensOf(owner), then copy at most `max` items of the iterator into an Array, all in the VM
+    // (same loop as templates/n3-rpc-iterator-client/iterate.py). Keep `max` in the hundreds: the result Array
+    // counts against the VM's 2048 stack items.
+    public static byte[] TokensOfScript(UInt160 collection, UInt160 owner, int max)
+    {
+        using var sb = new ScriptBuilder();
+        sb.EmitDynamicCall(collection, "tokensOf", owner);       // [it]
+        sb.Emit(OpCode.NEWARRAY0); sb.Emit(OpCode.SWAP);         // [arr, it]
+        sb.EmitPush(max);                                       // [arr, it, n]
+        sb.Emit(OpCode.DUP); sb.Emit(OpCode.JMPIFNOT, [23]);     // loop: n == 0 -> done
+        sb.Emit(OpCode.OVER); sb.EmitSysCall(ApplicationEngine.System_Iterator_Next); sb.Emit(OpCode.JMPIFNOT, [15]);
+        sb.Emit(OpCode.OVER); sb.EmitSysCall(ApplicationEngine.System_Iterator_Value);   // [arr, it, n, id]
+        sb.Emit(OpCode.PUSH3); sb.Emit(OpCode.PICK); sb.Emit(OpCode.SWAP); sb.Emit(OpCode.APPEND);
+        sb.Emit(OpCode.DEC); sb.Emit(OpCode.JMP, [unchecked((byte)-22)]);
+        sb.Emit(OpCode.DROP); sb.Emit(OpCode.DROP);              // done: [arr]
+        return sb.ToArray();
     }
 
     static string Dec(string b64) => System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(b64));

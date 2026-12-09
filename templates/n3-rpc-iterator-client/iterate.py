@@ -108,11 +108,11 @@ def iterate_session(url, contract, method, args, page=100):
             pass
 
 
-# ---------------------------------------------------------------- strategy 2: in-VM unwrap
+# ---------------------------------------------------------------- strategy 2: in-VM unwrap, in windows
 
 OP = dict(PUSHINT8=0x00, PUSHINT16=0x01, PUSHINT32=0x02, PUSHINT64=0x03, PUSHINT128=0x04, PUSHT=0x08, PUSHF=0x09,
           PUSHDATA1=0x0C, PUSHDATA2=0x0D, PUSHM1=0x0F, PUSH0=0x10, JMP=0x22, JMPIFNOT=0x26, SYSCALL=0x41, DROP=0x45,
-          DUP=0x4A, PICK=0x4D, SWAP=0x50, PACK=0xC0, NEWARRAY0=0xC2, APPEND=0xCF)
+          DUP=0x4A, OVER=0x4B, PICK=0x4D, SWAP=0x50, DEC=0x9D, PACK=0xC0, NEWARRAY0=0xC2, APPEND=0xCF)
 
 
 def syscall(name):
@@ -151,33 +151,81 @@ def push_param(p):
     raise ValueError(f"unsupported param type {t}")
 
 
-def unwrap_script(contract, method, args):
-    """Same as C# ScriptBuilder.EmitDynamicCall + the loop in templates/n3-csharp-nep11 (G68)."""
-    s = b""
+def assemble(parts):
+    """parts: bytes, ("label", name) or (jump_opcode, name). Short jumps only (offset -128..127)."""
+    pos, labels, size = {}, {}, 0
+    for i, x in enumerate(parts):
+        if isinstance(x, tuple) and x[0] == "label":
+            labels[x[1]] = size
+        else:
+            pos[i] = size
+            size += 2 if isinstance(x, tuple) else len(x)
+    out = b""
+    for i, x in enumerate(parts):
+        if isinstance(x, tuple) and x[0] == "label":
+            continue
+        if isinstance(x, tuple):
+            off = labels[x[1]] - pos[i]
+            assert -128 <= off <= 127, "jump too far"
+            out += bytes([x[0], off & 0xFF])
+        else:
+            out += x
+    return out
+
+
+def window_script(contract, method, args, skip=0, take=500):
+    """Call the method, step over `skip` items, return an Array of the next <= `take` items.
+
+    Same idea as C# ScriptBuilder.EmitDynamicCall + the loop in templates/n3-csharp-nep11 (G68), but
+    bounded: one Array holding the whole iterator hits the VM's MaxStackSize (2048 stack items,
+    nested items included) after a few hundred items, so a long list is read in windows.
+    """
+    call = b""
     for p in reversed(args):
-        s += push_param(p)
-    s += push_int(len(args)) + bytes([OP["PACK"]])
-    s += push_int(15)                                  # CallFlags.All
-    s += push_bytes(method.encode())
-    s += push_bytes(bytes.fromhex(contract[2:] if contract.startswith("0x") else contract)[::-1])
-    s += syscall("System.Contract.Call")               # [it]
-    s += bytes([OP["NEWARRAY0"], OP["SWAP"]])          # [arr, it]
-    s += bytes([OP["DUP"]])                            # loop: [arr, it, it]
-    s += syscall("System.Iterator.Next")               # [arr, it, more]
-    s += bytes([OP["JMPIFNOT"], 14])                   # -> end
-    s += bytes([OP["DUP"]]) + syscall("System.Iterator.Value")  # [arr, it, val]
-    s += bytes([0x12, OP["PICK"], OP["SWAP"], OP["APPEND"]])     # PUSH2 PICK SWAP APPEND -> [arr, it]
-    s += bytes([OP["JMP"], (-18) & 0xFF])              # -> loop
-    s += bytes([OP["DROP"]])                           # end: [arr]
-    return s
+        call += push_param(p)
+    call += push_int(len(args)) + bytes([OP["PACK"]])
+    call += push_int(15)                                         # CallFlags.All
+    call += push_bytes(method.encode())
+    call += push_bytes(bytes.fromhex(contract[2:] if contract.startswith("0x") else contract)[::-1])
+    call += syscall("System.Contract.Call")                      # [it]
+    J, JN = OP["JMP"], OP["JMPIFNOT"]
+    return assemble([
+        call, push_int(skip),                                    # [it, k]
+        ("label", "skip"),
+        bytes([OP["DUP"]]), (JN, "skipped"),                     # k == 0 -> done skipping
+        bytes([OP["OVER"]]), syscall("System.Iterator.Next"), (JN, "skipped"),  # list ended early
+        bytes([OP["DEC"]]), (J, "skip"),
+        ("label", "skipped"),
+        bytes([OP["DROP"], OP["NEWARRAY0"], OP["SWAP"]]), push_int(take),       # [arr, it, n]
+        ("label", "loop"),
+        bytes([OP["DUP"]]), (JN, "done"),                        # window full
+        bytes([OP["OVER"]]), syscall("System.Iterator.Next"), (JN, "done"),
+        bytes([OP["OVER"]]), syscall("System.Iterator.Value"),   # [arr, it, n, val]
+        bytes([0x13, OP["PICK"], OP["SWAP"], OP["APPEND"]]),     # PUSH3 PICK SWAP APPEND -> [arr, it, n]
+        bytes([OP["DEC"]]), (J, "loop"),
+        ("label", "done"),
+        bytes([OP["DROP"], OP["DROP"]]),                         # [arr]
+    ])
 
 
-def iterate_vm(url, contract, method, args):
-    script = base64.b64encode(unwrap_script(contract, method, args)).decode()
-    res = rpc(url, "invokescript", [script])
-    if res.get("state") != "HALT":
-        raise RpcError(f"invokescript FAULT: {res.get('exception')} (gas {res.get('gasconsumed')})")
-    return res["stack"][0]["value"]
+def iterate_vm(url, contract, method, args, window=500):
+    """Read the whole iterator with one invokescript per window. Each call re-runs the method and
+    steps over the items already read, so the method must return the same order every time (storage
+    Find does). A window that hits MaxStackSize (big items) is halved and retried."""
+    out = []
+    while True:
+        script = base64.b64encode(window_script(contract, method, args, len(out), window)).decode()
+        res = rpc(url, "invokescript", [script])
+        if res.get("state") != "HALT":
+            exc = str(res.get("exception"))
+            if window > 1 and ("stack is too big" in exc or "MaxStackSize" in exc):
+                window //= 2
+                continue
+            raise RpcError(f"invokescript FAULT: {exc} (gas {res.get('gasconsumed')})")
+        chunk = res["stack"][0]["value"]
+        out.extend(chunk)
+        if len(chunk) < window:
+            return out
 
 
 def iterate(url, contract, method, args=(), mode="auto", page=100):
@@ -201,14 +249,17 @@ def selftest():
     assert syscall("System.Contract.Call") == bytes.fromhex("41627d5b52"), syscall("System.Contract.Call").hex()
     assert push_int(10000) == bytes.fromhex("011027")  # PUSHINT16 10000, from a neoxp policy-set tx
     assert push_int(15) == b"\x1f" and push_int(-1) == b"\x0f" and push_int(100000000000)[0] == OP["PUSHINT64"]
-    s = unwrap_script("0xef4073a0f2b305a38ec4050e4d3d28bc40ea63f5", "tokensOf",
-                      [{"type": "Hash160", "value": "0x" + "11" * 19 + "22"}])
+    s = window_script("0xef4073a0f2b305a38ec4050e4d3d28bc40ea63f5", "tokensOf",
+                      [{"type": "Hash160", "value": "0x" + "11" * 19 + "22"}], skip=1000, take=200)
     assert s[:2] == bytes([OP["PUSHDATA1"], 20]) and s[2] == 0x22, "Hash160 must be pushed little-endian"
-    loop = s.index(bytes([OP["NEWARRAY0"], OP["SWAP"]])) + 2       # DUP at loop start
-    jmpifnot = loop + 6
-    assert s[jmpifnot] == OP["JMPIFNOT"] and s[jmpifnot + s[jmpifnot + 1]] == OP["DROP"]
-    jmp = len(s) - 3
-    assert s[jmp] == OP["JMP"] and jmp - 18 == loop
+    assert push_int(1000) in s and push_int(200) in s
+    # every short jump lands on an instruction boundary inside the script
+    nxt, jumps = syscall("System.Iterator.Next"), [i for i in range(len(s) - 1) if s[i] in (OP["JMP"], OP["JMPIFNOT"])]
+    call_end = s.index(syscall("System.Contract.Call")) + 5
+    for i in [j for j in jumps if j >= call_end]:
+        t = i + int.from_bytes(s[i + 1:i + 2], "little", signed=True)
+        assert call_end <= t < len(s), (i, t)
+    assert s.endswith(bytes([OP["DROP"], OP["DROP"]])) and s.count(nxt) == 2
     print("selftest OK")
 
 
