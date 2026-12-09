@@ -213,6 +213,7 @@ def iterate_vm(url, contract, method, args, window=500):
     steps over the items already read, so the method must return the same order every time (storage
     Find does). A window that hits MaxStackSize (big items) is halved and retried."""
     out = []
+    start = rpc(url, "getblockcount", [])
     while True:
         script = base64.b64encode(window_script(contract, method, args, len(out), window)).decode()
         res = rpc(url, "invokescript", [script])
@@ -225,6 +226,10 @@ def iterate_vm(url, contract, method, args, window=500):
         chunk = res["stack"][0]["value"]
         out.extend(chunk)
         if len(chunk) < window:
+            if rpc(url, "getblockcount", []) != start:
+                # Each window ran at the then-current block: a list that changed in between can skip or
+                # repeat items. Fine for display; for payouts or snapshots read again (or use an indexer).
+                sys.stderr.write("iterate: new block(s) during the read; the list may have changed between windows\n")
             return out
 
 
