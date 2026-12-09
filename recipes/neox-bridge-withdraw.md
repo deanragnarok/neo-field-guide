@@ -2,7 +2,7 @@
 
 **Status:** ✅ Tested 2026-11-24 up to the Neo X transaction: live T4 simulation (all revert paths) and a real `withdrawNative` on an Anvil fork of T4. **Real T4 send ✅ 2026-12-03** (`--keystore`, §5), but the T4 → N3 TestNet relay didn't deliver within 47 min. The N3 side (crediting, byte order, contract claims) is run-verified on the local devnet: `recipes/neox-bridge-devnet.md`.
 **Tested on:** macOS arm64 · Node 24 · viem **2.58.4** · @cityofzion/neon-core **5.10.1** · tsx 4.23.15 · TypeScript 7.0.2 · Foundry 1.10.0 (Anvil, cast) · neo-go v0.123.0 (address cross-check only).
-**Automated check:** `bash scripts/verify_bridge_withdraw.sh` (15 checks, ~35 s after npm downloads; needs internet).
+**Automated check:** `bash scripts/verify_bridge_withdraw.sh` (~35 s after npm downloads; needs internet).
 **Template:** `templates/neox-bridge-withdraw-cli/`. Background: `knowledge/concepts/bridge.md` §4, §4a.
 
 ## 1. Install
@@ -35,7 +35,7 @@ The printed `cast send` flags were checked on an Anvil T4 fork (`--unlocked --fr
 | Input | Result |
 |---|---|
 | `--amount 0.123456789123` | rounded to 0.12345678, simulate OK |
-| same with `--no-round` | `InvalidAmount()` (G44, now confirmed live) |
+| same with `--no-round` | `InvalidAmount()` (G44, confirmed live) |
 | `--amount 0.05` | `AmountBelowMinAmount(1e17, 5e16)` |
 | `--amount 200000` | `AmountExceedsMaxAmount(1e23, 2e23)` |
 | `--max-fee 0.005` | `MaxFeeExceeded(5e15, 1e16)` |

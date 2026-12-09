@@ -336,7 +336,7 @@ async function send(ev) {
     );
     setStatus(`Sent ${txid}. Waiting for a block…`, "pending");
     const appLog = await waitForAppLog(txid);
-    if (!appLog) return setStatus(`No application log for ${txid} after 60 s. Check an explorer.`, "error");
+    if (!appLog) return setStatus(`Outcome unknown: no node has the application log for ${txid} after 60 s. Don't send again: it may still be included. Check the txid in an explorer; only once its ValidUntilBlock has passed without it is it safe to send again (G181).`, "unknown");
     const res = checkTransfer(appLog, state.cfg.contract, state.account, to, raw);
     if (!res.ok) return setStatus(`Transfer failed: ${res.reason}`, "error");
     for (const t of transferEvents(appLog, state.cfg.contract)) addEvent({ ...t, asset: state.cfg.contract, txid, time: new Date() });

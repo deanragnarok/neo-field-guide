@@ -6,12 +6,12 @@ A complete small dApp: a C# NEP-17 token, and a static web page that connects a 
 
 | Check | Result |
 |---|---|
-| Contract build + `dotnet test` (devpack/Testing **3.11.3**, `Nep17Tests<T>` + 6 own tests) | ✅ 2026-12-03 (.NET SDK 11 + `DOTNET_ROLL_FORWARD=Major`, G24); **2026-12-07** after removing the owner `verify` (new tests: no `verify` in the ABI, nothing can be minted or sent to the contract's own address). With `Verify() => IsOwner()` put back, `Nobody_can_sign_as_the_contract` fails |
+| Contract build + `dotnet test` (devpack/Testing **3.11.3**, `Nep17Tests<T>` + 6 own tests) | ✅ 2026-12-07 (.NET SDK 11 + `DOTNET_ROLL_FORWARD=Major`, G24), incl. tests that the ABI has no `verify` and that nothing can be minted or sent to the contract's own address. With `Verify() => IsOwner()` put back, `Nobody_can_sign_as_the_contract` fails |
 | Page helpers `node --test test/nep17.test.mjs` (address/hash vectors from `neo-go util convert`) | ✅ Node 24.22 (incl. history shapes from C# and NeoGo TestNet nodes, G111) |
-| End to end on a NeoGo v0.124.0 privnet: deploy, mint, page in headless Chromium with a mock NEP-21 wallet signing via neon-dappkit 1.0.0 (Playwright 1.65.2) | ✅ 2026-12-03: page checks + on-chain balances and tx shape; **after the G111 fix** also self-transfers, an RPC that leaves transfers out, a GAS page with fee rows; 2026-12-07: all steps pass again, plus `invokecontractverify` with the owner as signer → "Invalid verification function" (nobody can witness as the contract) |
+| End to end on a NeoGo v0.124.0 privnet: deploy, mint, page in headless Chromium with a mock NEP-21 wallet signing via neon-dappkit 1.0.0 (Playwright 1.65.2) | ✅ 2026-12-07: page checks + on-chain balances and tx shape, self-transfers, an RPC that leaves transfers out, a GAS page with fee rows (G111), and `invokecontractverify` with the owner as signer → "Invalid verification function" (nobody can witness as the contract) |
 | WalletConnect over the real relay with a scripted wallet on CoZ's wallet SDK 4.4.2 (what Neon builds on); dApp SDK 3.3.4 on sign-client 2.26.1 | ✅ 2026-12-07 (`scripts/verify_dapp_nep17.sh` step 4b; on-screen QR decodes to the URI, network guard both ways, cancel, 1.5 DEMO transfer, over-balance FAULT, reload restore, disconnect from either side, rejected session). The NEP-21 e2e also checks: no project ID → WalletConnect not offered |
 | Real WalletConnect wallet (Neon on a phone, TestNet) | ✅ 2026-12-07: QR pairing, 0.00000001 GAS self-send, tx `0xacdc78931ac8e609d3c5c4eaef75d5669dc6b468e78d568a9bb25de90175b861` |
-| Real wallet (NeoLine in Chrome, TestNet, GAS) | ✅ 2026-12-03 (NeoLine 5.9.10): connect, balance, info, 0.00000001 GAS self-send, cancel. History after a refresh was wrong on COZ `testnet1` → G111 fix; fixed page checked read-only against TestNet (NSPCC NeoGo 0.124.0 and a C# 3.11.3 seed) with the same address |
+| Real wallet (NeoLine in Chrome, TestNet, GAS) | ✅ 2026-12-03 (NeoLine 5.9.10): connect, balance, info, 0.00000001 GAS self-send, cancel. History for nodes that leave transfers out (G111) checked read-only against TestNet (NSPCC NeoGo 0.124.0 and a C# 3.11.3 seed) with the same address |
 
 Re-run everything: `bash scripts/verify_dapp_nep17.sh` (~2 min after the first npm/Chromium download). Step by step: `recipes/n3-dapp-nep17.md`.
 
@@ -19,7 +19,7 @@ Re-run everything: `bash scripts/verify_dapp_nep17.sh` (~2 min after the first n
 ```
 contract/DemoToken.sln
 contract/.config/dotnet-tools.json   nccs 3.11.3 (keep in step with the packages, G25)
-contract/DemoToken/DemoToken.cs      the token: `dotnet new neocontractnep17` 3.11.3, symbol DEMO, 8 decimals, owner mint, holder burn (owner burn of any balance removed after a security review); the template's owner `Verify` removed
+contract/DemoToken/DemoToken.cs      the token: `dotnet new neocontractnep17` 3.11.3, symbol DEMO, 8 decimals, owner mint, holder burn only (no owner burn: the owner can't take anyone's balance); no `Verify` (the devpack template's owner `Verify` lets the owner sign as the contract)
 contract/DemoToken.UnitTests/        Nep17Tests<T> + owner/transfer tests + nobody signs for the contract (Testing 3.11.3, MSTest 4.4.1)
 web/index.html, style.css            the page (no build step, no npm packages)
 web/app.js                           wallet connection, reads, transfer, confirmation, history

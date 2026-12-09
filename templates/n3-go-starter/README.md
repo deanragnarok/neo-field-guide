@@ -4,7 +4,7 @@ Minimal NeoGo contract: owner recorded at deploy (from the tx sender, G53), owne
 
 | Status | Detail |
 |---|---|
-| ✅ Compiles | `neo-go contract compile`, NeoGo v0.123.0 (built with `go install`), Go 1.27.4, macOS arm64, 2026-11-19; **NeoGo v0.124.0, 2026-12-02** (same 313-byte NEF size, tests pass, Neo-Express deploy passes) |
+| ✅ Compiles | `neo-go contract compile`, NeoGo **v0.124.0** (built with `go install`), Go 1.27.4, macOS arm64, 2026-12-02: 313-byte NEF, Neo-Express deploy passes |
 | ✅ Tests | 4 tests pass, contract coverage 96.8% (`neotest`, same run) |
 | ✅ Automated | `scripts/verify_go.sh` (also re-checks the G51/G52 compiler behaviour) |
 

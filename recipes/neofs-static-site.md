@@ -3,7 +3,7 @@
 **Status:** ✅ Tested end to end 2026-12-09 on NeoFS TestNet with `scripts/verify_neofs_site.sh` (deploy, headless Chromium through the public gateway, re-deploy, two sites in one container, anonymous writes refused, reverse proxy).
 **Tested with:** `neofs-cli` v0.59.0 (built from `nspcc-dev/neofs-node` tag v0.59.0, prints `Version: dev`), neo-go v0.124.0 (deposit), REST gateway `https://rest.t5.fs.neo.org` (`neofs-rest-gw` v0.21.0 behind nginx), storage nodes st1–st4.t5 (neofs-node 0.59.0), Node 24.22.3, Playwright 1.65.2 (Chromium headless shell).
 **Files:** `scripts/neofs_site_deploy.sh` (deploy a folder), `templates/neofs-static-site/` (example site, Chromium checker, reverse proxy, offline test).
-> **A dApp that connects a wallet must not be served from the gateway URL.** Every site on a gateway shares its origin, and wallets remember approvals per origin or hostname, so other people's pages on the gateway would inherit your users' wallet connection (G177, security review §8.5). Serve such a dApp from your own domain (step 6). The gateway URL is fine for a site without a wallet.
+> **A dApp that connects a wallet must not be served from the gateway URL.** Every site on a gateway shares its origin, and wallets remember approvals per origin or hostname, so other people's pages on the gateway would inherit your users' wallet connection (G177, security review §8.5). Serve such a dApp from your own domain (step 6). The gateway URL is fine for a site without a wallet. The one exception is a TestNet-only demo for test accounts, with every page marked (`<meta name="neo-demo" content="testnet">` plus a visible "TestNet demo: connect a test wallet account only" banner) and no MainNet config (security review §8.5; `scripts/neofs_demos_build.py` adds the marks).
 
 **Background:** `knowledge/concepts/n3-services.md` §3 (*Static websites*). **Gotchas:** G176, G177, G178, G179, G180; also G108 (eACL), G147 (fees), G110 (12-decimal units).
 
@@ -19,12 +19,14 @@ So the site's address is that URL with `index.html`, and ordinary relative links
 ## 1. Fund NeoFS (N3 side)
 A container costs **0.035 GAS** from your NeoFS balance (G147). Deposit a little more than that, exactly as in `recipes/neofs-testnet-cli.md` §1 (contract address from the chain, `Deposit` event checked):
 ```bash
-R=https://rpc.t5.n3.nspcc.ru:20331
-TO="$(python3 scripts/n3_contract.py address $R 0x3c3f4b84773ef0141576e48c3ff60e5078235891)"   # NZAUkYbJ1Cb2HrNmwZ1pg9xYHBhm2FgtKV
+RPCS=https://rpc.t5.n3.nspcc.ru:20331,https://n3seed1.ngd.network:20332,https://testnet1.neo.coz.io:443   # helpers fail over between these (G181)
+R=${RPCS%%,*}   # neo-go takes one node; if it refuses connections, pick the next one
+TO="$(python3 scripts/n3_contract.py address "$RPCS" 0x3c3f4b84773ef0141576e48c3ff60e5078235891)"   # NZAUkYbJ1Cb2HrNmwZ1pg9xYHBhm2FgtKV
 neo-go wallet nep17 transfer -r $R --wallet-config ~/.neo-go/wallets/neofs-account.yml --from <address> --to "$TO" --token GAS --amount 0.04 --force --await | tee deposit.log
-python3 scripts/n3_contract.py check-event $R "$(grep -Eo '^[0-9a-f]{64}' deposit.log | head -1)" 0x3c3f4b84773ef0141576e48c3ff60e5078235891 Deposit   # ok: Deposit
+python3 scripts/n3_contract.py check-event "$RPCS" "$(grep -Eo '^[0-9a-f]{64}' deposit.log | head -1)" 0x3c3f4b84773ef0141576e48c3ff60e5078235891 Deposit   # ok: Deposit; exit 3 = unknown
 curl -s https://rest.t5.fs.neo.org/v1/accounting/balance/<address>     # precision 12
 ```
+**If the outcome is unclear, don't run the deposit again.** A connection error after neo-go sent, an `--await` that times out, or check-event exit 3 all mean *unknown*, not failed: a re-run builds a new transaction and pays twice (G181). Look the txid up with `check-event "$RPCS" …` (or `getapplicationlog` on another node) and send again only after the tx's ValidUntilBlock has passed with no node holding it. For a send you may have to retry, build it with `scripts/n3_multicall.py` first (`recipes/n3-neogo-multicall.md`): the hash is known before sending, and re-running `neo-go wallet sign` on the same `ctx.json` re-sends the same transaction.
 Run 2026-12-09: tx `0x13b81884c1c42bc368b06156d69d677f3314b0ded9d31c8d8906a4f1c4bca752`, 0.04 GAS + 0.00194 GAS fees; the FS chain credited 40,000,000,000 (0.04 GAS) within a minute.
 
 ## 2. Create the container (public read, writes only by you)
@@ -56,7 +58,7 @@ For each file the script runs `neofs-cli object put` with `--attributes "FilePat
 - deletes **only this site's** earlier objects (`SiteName` = `--site`, older `SiteDeploy`), **only after every upload succeeded** (G178). Until then the gateway already serves the newer objects (newest `Timestamp` wins), so visitors never see a half-deployed site, and a failed upload leaves the old deploy untouched. Other sites in the container, and files you uploaded by hand, are never deleted (G180);
 - refuses to start if one of its paths already belongs to another site or a hand-uploaded file, because the newer upload would hide it (G180). Put each site in its own folder with `--prefix <folder>`;
 - options: `--prefix`, `--rpc`, `--gateway`, `--index`, `--lifetime <epochs>` (objects expire by themselves), `--keep-old`, `--dry-run` (lists files and types, needs no wallet);
-- other modes: `--list` (every served object with its site and deploy), `--undeploy` (delete one site's objects), `--adopt-legacy` (once, for a site deployed by an earlier version of the script that set no `SiteName`: it takes over the untagged objects at the paths it uploads).
+- other modes: `--list` (every served object with its site and deploy), `--undeploy` (delete one site's objects), `--adopt-legacy` (once, for a site whose objects have no `SiteName`, deployed by a copy of the script without `--site`: it takes over the untagged objects at the paths it uploads).
 
 **Several sites in one container** (checked 2026-12-09, `scripts/verify_neofs_site.sh` step 4b):
 ```bash

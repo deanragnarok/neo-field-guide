@@ -1,6 +1,6 @@
 # Recipe: C# oracle contract on Neo-Express
 
-**Status:** ✅ Tested end to end, 2026-12-09 (2 runs, identical fees): all steps pass, response fees as in the table below.
+**Status:** ✅ Tested end to end, 2026-12-09: all steps pass, response fees as in the table below.
 **Tested on:** macOS arm64 · .NET SDK 11.0.100 (nccs with `DOTNET_ROLL_FORWARD=Major`, G24) · devpack packages + `nccs` **3.11.3** · Neo.Express **3.11.3** (local tool, node `/Neo:3.11.3/`, Huyao on).
 **Automated check:** `bash scripts/verify_oracle_neoxp.sh` runs every step below in a temp folder (2–3 min, no internet needed after NuGet).
 **Starts from:** `scripts/probes/csharp-oracle/` (request + callback + `last()` reader). Chain basics: `recipes/n3-neoexpress-deploy.md`. Concepts: `knowledge/concepts/n3-services.md` §1.
@@ -67,7 +67,7 @@ Check it's really there (G58): `dotnet neoxp contract list -i chain.neo-express`
 ```bash
 dotnet neoxp contract run OracleProbeCs request https://api.github.com/repos/nspcc-dev/neo-go '$.name' 100000000 -a alice -i chain.neo-express
 ```
-`100000000` = 1 GAS for the response. With the minimum (0.1 GAS) the callback FAULTs at Neo-Express's default genesis fees (G72).
+Run it with `--results` first: `contract run` sends even when its test run FAULTs and exits 0 (G172). `100000000` = 1 GAS for the response. With the minimum (0.1 GAS) the callback FAULTs at Neo-Express's default genesis fees (G72).
 ```bash
 dotnet neoxp oracle requests -i chain.neo-express
 ```

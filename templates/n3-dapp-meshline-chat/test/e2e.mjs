@@ -1,14 +1,15 @@
 // Headless e2e for the Meshline chat page: two Chromium profiles (alice, bob) with stand-in NEP-21 wallets.
 // Each wallet's signMessage(base64, account, { isBase64Encoded: true }) is signed in Node by the SDK's
 // Nep6AccountSigner over the decoded bytes (what NeoLine 5.9's SignMessageV3 does, G154), using two of your
-// own throwaway N3 accounts (keys never leave the SDK object, never printed). Never use shared public test
-// accounts: their device lists fill up (G166).
+// own throwaway N3 accounts made only for this, never funded (wallet-config.mjs refuses a funded one; this is the
+// named exception in SKILL.md's headless-test rule). The keys are decrypted into this process and never printed.
+// Never use shared public test accounts: their device lists fill up (G166).
 // Each account keeps one device: alice and bob use persistent browser profiles in $MESHLINE_PROFILES
 // (default ./.profiles), which hold the device keys and store (IndexedDB). Keep that folder and the port
 // between runs: IndexedDB belongs to the origin, so another PORT is another device.
 // Talks to the real MainNet registry (read-only) and its public relay. Sends no transactions.
 // Usage: MESHLINE_WALLET_A=<a.yml> MESHLINE_WALLET_B=<b.yml> node e2e.mjs
-//   MESHLINE_WALLET_A/B: neo-go --wallet-config files (Path + Password), read only by path.
+//   MESHLINE_WALLET_A/B: neo-go --wallet-config files (Path + Password), passed by path; the loader reads them.
 //   Serves ../web on 127.0.0.1:$PORT (default 8013).
 import { chromium } from "playwright";
 import { readFile, mkdir } from "node:fs/promises";

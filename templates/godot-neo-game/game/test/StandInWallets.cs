@@ -1,6 +1,7 @@
 // Stand-in wallets for headless runs ONLY (excluded from exported release builds, see NeoGame.csproj).
-// N3: a NEP-6 wallet file the operator points to (env), e.g. NeoGo's PUBLIC test wallet on a local chain or
-// for TestNet page tests (SKILL.md rule: public test account only, never a real key).
+// N3: only NeoGo's PUBLIC test accounts, whose keys are published in the neo-go repo (.docker/wallets): on N3 TestNet
+// only Nhfg3… (SKILL.md headless-test rule), on a local private network also the other published accounts. Any other
+// account, and MainNet, is refused before the wallet file is opened, so this code never decrypts a real key.
 // Neo X: Anvil's published dev key (local only) or a Foundry keystore through `cast` (--password-file, key never read).
 using System.Diagnostics;
 using System.Numerics;
@@ -21,8 +22,16 @@ public sealed class N3FileWallet : IN3Wallet
     readonly N3Chain chain;
     public string Address { get; }
 
+    public const string PublicTestAccount = "Nhfg3TbpwogLvDGVvAvqyThbsHgoSUKwtn";   // NeoGo wallet1.json / wallet1_solo.json
+    static readonly string[] PrivnetOnly = ["NMUedC8TSV2rE17wGguSvPk9XcmHSaT275", "NdypBhqkz2CMMnwxBgvoC9X2XjKF5axgKo"];   // wallet2, wallet3
+    const uint MainNet = 860833102, TestNet = 894710606;
+
     public N3FileWallet(N3Chain chain, string walletPath, string password, string address)
     {
+        bool allowed = chain.Network != MainNet
+            && (address == PublicTestAccount || (chain.Network != TestNet && PrivnetOnly.Contains(address)));
+        if (!allowed)
+            throw new ArgumentException($"the stand-in wallet signs only for NeoGo's public test accounts ({PublicTestAccount} on TestNet), never on MainNet; refused {address} on network {chain.Network}");
         this.chain = chain;
         var w = new NEP6Wallet(walletPath, password, chain.Settings);
         var acct = w.GetAccount(address.ToScriptHash(0x35)) ?? throw new ArgumentException("account not in wallet");

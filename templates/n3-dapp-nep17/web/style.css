@@ -11,6 +11,7 @@ table { border-collapse: collapse; width: 100%; font-size: 13px; }
 th, td { text-align: left; padding: .3rem .4rem; border-bottom: 1px solid #e5e5e5; }
 #status[data-state="ok"] { color: #1a7f37; } #status[data-state="error"] { color: #b42318; }
 #status[data-state="pending"] { color: #9a6700; }
+#status[data-state="unknown"] { color: #9a6700; font-weight: 600; }
 .wc { border: 1px solid #ddd; border-radius: 8px; padding: .75rem 1rem; margin-top: .75rem; max-width: 26rem; }
 #wcQr svg { width: 280px; height: 280px; display: block; margin: .5rem 0; background: #fff; }
 #wcUri { min-width: 0; flex: 1; font-size: 11px; }

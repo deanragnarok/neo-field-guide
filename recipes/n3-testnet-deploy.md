@@ -1,6 +1,6 @@
 # Recipe: deploy and call an N3 contract on TestNet from an agent (neo-go CLI)
 
-**Status:** ✅ Tested 2026-12-03 (macOS arm64), unattended, **3 runs** of `bash scripts/verify_testnet_deploy.sh` (run 1 deployed, then failed on a script bug before signing anything else; runs 2 and 3 passed in full). **Run 4 on 2026-12-04, after Huyao** (heights 21,584,078–101; no redeploy) passed in full with the same tools; its costs are in the table. Tools: neo-go **v0.124.0** (`go install`), .NET SDK 11.0.100 (`DOTNET_ROLL_FORWARD=Major`, G24), devpack/Testing **3.11.3**. Network: **N3 TestNet T5** (magic 894710606), heights 21,550,542–21,550,602, runs 1–3 **before Huyao**, run 4 after it (TestNet fork height 21,560,000, live 2026-12-03 17:46:56 UTC; G69). RPC for sending: NSPCC `https://rpc.t5.n3.nspcc.ru:20331` (NeoGo 0.124.0); cross-check: `http://seed1t5.neo.org:20332` (C# Neo 3.11.3).
+**Status:** ✅ Tested 2026-12-03 (macOS arm64), unattended, with `bash scripts/verify_testnet_deploy.sh` **before Huyao** (heights 21,550,542–21,550,602), and again 2026-12-04 **after Huyao** (heights 21,584,078–101, same contract, no redeploy); both sets of costs are in the table. Tools: neo-go **v0.124.0** (`go install`), .NET SDK 11.0.100 (`DOTNET_ROLL_FORWARD=Major`, G24), devpack/Testing **3.11.3**. Network: **N3 TestNet T5** (magic 894710606; Huyao fork height 21,560,000, live 2026-12-03 17:46:56 UTC; G69). RPC for sending: NSPCC `https://rpc.t5.n3.nspcc.ru:20331` (NeoGo 0.124.0); cross-check: `http://seed1t5.neo.org:20332` (C# Neo 3.11.3).
 **Task it answers:** "deploy my contract to TestNet and call it", unattended, with a wallet the agent may sign with but must never read.
 **A deploy is never sent on its own:** when the contract isn't on TestNet yet (first run, or the template changed, so the hash changed), `verify_testnet_deploy.sh` prints the estimated cost (≈ 10.0006 GAS system fee + ≈ 0.001 GAS network fee on 2026-12-08) and stops with exit code 3. Re-run with `DEPLOY=1` to deploy.
 **Code:** the contract is `templates/n3-dapp-nep17` (DemoToken, C# NEP-17, owner-only mint); `scripts/verify_testnet_deploy.sh` does every step below; `scripts/probes/n3-testnet/n3rpc.py` is the read-only RPC helper it uses (stdlib, fresh request id per call, G70).
@@ -46,9 +46,10 @@ Then:
 ```bash
 neo-go contract deploy -r https://rpc.t5.n3.nspcc.ru:20331 --wallet-config ~/.neo-go/wallets/n3-account.yml -a <deployer address> -i DemoToken/bin/sc/DemoToken.nef -m DemoToken/bin/sc/DemoToken.manifest.json --force --await
 ```
+Any node from G181's list works for `-r`; use one that answers `getversion` with magic 894710606.
 **Flags go before the positional arguments** (G112). `--force` skips the confirmation prompt **and ignores a FAULTing test run**, so only use it after your own test run HALTed. `--await` waits for the block and prints `VMState: HALT` and `Contract: <hash>`.
 
-**Result 2026-12-03:** contract **`0xd6df456ceba6ce48ba9168489999e8da86afd446`** (DemoToken, id 7737, NEF checksum 2237466314), deploy tx **`0x9d0ac684c96ad1def745b46af7799ea3ff1a4ec837043987b57a2553b7162a90`**, block 21,550,546: sysfee **10.00132909** + netfee **0.00105104** = **10.00238013 GAS**. The contract's owner is the deployer (`getOwner` stack bytes `DOqLqT9BjsccviywA0510gMR1AY=` = `0x06d41103…ea0c` reversed, G12/G71).
+**Result 2026-12-03:** ⚠️ this run deployed an earlier build that still had the template's `Verify() => IsOwner()` (its owner can sign as the contract and move anything at its address), so don't use it for anything that holds funds; the current build without `verify` is `0xd0f396d094bd56733ac27591fed9ce48410e8a6d` (`templates/n3-dapp-nep17/web/config.testnet-demo.json`). Contract **`0xd6df456ceba6ce48ba9168489999e8da86afd446`** (DemoToken, id 7737, NEF checksum 2237466314), deploy tx **`0x9d0ac684c96ad1def745b46af7799ea3ff1a4ec837043987b57a2553b7162a90`**, block 21,550,546: sysfee **10.00132909** + netfee **0.00105104** = **10.00238013 GAS**. The contract's owner is the deployer (`getOwner` stack bytes `DOqLqT9BjsccviywA0510gMR1AY=` = `0x06d41103…ea0c` reversed, G12/G71).
 
 ## 5. Call it: test-run, send, check
 For every state-changing call: (a) test-run with RPC `invokefunction` and the signer; (b) send with `neo-go contract invokefunction`; (c) read the app log and check `vmstate` **and** the return value **and** the `Transfer` event (G30: a failed NEP-17 transfer HALTs with `false`).
@@ -60,25 +61,26 @@ neo-go contract invokefunction -r https://rpc.t5.n3.nspcc.ru:20331 --wallet-conf
 ```
 Amounts are raw units (8 decimals: 100000000000 = 1000 DEMO). Addresses are taken as Hash160; `nil` is the `data` argument (Any/null). The signer after `--` uses `CalledByEntry` (the narrowest scope that works for a direct call; never `Global`). (`neo-go wallet nep17 transfer` is the exception to the return-value check: its script ends with `ASSERT`, so the stack is empty on HALT and HALT means `true`; check HALT + the `Transfer` event, G30.)
 
+**If the outcome is unclear, don't run the deploy, mint or transfer again.** A connection error after neo-go sent, an `--await` that times out, or check-event exit 3 all mean *unknown*, not failed: a re-run builds a new transaction and pays twice (G181). Look the txid up with `python3 scripts/n3_contract.py check-event <rpc1>,<rpc2> <txid> <contract>` (or `getapplicationlog` on another node) and send again only after the tx's ValidUntilBlock has passed with no node holding it. For a send you may have to retry, build it with `scripts/n3_multicall.py` first (`recipes/n3-neogo-multicall.md`): the hash is known before sending, and re-running `neo-go wallet sign` on the same `ctx.json` re-sends the same transaction.
+
 **Free checks run before the real calls (test runs, nothing sent):** `symbol` = `DEMO`, `decimals` = 8; `mint` with another signer → `FAULT … No Authorization!`; `transfer` of balance + 1 → `HALT` with `false` (the G30 trap a wallet's `abortOnFail` turns into a FAULT).
 
 **Results** (each HALT, return value checked, `Transfer` event present, and the **same app log on the C# node** `seed1t5`, compared field by field):
 
-| Call | Run | Tx | sysfee + netfee (GAS) |
+| Call | Conditions | Tx | sysfee + netfee (GAS) |
 |---|---|---|---|
-| mint 1000 DEMO to the owner | 2 | `0xa2d26eced1d131f9890a58975a05b84c27c4fddd4c5af830a39f3d2b5bb1ba61` | 0.00338330 + 0.00037284 |
-| transfer 1.5 DEMO → `Nhfg3TbpwogLvDGVvAvqyThbsHgoSUKwtn` | 2 | `0x9bca1b211dc1064566e687b186dceb60f0cb560ce46fd36a903aadcbe6306c93` | 0.00308733 + 0.00037744 |
-| transfer 10 DEMO → a NeoLine TestNet address `<maintainer's NeoLine address>` | 2 | `(tx omitted)` | 0.00308733 + 0.00037744 |
-| mint 1000 DEMO | 3 | `0x2543dae86d7f5a2ba37944f0ecb2579541ae58b82f59624692adbda7e0aca131` | 0.00326703 + 0.00037284 |
-| transfer 1.5 DEMO | 3 | `0x5932cf2fcced4a5febba1fc49df56405c0ea8578e6a3dcc029414fe8c9c98391` | 0.00292920 + 0.00037744 |
-| transfer 10 DEMO | 3 | `0x9e1e93aaae3f5d7460592cc90afb0399884bc44522dee16e9776db6fa01cd6f8` | 0.00292920 + 0.00037744 |
-| mint 1000 DEMO, **after Huyao** | 4 | `0x0a2cc9daa051ad9b376f2913b4687b63cb8cbbd0ab3d72005d8057e2e40d97b3` | **0.00122276 + 0.00006831** |
-| transfer 1.5 DEMO, after Huyao | 4 | `0xab7e90a74b60cc9aeaa34676a973ec3cbfab17f4033ee1d39ec66b400d245397` | **0.00114484 + 0.00007291** |
-| transfer 10 DEMO, after Huyao | 4 | `(tx omitted)` | **0.00115484 + 0.00007291** |
+| mint 1000 DEMO to the owner | pre-Huyao, new keys | `0xa2d26eced1d131f9890a58975a05b84c27c4fddd4c5af830a39f3d2b5bb1ba61` | 0.00338330 + 0.00037284 |
+| transfer 1.5 DEMO → `Nhfg3TbpwogLvDGVvAvqyThbsHgoSUKwtn` | pre-Huyao, new keys | `0x9bca1b211dc1064566e687b186dceb60f0cb560ce46fd36a903aadcbe6306c93` | 0.00308733 + 0.00037744 |
+| transfer 10 DEMO → a NeoLine TestNet address `<maintainer's NeoLine address>` | pre-Huyao, new keys | `(tx omitted)` | 0.00308733 + 0.00037744 |
+| mint 1000 DEMO | pre-Huyao, keys exist | `0x2543dae86d7f5a2ba37944f0ecb2579541ae58b82f59624692adbda7e0aca131` | 0.00326703 + 0.00037284 |
+| transfer 1.5 DEMO | pre-Huyao, keys exist | `0x5932cf2fcced4a5febba1fc49df56405c0ea8578e6a3dcc029414fe8c9c98391` | 0.00292920 + 0.00037744 |
+| transfer 10 DEMO | pre-Huyao, keys exist | `0x9e1e93aaae3f5d7460592cc90afb0399884bc44522dee16e9776db6fa01cd6f8` | 0.00292920 + 0.00037744 |
+| mint 1000 DEMO, **after Huyao** | post-Huyao | `0x0a2cc9daa051ad9b376f2913b4687b63cb8cbbd0ab3d72005d8057e2e40d97b3` | **0.00122276 + 0.00006831** |
+| transfer 1.5 DEMO, after Huyao | post-Huyao | `0xab7e90a74b60cc9aeaa34676a973ec3cbfab17f4033ee1d39ec66b400d245397` | **0.00114484 + 0.00007291** |
+| transfer 10 DEMO, after Huyao | post-Huyao | `(tx omitted)` | **0.00115484 + 0.00007291** |
 
-Run 3 is cheaper than run 2 because the storage keys (balances, total supply) already existed: a new key is charged for its whole key + value, an existing one only for the change (roughly), so the first calls that touch an account cost more. A whole run of three calls costs ≈ **0.0103–0.0107 GAS**. Compare the local privnet with genesis policy in `recipes/n3-dapp-nep17.md` §4: mint 0.067 GAS there, ≈ 20× dearer (G18/G19). Runs 1–3 are **pre-Huyao**, which is what **MainNet charges until its Huyao height (15,990,000, ≈ 2026-12-24)**. Run 4 is **post-Huyao** (TestNet since 2026-12-03): mint sysfee −63 %, transfer −61 %, netfee −82 %, so a whole run costs ≈ **0.0037 GAS** (measured 0.00373657). Don't quote TestNet costs from after 2026-12-03 as MainNet costs before 2026-12-24 (G69).
+Calls on existing storage keys (balances, total supply) are cheaper than the first calls: a new key is charged for its whole key + value, an existing one only for the change (roughly), so the first calls that touch an account cost more. The three calls together cost ≈ **0.0103–0.0107 GAS** before Huyao. Compare the local privnet with genesis policy in `recipes/n3-dapp-nep17.md` §4: mint 0.067 GAS there, ≈ 20× dearer (G18/G19). The **pre-Huyao** figures are what **MainNet charges until its Huyao height (15,990,000, ≈ 2026-12-24)**. **Post-Huyao** (TestNet since 2026-12-03): mint sysfee −63 %, transfer −61 %, netfee −82 %, so the three calls cost ≈ **0.0037 GAS** (measured 0.00373657). Don't quote TestNet costs from after 2026-12-03 as MainNet costs before 2026-12-24 (G69).
 
-**Wallet:** 50 → 39.97668104 GAS after the deploy and two passing runs (10.0233 GAS in total); 39.97294447 after run 4.
 
 ## 6. Use the page with the TestNet token
 `templates/n3-dapp-nep17/web/config.testnet-demo.json` points at the TestNet DemoToken. Serve `web/` (`python3 -m http.server 8001 --bind 127.0.0.1`) and open `http://localhost:8001/?config=config.testnet-demo.json` with a NeoLine wallet on TestNet. That NeoLine address holds 20 DEMO from runs 2 and 3. Not opened in a browser yet; the page's code is the one tested in `recipes/n3-dapp-nep17.md`.

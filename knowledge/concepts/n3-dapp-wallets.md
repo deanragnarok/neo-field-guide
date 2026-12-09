@@ -113,6 +113,7 @@ window.addEventListener("NEOLine.NEO.EVENT.READY", () => {
 ---
 
 ## 4. WalletConnect (`@cityofzion/wallet-connect-sdk-core`)
+The session lives in the page origin's storage. Serve the page from your own domain, not a shared NeoFS gateway origin: wallets keep approvals and sessions per origin, so every other site on that gateway would share them (G177, security review §8.5).
 **Run 2026-12-07**: `templates/n3-dapp-nep17` has it next to NEP-21, tested over the real relay with a scripted wallet on CoZ's wallet SDK (the one Neon builds on): pairing from the on-screen QR code, network guard, cancel, a real transfer, over-balance FAULT, session restore after a reload, disconnect from either side, rejected session (`scripts/verify_dapp_nep17.sh` step 4b, `recipes/n3-dapp-nep17.md` §6). **Real Neon Wallet ✅ 2026-12-07** (phone, TestNet T5): paired by QR, self-send `Done`, tx `0xacdc7893…b861` (HALT, `CalledByEntry` + ASSERT).
 ```ts
 import WcSdk from "@cityofzion/wallet-connect-sdk-core";   // 3.3.4; bundled with sign-client 2.26.1 (npm override)
@@ -157,8 +158,9 @@ import { NeonInvoker, NeonParser } from "@cityofzion/neon-dappkit";
 import { wallet } from "@cityofzion/neon-js";
 
 const invoker = await NeonInvoker.init({
-  rpcAddress: NeonInvoker.TESTNET,                       // = https://testnet1.neo.coz.io:443
-  account: new wallet.Account(process.env.NEO_WIF!),     // omit for read-only; never hard-code keys
+  rpcAddress: NeonInvoker.TESTNET,                       // = https://testnet1.neo.coz.io:443, one node (see below)
+  // account: omit for read-only. A server that signs (a game server, a relayer) loads its key from a file or
+  // env var its operator controls; never in the repo, never in test code (SKILL.md, headless tests).
 });
 const r = await invoker.testInvoke({ invocations: [{ scriptHash: GAS, operation: "symbol", args: [] }] });
 const symbol = NeonParser.parseRpcResponse(r.stack[0]);
@@ -168,6 +170,8 @@ const symbol = NeonParser.parseRpcResponse(r.stack[0]);
 - `neon-dappkit` 1.0.0 depends on **`neon-js` 5.7.0** (current is 5.10.1). Check for duplicate neon-js copies if you use both.
 - **Vite:** add `define: { global: "globalThis", process: { version: "globalThis" } }` (from the README).
 - Server-side requests to COZ RPCs: see G15 (403 with some default user agents; browser and Node fetch untested).
+- **One `rpcAddress` per invoker.** A public node can refuse connections for minutes (G181): keep a list, and on a connection error re-create the invoker with the next node for reads. After `invokeFunction` returned a txid, a failed read means the outcome is unknown: check the txid on another node, never send again before its ValidUntilBlock has passed.
+- **Headless page tests don't use this with a key.** They sign through neo-go (`scripts/n3_multicall.py` + `neo-go wallet sign`) or with NeoGo's public test account (SKILL.md, *Headless page tests*).
 
 ---
 
@@ -182,3 +186,4 @@ const symbol = NeonParser.parseRpcResponse(r.stack[0]);
 8. **Hashes vs addresses.** NEP-21 `Hash160` args take `0x…` hashes. WalletConnect/legacy NeoLine also accept `Address` (`N…`) as an arg type. Convert with `neon-js` `wallet.getScriptHashFromAddress` / `wallet.getAddressFromScriptHash` and mind byte order (G12).
 9. **Show the fee before the wallet opens.** System fee from that test run; network fee from `calculatenetworkfee` priced with a stand-in single-signature signer, because NEP-21 gives the page no verification script (G182; `templates/n3-dapp-nep17`).
 10. **More than one RPC node.** Public TestNet nodes drop out for minutes; fail over on every read, mid-session too (G181).
+11. **Your own origin.** Serve a page with a wallet connection from your own domain, not a shared NeoFS gateway origin: NeoLine keeps approvals per hostname and a WalletConnect session lives in the origin's storage, so every other site on that gateway would share them (G177, security review §8.5).

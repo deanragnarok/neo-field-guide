@@ -1,6 +1,6 @@
 # Template: Neo X → N3 GAS withdrawal CLI (TypeScript)
 
-`withdraw.ts` withdraws native GAS from Neo X to an N3 address through the native bridge (`TokenBridge.withdrawNative` at `0x1212…0004`). Written 2026-11-24.
+`withdraw.ts` withdraws native GAS from Neo X to an N3 address through the native bridge (`TokenBridge.withdrawNative` at `0x1212…0004`).
 
 What it does, in order:
 1. Validates the N3 address and converts it to `_to` = the N3 script hash in **display order** (`0x` + neon-core `getScriptHashFromAddress`), and prints the reversed (wrong) value next to it (G73).
@@ -9,13 +9,13 @@ What it does, in order:
 4. Asks an N3 RPC node whether the recipient is a **contract** (`getcontractstate`), and warns that the GAS then becomes a claimable that someone must claim on N3 (G43).
 5. Sets Neo X fees: tip ≥ 20 gwei, max = 2 × max(base, 20 gwei) + tip (G7, G60).
 6. Simulates with `eth_call`. With no `--from` it uses a dummy sender and a **state override** for its balance, so no account is needed. Custom errors are decoded (`InvalidAmount`, `AmountBelowMinAmount`, `MaxFeeExceeded`, …).
-7. `--send` signs **through the node** (`eth_sendTransaction`), which works with Anvil `--unlocked` dev accounts. Then it decodes `NativeWithdrawal` and checks `to` and `amount`. Without `--send` it prints the equivalent `cast send … --account <keystore>` command for a real T4 send. **`--keystore <name> --send`** (added 2026-12-03) sends for real with a Foundry keystore: it simulates with viem, then `cast send --account <name>` signs, with `--password-file ~/.foundry/password-files/<name>` (or `$NEOX_PASSWORD_DIR/<name>`) if that file exists, else cast prompts. **It never handles private keys or passwords.** Refuses `--send` on Neo X MainNet without `--allow-mainnet`.
+7. `--send` signs **through the node** (`eth_sendTransaction`), which works with Anvil `--unlocked` dev accounts. Then it decodes `NativeWithdrawal` and checks `to` and `amount`. Without `--send` it prints the equivalent `cast send … --account <keystore>` command for a real T4 send. **`--keystore <name> --send`** sends for real with a Foundry keystore: it simulates with viem, then `cast send --account <name>` signs, with `--password-file ~/.foundry/password-files/<name>` (or `$NEOX_PASSWORD_DIR/<name>`) if that file exists, else cast prompts. **It never handles private keys or passwords.** Refuses `--send` on Neo X MainNet without `--allow-mainnet`.
 
 | Status | Detail |
 |---|---|
 | ✅ Live T4 simulation | All revert paths decoded on live T4: `InvalidAmount` (unrounded), `AmountBelowMinAmount`, `AmountExceedsMaxAmount`, `MaxFeeExceeded`; contract-recipient warning; viem 2.58.4, neon-core 5.10.1, Node 24, 2026-11-24 |
 | ✅ Anvil T4 fork send | `withdrawNative` from Anvil dev account 0: event `to`/`amount` checked, bridge withdrawal nonce +1, `withdrawalHash` recomputed. 61,819 gas |
-| ⏳ Relay to N3 | Not run: needs `AxLabs/neox-bridge-devnet` (Docker) or a T4 wallet + TestNet wait. The N3 side of G73 is still from source |
+| ⏳ Relay to N3 with this CLI | Not run. The N3 side of G73 was run on the bridge devnet with a hand relay (`recipes/neox-bridge-devnet.md`, 2026-12-03: a display-order `_to` was credited, a byte-reversed one went to another account) |
 
 ## Use
 ```bash

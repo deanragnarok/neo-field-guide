@@ -2,6 +2,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { decodeState, feedStatus, codeText, intOf, requestInvocation, requestSigners, feedEvents, RETRY_AFTER_BLOCKS } from "../web/pricefeed.js";
+import { FEE_PROBE_VERIFICATION, FEE_PROBE_ACCOUNT, walletScript, feeProbeTx, feeSummary } from "../web/n3.js";
+import { createHash } from "node:crypto";
+import { readFileSync, existsSync } from "node:fs";
 
 const I = (v) => ({ type: "Integer", value: String(v) });
 const st = (price, updated, lastCode, nonce, at) => decodeState({ type: "Array", value: [I(price), I(updated), I(8), I(lastCode), I(nonce), I(at)] });
@@ -45,4 +48,41 @@ test("feedEvents picks this contract's events", () => {
     { contract: "0xfe924b7cfe89ddd271abaf7210a80a7e11178758", eventname: "OracleRequest", state: { type: "Array", value: [] } },
   ] }] };
   assert.deepEqual(feedEvents(log, C), [{ name: "Requested", values: [4n, 77n] }]);
+});
+
+// ---------- fee preview (G182): same helpers and tests as templates/n3-dapp-nep17 ----------
+test("fee probe signer: its script hash is the hash of its verification script (CheckSig of the P-256 generator)", () => {
+  const v = Buffer.from(FEE_PROBE_VERIFICATION, "base64");
+  assert.equal(v.toString("hex"), "0c21036b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964156e7b327");
+  const h = createHash("ripemd160").update(createHash("sha256").update(v).digest()).digest();
+  assert.equal("0x" + Buffer.from(h).reverse().toString("hex"), FEE_PROBE_ACCOUNT);
+});
+
+test("feeProbeTx: byte-identical to the transaction the nodes priced", () => {
+  const script = Buffer.from(Array.from({ length: 300 }, (_, i) => i % 10));
+  const tx = Buffer.from(feeProbeTx(script.toString("base64")), "base64");
+  assert.equal(tx.length, 394);
+  assert.equal(createHash("sha256").update(tx).digest("hex"), "c593033f4563e657dc544163b3e928cd3d5462e86dcba5672e050bedc9ef3bba");
+  const small = Buffer.from(feeProbeTx("aGVsbG8="), "base64");   // 5-byte script: the signed tx is 158 bytes + the script
+  assert.equal(small.length + 66, 158 + 5);
+});
+
+test("walletScript: requestPrice has no abortOnFail, so no ASSERT is appended", () => {
+  assert.equal(Buffer.from(walletScript(["AQI="], [requestInvocation(C)]), "base64").toString("hex"), "0102");
+  assert.equal(Buffer.from(walletScript(["AQI=", "Aw=="], [{ abortOnFail: true }, {}]), "base64").toString("hex"), "0102" + "39" + "03");
+});
+
+test("feeSummary: the oracle GAS in the system fee is shown; a FAULTing test run is refused", () => {
+  const ok = feeSummary({ state: "HALT", gasconsumed: "158600000" }, "270000");
+  assert.equal(ok.ok, true); assert.equal(ok.total, 158870000n);
+  assert.match(ok.text, /^Fee about 1\.5887 GAS \(system 1\.586 \+ network 0\.0027\)/);
+  const bad = feeSummary({ state: "FAULT", gasconsumed: "1000", exception: "request pending" }, "270000");
+  assert.equal(bad.ok, false); assert.match(bad.text, /test run fails \(request pending\).*Not sending/);
+});
+
+test("n3.js fee-preview section is identical to templates/n3-dapp-nep17/web/nep17.js (when both are present)", (t) => {
+  const here = new URL("../web/n3.js", import.meta.url), there = new URL("../../n3-dapp-nep17/web/nep17.js", import.meta.url);
+  if (!existsSync(there)) return t.skip("n3-dapp-nep17 not next to this template");
+  const section = (u) => readFileSync(u, "utf8").split("// ---------- fee preview before the wallet opens (G182)")[1];
+  assert.ok(section(here)); assert.equal(section(here), section(there));
 });

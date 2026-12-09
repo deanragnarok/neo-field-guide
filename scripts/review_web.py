@@ -7,9 +7,12 @@ knowledge/security-review.md §5 and §6).
 Rules:
   KEY-IN-PAGE        high    a private key (WIF, 0x + 64 hex next to "key", or a seed phrase) in files that ship
                              to users (anything outside test/, tests/, scripts/ and probes/) (§5.1)
-  KEY-IN-REPO        medium  the same in a test or script file: only a published test key belongs there (§5.1)
+  KEY-IN-REPO        medium  the same in a test or script file: only a published test key belongs there; and anywhere,
+                             a NEP-6 wallet's encrypted key (`"key": "6P…"`) or a neo-go wallet config (.yml/.yaml)
+                             with a real `Password:` (§5.1)
   N3-GLOBAL-SCOPE    high    a Global witness scope: any contract the tx calls can spend as the signer (§5.2)
-  N3-ABORTONFAIL     medium  a NEP-21/WalletConnect `transfer` invocation without abortOnFail (G30, G129) (§5.3)
+  N3-ABORTONFAIL     medium  a NEP-21/WalletConnect `transfer` or `vote` invocation without abortOnFail (G30, G129,
+                             G151) (§5.3)
   NEOX-NO-CHAINID    medium  a Neo X page sends transactions but never checks the chain ID (§6.1)
   NEOX-FEES          medium  a Neo X sender sets no tip, or `forge script --broadcast` without
                              --priority-gas-price (G7, G66) (§6.2)
@@ -21,9 +24,13 @@ Rules:
   X402-NO-CAP        medium  an x402 buyer that pays whatever the 402 asks: Launa's buyer helpers (no spend
                              controls can be passed, G169), `wrapFetchWithPayment` with no `maxAmountPerPayment` or
                              policy, or spend controls switched off (§6.6)
-  AGENT-PLACEHOLDER-ENDPOINT medium  an agent registration config still has the generator's
-                             `https://YOUR_PUBLIC_HOST/…` service endpoint, which register publishes (G173) (§6.7)
-  WALLET-ON-SHARED-ORIGIN high  a page that connects a wallet (NEP-21/NeoLine, EIP-1193/EIP-6963, WalletConnect)
+  AGENT-PLACEHOLDER-ENDPOINT medium  an agent registration still has a placeholder URL, which register publishes
+                             (G173) (§6.7): an `endpoint:`/`image:` on `YOUR_PUBLIC_HOST` or an example domain
+                             (example.com/.org/.net, *.example), or any such URL in a file that builds a registration
+                             file (`registration-v1`, or `services:` next to `active: true|false`)
+  WALLET-ON-SHARED-ORIGIN high  a page that connects a wallet (NEP-21/NeoLine, EIP-1193/EIP-6963, WalletConnect) or
+                             keeps keys in the origin's storage (Meshline `@meshline/sdk`/`storage-browser`,
+                             `Nep6AccountSigner`, onesig session wallets)
                              in a project whose scripts or config host its pages on a NeoFS gateway (`neofs_site_deploy`,
                              or a `…/by_attribute/FilePath/….html` URL; Markdown isn't counted): every container's pages share the gateway's
                              origin, so the user's wallet approval covers them all (G177) (§8.5). One documented
@@ -31,20 +38,49 @@ Rules:
                              <meta name="neo-demo" content="testnet"> and the visible banner "TestNet demo: connect a
                              test wallet account only…", and whose config files have no MainNet setting (N3 magic
                              860833102, Neo X chain 47763, or "mainnet"); with a MainNet config it stays high
+  RPC-SINGLE-NODE    low     a shipped N3 page config (config*.json) whose "rpc" is one URL, not a list: public TestNet
+                             nodes drop out for minutes (G181) (§5.5)
+  UNKNOWN-AS-FAILED  medium  code that calls a payment failed when no app log / receipt came back: a null-log check
+                             with a "fail" message on the same or next 2 lines, or a message like "timed out … failed";
+                             the user pays again (G181) (§5.5)
+  BRIDGE-TO-BYTE-ORDER high  in bridge code, the N3 `_to` taken in stored byte order: base58-decoded address bytes
+                             [1:21], neo-go `util convert`'s BE line (or its first line), neon-js
+                             `reverseHex(getScriptHashFromAddress(…))`, Go `StringBE()`: funds go to an unowned
+                             account (G73) (§6.4)
+  FEE-NO-STANDIN     low     page code calls `calculatenetworkfee` without the stand-in signer: NEP-21 gives no
+                             verification script, so it can't price the user's tx (G182) (§5.4)
+  FEE-HARDCODED      low     page code shows a fixed GAS fee ("about 1.65 GAS") or sets a non-zero fee field to a
+                             literal (G182) (§5.4)
+  WC-NO-NETWORK-CHECK medium  WalletConnect `createConnection` in a page whose project never checks the session's
+                             chain or calls `getNetworkVersion`: the wallet may connect on another network (G136) (§5.4)
+  NEOFS-NO-CONTENT-TYPE low  `neofs-cli object put` with `FilePath` (a website) and no Content-Type anywhere in the
+                             file: browsers refuse the CSS/JS (G176) (§8.1)
+  NEOFS-CLEANUP-UNSCOPED medium  a file that deletes NeoFS objects (`object delete` or a REST DELETE) and searches
+                             with no filter, a `SiteDeploy` filter or an `NE` filter, and never mentions `SiteName`:
+                             deletes other sites' objects (G180, G178) (§8.1)
+  NEOFS-OPEN-DELETE  medium  a project that uses `eacl-public-read-write` (0x0FBFBFFF) and never denies DELETE to
+                             OTHERS: anyone can delete the objects (G108) (§8.1)
+  NEP17-BY-SYMBOL    medium  code that reads `getnep17balances` and picks a token by its symbol or name: NeoGo MainNet
+                             nodes list fake tokens named "GAS" with 100,000,000 for every address; match `assethash`
+                             (G185) (§5.5)
+  JAVA-HASH-TOSTRING low     neow3j `Hash160/Hash256.toString()` compared as a string: 3.25+ adds `0x` and the
+                             comparison breaks silently (G165)
 """
 from __future__ import annotations
 
 import re
 
-from review_lib import Finding, iter_files, line_of, main_for, match_brace, read
+from review_lib import Finding, iter_files, line_of, main_for, match_brace, read, strip_comments
 
 EXTS = {".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".html", ".vue", ".svelte", ".json", ".py", ".sh", ".cs",
-        ".go", ".java", ".env", ".yml", ".yaml", ".toml", ".md"}
+        ".go", ".java", ".env", ".yml", ".yaml", ".toml", ".md", ".gd"}
 NOT_SHIPPED = re.compile(r"(^|/)(test|tests|__tests__|e2e|scripts|probes|spec)(/|$)|\.test\.|\.spec\.")
 
 WIF = re.compile(r"(?<![1-9A-HJ-NP-Za-km-z])[KL5][1-9A-HJ-NP-Za-km-z]{50,51}(?![1-9A-HJ-NP-Za-km-z])")
 HEXKEY = re.compile(r"(?i)(priv(?:ate)?[_ -]?key|secret|signer[_ ]?key|wif|pk)\W{0,6}[\"'`=: ]+\s*[\"'`]?(0x)?[0-9a-f]{64}\b")
 MNEMONIC = re.compile(r"(?i)(mnemonic|seed[_ ]?phrase|recovery[_ ]?phrase)\W{0,6}[\"'`=: ]+\s*[\"'`]((?:[a-z]{3,8} ){11,23}[a-z]{3,8})[\"'`]")
+NEP2_KEY = re.compile(r"[\"']key[\"']\s*:\s*[\"'](6P[1-9A-HJ-NP-Za-km-z]{56})[\"']")
+WALLET_PASSWORD = re.compile(r"(?m)^\s*Password\s*:\s*([\"']?)([^\"'\n#]*)\1")
 GLOBAL = re.compile(r"WitnessScope\s*\.\s*(?:Global|GLOBAL)\b|scopes?\s*[\"']?\s*[:=]\s*[\"'`]Global[\"'`]|"
                     r"[\"']scopes[\"']\s*:\s*(?:128|\"Global\")|--witness-scope\s+Global|AccountSigner\s*\.\s*global\w*\(|"
                     r"(?:\bN[1-9A-HJ-NP-Za-km-z]{33}|\b0x[0-9a-fA-F]{40}|\$\{?\w+\}?):Global\b")
@@ -75,6 +111,19 @@ def check_keys(path, rel: str, text: str):
                 continue
             yield Finding(rule, sev, str(path), line_of(text, m.start()), f"{what} in {where}. Never put keys in code; "
                           "pages sign through the user's wallet (NEP-21, WalletConnect, EIP-1193).")
+    for m in NEP2_KEY.finditer(text):
+        yield Finding("KEY-IN-REPO", "medium", str(path), line_of(text, m.start()),
+                      "a NEP-6 wallet's encrypted key (NEP-2 `6P…`) in the project: anyone with the repo can try "
+                      "passwords offline, and with its password next to it the key is open. Keep wallets outside the "
+                      "repo (chmod 600); tests sign through `neo-go wallet sign` or a published test account only.")
+    if path.suffix in (".yml", ".yaml") and re.search(r"(?m)^\s*Path\s*:", text):
+        for m in WALLET_PASSWORD.finditer(text):
+            val = m.group(2).strip()
+            if val and not re.match(r"[<$%{…]|\.\.\.|x+$|changeme$|your", val, re.I):
+                yield Finding("KEY-IN-REPO", "medium", str(path), line_of(text, m.start()),
+                              "a neo-go wallet config with its password in the project: with the wallet file, that's "
+                              "the key. Keep the config outside the repo (chmod 600) and pass only its path "
+                              "(--wallet-config ~/.neo-go/wallets/<name>.yml).")
 
 
 def check_global(path, text: str):
@@ -86,7 +135,7 @@ def check_global(path, text: str):
 
 def check_abort_on_fail(path, text: str):
     # Objects like { …, operation: "transfer", … } in page code: look at the surrounding object literal.
-    for m in re.finditer(r"operation\s*:\s*[\"'`]transfer[\"'`]", text):
+    for m in re.finditer(r"operation\s*:\s*[\"'`](transfer|vote)[\"'`]", text):
         a, depth = m.start(), 0
         while a > 0:
             a -= 1
@@ -97,7 +146,11 @@ def check_abort_on_fail(path, text: str):
                     break
                 depth -= 1
         obj = text[a:match_brace(text, a)]
-        if "abortOnFail" not in obj:
+        if "abortOnFail" not in obj and m.group(1) == "vote":
+            yield Finding("N3-ABORTONFAIL", "medium", str(path), line_of(text, m.start()),
+                          "NEO `vote` invocation without abortOnFail: vote returns false with HALT (not a candidate, no "
+                          "witness, no NEO) and the fees are spent (G151). Add abortOnFail: true and check voteTo after.")
+        elif "abortOnFail" not in obj:
             yield Finding("N3-ABORTONFAIL", "medium", str(path), line_of(text, m.start()),
                           "NEP-17 transfer invocation without abortOnFail: a failed transfer returns false and the tx "
                           "still HALTs, fees spent (G30). Add abortOnFail: true (boolean-returning methods only, G129).")
@@ -142,7 +195,11 @@ ONESIG_CHECKED = re.compile(r"\bassertDeterministic\s*\(|\buseSessionWallet\s*\(
 ONESIG_OPTOUT = re.compile(r"verifyOnFirstDerive\s*:\s*false")
 ONESIG_HOOK = re.compile(r"\buseSessionWallet\s*\(\s*")
 ONESIG_STORAGE = re.compile(r"\bstorage\s*:")
-AGENT_PLACEHOLDER = re.compile(r"[\"']?endpoint[\"']?\s*:\s*[\"'`]https?://YOUR_PUBLIC_HOST\b")
+PLACEHOLDER_URL = r"https?://(?:YOUR_PUBLIC_HOST\b|(?:[\w-]+\.)*example(?:\.(?:com|org|net))?(?=[/:?#\"'`\s]|$))"
+AGENT_PLACEHOLDER = re.compile(r"[\"']?(?:endpoint|image)[\"']?\s*:\s*[\"'`]" + PLACEHOLDER_URL)
+AGENT_REG_FILE = re.compile(r"registration-v1|\bservices\s*[\"']?\s*:[\s\S]{0,400}?\bactive[\"']?\s*:\s*(?:true|false)|"
+                            r"\bactive[\"']?\s*:\s*(?:true|false)[\s\S]{0,400}?\bservices\s*[\"']?\s*:")
+AGENT_ANY_PLACEHOLDER = re.compile(r"[\"'`]" + PLACEHOLDER_URL)
 X402_LAUNA = re.compile(r"\b(?:BuyerClient\s*\.\s*create|createBuyerClient|payAndFetch|createPaymentFetch|"
                         r"buyerClientFrom(?:Env|PrivateKey|HederaCredentials))\s*\(")
 X402_WRAP = re.compile(r"\bwrapFetchWithPayment(?:FromConfig)?\s*\(|\bwrapAxiosWithPayment\s*\(")
@@ -172,10 +229,19 @@ def check_agent_wallets(path, rel: str, text: str, project_text: str):
                           "useSessionWallet without a storage option caches the session wallet's private key in "
                           "localStorage, where any script on the origin can read it. Pass storage: null (or a "
                           "sessionStorage store), or cache only the address (G175).")
-    for m in AGENT_PLACEHOLDER.finditer(text):
-        yield Finding("AGENT-PLACEHOLDER-ENDPOINT", "medium", str(path), line_of(text, m.start()),
-                      "the generator's placeholder service endpoint is still here; `npm run register` publishes it in "
-                      "the agent's registration file. Use the public endpoint, or services: [] and active: false (G173).")
+    hits = {m.start(): m for m in AGENT_PLACEHOLDER.finditer(text)}
+    if AGENT_REG_FILE.search(text):
+        hits.update({m.start(): m for m in AGENT_ANY_PLACEHOLDER.finditer(text) if m.start() not in hits})
+    seen_lines = set()
+    for at in sorted(hits):
+        ln = line_of(text, at)
+        if ln in seen_lines:
+            continue
+        seen_lines.add(ln)
+        yield Finding("AGENT-PLACEHOLDER-ENDPOINT", "medium", str(path), ln,
+                      "a placeholder URL (YOUR_PUBLIC_HOST or an example domain) in an agent registration: registering "
+                      "publishes it in the agent's registration file. Use the real public endpoint, or services: [] "
+                      "and active: false until the agent is served (G173).")
     for m in X402_LAUNA.finditer(text):
         yield Finding("X402-NO-CAP", "medium", str(path), line_of(text, m.start()),
                       "Launa buyer helper: no spend controls can be passed, so it pays whatever the 402 asks "
@@ -191,9 +257,235 @@ def check_agent_wallets(path, rel: str, text: str, project_text: str):
                       "x402 spend controls switched off: any asset, any amount (G169).")
 
 
+# ---------- G181: one node, and "no log" read as "failed" ----------
+LOCAL_URL = re.compile(r"https?://(?:127\.|localhost\b|0\.0\.0\.0|\[::1\]|host\.docker\.internal)")
+
+
+def check_rpc_single(path, rel: str, text: str):
+    if path.suffix != ".json" or not path.name.startswith("config") or NOT_SHIPPED.search(rel):
+        return
+    if re.search(r"\"chainId\"", text) and not re.search(r"\"network\"", text):
+        return   # a Neo X config
+    for m in re.finditer(r"\"rpc\"\s*:\s*\"(https?://[^\"]+)\"", text):
+        if not LOCAL_URL.match(m.group(1)):
+            yield Finding("RPC-SINGLE-NODE", "low", str(path), line_of(text, m.start()),
+                          f"one RPC node ({m.group(1)}): public TestNet nodes refuse connections for minutes, mid-session "
+                          "too, and the page stops reading. Give a list (HTTPS + CORS nodes in G181) and fail over on "
+                          "every read, like templates/n3-dapp-nep17 `rpcCall`.")
+
+
+LANG_OF = {".py": "py", ".gd": "py", ".sh": "py", ".js": "js", ".mjs": "js", ".cjs": "js", ".ts": "js", ".tsx": "js",
+           ".jsx": "js", ".vue": "js", ".svelte": "js", ".cs": "cs", ".java": "java", ".go": "go"}
+LOG_VARS = r"app_?log|appLog|applog|log|receipt|rcpt|txReceipt|tx_receipt|rc"
+NULL_LOG = re.compile(r"\b(" + LOG_VARS + r")\s*(?:===?|is)\s*(?:null|nil|None|undefined)\b"
+                      r"|!\s*(" + LOG_VARS + r")\b(?!\s*[.\[(=])"
+                      r"|\bnot\s+(" + LOG_VARS + r")\b(?!\s*[.\[(=])")
+LOG_SOURCE = re.compile(r"applicationlog|app_?log|receipt|waitFor", re.I)
+STRING = re.compile(r"\"([^\"\n]*)\"|'([^'\n]*)'|`([^`\n]*)`")
+FAIL_WORD = re.compile(r"\bfail(?:ed|s|ure)?\b|didn'?t go through|was not (?:paid|sent)", re.I)
+WAIT_FAIL = re.compile(r"(?:timed? ?out|time-?out|after \d+\s*(?:s|sec|seconds|min)\b|no (?:app(?:lication)? ?log|receipt)|"
+                       r"not (?:confirmed|mined|in a block))[^\n]{0,80}?(?:" + FAIL_WORD.pattern + ")|(?:" + FAIL_WORD.pattern +
+                       r")[^\n]{0,80}?(?:timed? ?out|after \d+\s*(?:s|sec|seconds|min)\b|no (?:app(?:lication)? ?log|receipt)|"
+                       r"not (?:confirmed|mined|in a block))", re.I)
+
+
+def check_unknown_failed(path, rel: str, text: str):
+    if TEST_ONLY.search(rel) or path.suffix not in LANG_OF and path.suffix != ".html":
+        return
+    src = strip_comments(text, LANG_OF[path.suffix]) if path.suffix in LANG_OF else text
+    lines = src.split("\n")
+    done = set()
+    for i, line in enumerate(lines):
+        nm = NULL_LOG.search(line)
+        var = nm and next(g for g in nm.groups() if g)
+        # the variable must hold an app log or receipt: assigned from something that names one
+        if nm and re.search(r"\b" + var + r"\s*(?::[^=\n]*)?=(?!=)[^\n;]*?(?:" + LOG_SOURCE.pattern + ")", src, re.I):
+            window = line[nm.start():] + ("\n" + lines[i + 1] if re.search(r"[{:)]\s*$", line) and i + 1 < len(lines) else "")
+            for s in STRING.finditer(window):
+                body = next(g for g in s.groups() if g is not None)
+                if FAIL_WORD.search(body) and not re.search(r"unknown|don'?t (?:pay|send)|not pay again", body, re.I):
+                    done.add(i + 1)
+                    yield Finding("UNKNOWN-AS-FAILED", "medium", str(path), i + 1,
+                                  f"no app log / receipt is reported as a failure (\"{body[:60]}\"). An RPC node that is "
+                                  "down or slow gives no log for a tx that went through; the user pays again (G181). Say "
+                                  "the outcome is unknown, show the txid, and tell them not to pay again; only a log with "
+                                  "FAULT (or a receipt with status 0) is a failure.")
+                    break
+        for s in STRING.finditer(line):
+            body = next(g for g in s.groups() if g is not None)
+            if (i + 1) not in done and WAIT_FAIL.search(body):
+                done.add(i + 1)
+                yield Finding("UNKNOWN-AS-FAILED", "medium", str(path), i + 1,
+                              f"a wait that ran out is reported as a failure (\"{body[:60]}\"): the tx may still be in a "
+                              "block, or the node was down (G181). Say the outcome is unknown and not to pay again.")
+
+
+# ---------- G73: the bridge's _to in display order ----------
+BRIDGE_CONTEXT = re.compile(r"withdrawNative|withdrawToken|depositNative|depositToken|neoN3Token|NativeBridge|TokenBridge|MessageBridge")
+BRIDGE_WRONG = [
+    (re.compile(r"(?:bs58|base58|b58)\w*\s*\.\s*\w*decode\w*\s*\([^()]*(?:\([^()]*\))?[^()]*\)\s*(?:\.\s*(?:slice|subarray)\s*\(\s*1\s*,\s*21\s*\)|\[\s*1\s*:\s*21\s*\])"
+                r"|b58decode(?:_check)?\s*\([^()]*\)\s*\[\s*1\s*:\s*(?:21)?\s*\]"),
+     "the base58-decoded address bytes are the stored byte order"),
+    (re.compile(r"util\s+convert[^\n]*(?:BE\s+ScriptHash|/BE/|grep\s+(?:-\w+\s+)?['\"]?BE\b|head\s+-(?:n\s*)?1\b|sed\s+-n\s+['\"]?1p)"),
+     "neo-go `util convert`'s BE line (its first) is the stored byte order (G71)"),
+    (re.compile(r"reverseHex\s*\(\s*(?:[\w.]+\.)?getScriptHashFromAddress\s*\("),
+     "neon-js getScriptHashFromAddress is already the display order; reversing it gives the stored order"),
+    (re.compile(r"\.StringBE\s*\(\s*\)"), "NeoGo's StringBE() is the stored byte order (G71)"),
+]
+
+
+def check_bridge_to(path, text: str):
+    if path.suffix == ".md" or not BRIDGE_CONTEXT.search(text):
+        return
+    for rx, why in BRIDGE_WRONG:
+        for m in rx.finditer(text):
+            near = text[m.start():text.find("\n", m.end()) if text.find("\n", m.end()) > 0 else len(text)]
+            if rx is BRIDGE_WRONG[0][0] and re.search(r"\.reverse\(\)|\[::-1\]|reverseHex", near):
+                continue
+            yield Finding("BRIDGE-TO-BYTE-ORDER", "high", str(path), line_of(text, m.start()),
+                          f"N3 script hash for the bridge in the wrong byte order: {why}. `_to` (and `neoN3Token`) must be "
+                          "the display order `0x…` (neon-js `'0x' + getScriptHashFromAddress(addr)`, neow3j "
+                          "`Hash160.toString()`, neo-go `util convert`'s LE line); the reversed hash is a valid, unowned "
+                          "account and the funds are lost (G73). Check it against an explorer's script hash.")
+
+
+# ---------- G182: fee preview ----------
+PAGE_CODE = (".js", ".mjs", ".ts", ".tsx", ".jsx", ".html", ".vue", ".svelte", ".gd")
+STANDIN = re.compile(r"DCEDaxfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpZBVuezJw|0c21036b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296|"
+                     r"feeProbeTx|FEE_PROBE|stand-?in", re.I)
+FEE_TEXT = re.compile(r"(?i)(?:\bfees?\b|\babout\b|≈|~|\bcosts?\b|\bpay\b)[^<>\"'`\n{}$]{0,30}?(?<![\w.])\d+(?:\.\d+)?\s*GAS\b")
+FEE_FIELD = re.compile(r"\b(?:networkFee|netfee|network_fee|systemFee|sysfee|system_fee|extraNetworkFee|extraSystemFee|fee)\s*[:=]\s*[\"']?[1-9][\d_]*")
+
+
+def check_fees(path, rel: str, text: str):
+    if path.suffix not in PAGE_CODE or NOT_SHIPPED.search(rel):
+        return
+    src = strip_comments(text, "py" if path.suffix == ".gd" else "js") if path.suffix != ".html" else re.sub(
+        r"<!--[\s\S]*?-->", lambda m: re.sub(r"[^\n]", " ", m.group(0)), text)
+    m = re.search(r"calculatenetworkfee", src)
+    if m and not STANDIN.search(src):
+        yield Finding("FEE-NO-STANDIN", "low", str(path), line_of(src, m.start()),
+                      "calculatenetworkfee from a page: NEP-21 gives no verification script, so the user's own tx can't "
+                      "be priced, and a made-up script is refused (G80). Price it with the stand-in single-sig signer "
+                      "(templates/n3-dapp-nep17 `feeProbeTx`) and say \"about\" (G182).")
+    for m in FEE_TEXT.finditer(src):
+        yield Finding("FEE-HARDCODED", "low", str(path), line_of(src, m.start()),
+                      f"a fixed fee shown to the user (\"{m.group(0).strip()[:40]}\"): fees change with the script, the "
+                      "network's hardforks and policy. Preview it from the chain (`invokescript` + `calculatenetworkfee` "
+                      "on a stand-in tx, G182) or say the wallet shows the fee.")
+        break
+    for m in FEE_FIELD.finditer(src):
+        yield Finding("FEE-HARDCODED", "low", str(path), line_of(src, m.start()),
+                      "a hard-coded fee value: compute it from the chain (G182) or leave it to the wallet.")
+        break
+
+
+# ---------- NeoFS ----------
+def check_neofs(path, text: str):
+    p = str(path)
+    puts = list(re.finditer(r"neofs-cli\s+(?:[^\n]*?\s)?object\s+put\b", text))
+    if puts and "FilePath" in text and "Content-Type" not in text:
+        yield Finding("NEOFS-NO-CONTENT-TYPE", "low", p, line_of(text, puts[0].start()),
+                      "site files uploaded without a Content-Type attribute: the gateway serves CSS/JS as text/plain with "
+                      "nosniff and browsers refuse them (G176). Set Content-Type per file from its extension "
+                      "(scripts/neofs_site_deploy.sh does).")
+    if re.search(r"object\s+delete\b|/v1/objects/[^\s\"'`]*\s*[\"'`]?[^\n]*DELETE|method\s*:\s*[\"']DELETE", text):
+        for m in re.finditer(r"object\s+search\b[^\n]*", text):
+            cmd = m.group(0)
+            j = m.end()
+            while cmd.rstrip().endswith("\\"):
+                k = text.find("\n", j + 1); k = len(text) if k < 0 else k
+                cmd += text[j:k]; j = k
+            unscoped = "--filters" not in cmd and "--oid" not in cmd or re.search(r"SiteDeploy|\sNE\s", cmd)
+            if unscoped and "SiteName" not in text:
+                yield Finding("NEOFS-CLEANUP-UNSCOPED", "medium", p, line_of(text, m.start()),
+                              "deletes objects found by a search that isn't limited to this site (no filter, a deploy-id "
+                              "filter or an NE filter, and no SiteName): it also deletes other sites and hand-uploaded "
+                              "files in the container (G180). Tag objects with SiteName and delete only that site's older "
+                              "deploys (scripts/neofs_site_deploy.sh --site).")
+
+
+DELETE_DENIED = re.compile(r"(?i)deny\W{1,40}delete|\bdelete\W{1,30}(?:action\W{1,5})?deny|\"DELETE\"[^}]{0,80}\"DENY\"")
+OPEN_ACL = re.compile(r"eacl-public-read-write|0x0?FBFBFFF\b", re.I)
+
+
+def check_project_level(files_text: dict, root):
+    """NEOFS-OPEN-DELETE and WC-NO-NETWORK-CHECK look at a whole project (the nearest package.json/README/.git)."""
+    import pathlib
+    root = pathlib.Path(root)
+    projects: dict = {}
+    for p, (rel, t) in files_text.items():
+        projects.setdefault(_project_of(p, root) if root.is_dir() else root, []).append((p, rel, t))
+    for files in projects.values():
+        alltext = "\n".join(t for p, rel, t in files)
+        if not DELETE_DENIED.search(alltext):
+            for p, rel, t in files:
+                m = OPEN_ACL.search(t)
+                if m:
+                    yield Finding("NEOFS-OPEN-DELETE", "medium", str(p), line_of(t, m.start()),
+                                  "eacl-public-read-write (0x0FBFBFFF) gives OTHERS every operation, and nothing here "
+                                  "denies DELETE: anyone can delete the stored objects (G108). Set an eACL that denies "
+                                  "PUT and DELETE to OTHERS (and check a stranger's DELETE gets 403).")
+                    break
+        code = "\n".join(t for p, rel, t in files if p.suffix in CODE)
+        if not re.search(r"getNetworkVersion\s*\(|namespaces\??\.\s*neo3\??\.\s*accounts", code):
+            for p, rel, t in files:
+                if p.suffix in CODE and not NOT_SHIPPED.search(rel):
+                    m = re.search(r"\.createConnection\s*\(", t)
+                    if m:
+                        yield Finding("WC-NO-NETWORK-CHECK", "medium", str(p), line_of(t, m.start()),
+                                      "WalletConnect session used without checking its network: with sign-client ≥ 2.21 "
+                                      "the chain you ask for is only optional and CoZ wallets approve their own (G136). "
+                                      "Compare session.namespaces.neo3.accounts[0]'s chain and call getNetworkVersion; "
+                                      "refuse to send on a mismatch.")
+
+
+# ---------- G185: tokens by hash, never by symbol ----------
+BY_SYMBOL = re.compile(r"""(?:\.|\[\s*["'])(?:symbol|name)(?:["']\s*\])?\s*(?:===?|!==?|\.equals\(|\.startsWith\()\s*["'`]\w+"""
+                       r"""|["'`]\w+["'`]\s*(?:===?|!==?)\s*\w+(?:\.|\[\s*["'])(?:symbol|name)\b"""
+                       r"""|\.get\(\s*["'](?:symbol|name)["'][^)]*\)\s*(?:===?|!=)\s*["']\w+""")
+
+
+def check_by_symbol(path, rel: str, text: str):
+    if path.suffix == ".md" or TEST_ONLY.search(rel) or not re.search(r"getnep17balances", text, re.I):
+        return
+    src = strip_comments(text, LANG_OF[path.suffix]) if path.suffix in LANG_OF else text
+    if not re.search(r"getnep17balances", src, re.I):
+        return   # only mentioned in a comment
+    for m in BY_SYMBOL.finditer(src):
+        line = src.split("\n")[line_of(src, m.start()) - 1]
+        if re.search(r"assethash|asset_hash|assetHash", line):
+            continue
+        yield Finding("NEP17-BY-SYMBOL", "medium", str(path), line_of(src, m.start()),
+                      "a token from getnep17balances picked by its symbol or name: anyone can deploy a token called "
+                      "\"GAS\", and NeoGo MainNet nodes list such fakes with 100,000,000 for every address (G185). Match "
+                      "`assethash` against the token's hash (GAS 0xd2a4cff31913016155e38e474a2c06d08be276cf, NEO "
+                      "0xef4073a0f2b305a38ec4050e4d3d28bc40ea63f5), or call balanceOf on that hash.")
+        break
+
+
+# ---------- G165 ----------
+JAVA_HASH_STR = re.compile(r"\b\w*(?:[Hh]ash|Hash160|Hash256)\w*(?:\([^()]*\))?\s*\.\s*toString\s*\(\s*\)\s*\.\s*equals(?:IgnoreCase)?\s*\("
+                           r"|\.equals(?:IgnoreCase)?\s*\(\s*\w*(?:[Hh]ash)\w*(?:\([^()]*\))?\s*\.\s*toString\s*\(\s*\)\s*\)")
+
+
+def check_java_hash(path, text: str):
+    if path.suffix != ".java":
+        return
+    src = strip_comments(text, "java")
+    for m in JAVA_HASH_STR.finditer(src):
+        yield Finding("JAVA-HASH-TOSTRING", "low", str(path), line_of(src, m.start()),
+                      "a neow3j hash compared through toString(): from 3.25 it returns `0x…`, so a comparison with bare "
+                      "hex is silently false (G165). Compare the Hash160 objects with equals(), or use toUnprefixedString().")
+
+
 WALLET_CONNECT = re.compile(r"\bNEOLine(?:N3)?\s*\.\s*Init\b|Neo\s*\.\s*DapiProvider\b|NEO\.DapiProvider\b|"
                             r"window\s*\.\s*ethereum\b|eip6963:requestProvider|EthereumProvider\s*\.\s*init\b|"
-                            r"@walletconnect/|wallet-connect-sdk|WcSdk\b|eth_requestAccounts")
+                            r"@walletconnect/|wallet-connect-sdk|WcSdk\b|eth_requestAccounts|"
+                            # pages that keep keys in the origin's storage: Meshline device keys (IndexedDB), NEP-6
+                            # signing in the page, onesig session wallets (G166, G167, G175)
+                            r"@meshline/sdk|@meshline/storage-browser|storage-browser|Nep6AccountSigner\b|"
+                            r"@cityofzion/onesig|\b(?:deriveSessionWallet|deriveFromSignature|useSessionWallet)\s*\(")
 DEMO_MARKER = re.compile(r"""<meta\s+name=["']neo-demo["']\s+content=["']testnet["']""", re.I)
 DEMO_BANNER = "TestNet demo: connect a test wallet account only"
 MAINNET_CONFIG = re.compile(r"\"network\"\s*:\s*\"?860833102\b|\"chainId\"\s*:\s*\"?(?:47763|0xbaa3)\b|mainnet", re.I)
@@ -260,7 +552,9 @@ def check(paths):
         root = pathlib.Path(root)
         files = list(iter_files([root], EXTS))
         project_text = "\n".join(read(f) for f in files if f.suffix in (".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".html", ".json", ".sh", ".toml"))
-        yield from check_shared_origin({f: (str(f.relative_to(root)) if root.is_dir() else f.name, read(f)) for f in files}, root)
+        files_text = {f: (str(f.relative_to(root)) if root.is_dir() else f.name, read(f)) for f in files}
+        yield from check_shared_origin(files_text, root)
+        yield from check_project_level(files_text, root)
         for f in files:
             text = read(f)
             rel = str(f.relative_to(root)) if root.is_dir() else f.name
@@ -271,6 +565,13 @@ def check(paths):
                 yield from check_abort_on_fail(f, text)
             yield from check_neox(f, rel, text, project_text)
             yield from check_agent_wallets(f, rel, text, project_text)
+            yield from check_rpc_single(f, rel, text)
+            yield from check_unknown_failed(f, rel, text)
+            yield from check_bridge_to(f, text)
+            yield from check_fees(f, rel, text)
+            yield from check_neofs(f, text)
+            yield from check_java_hash(f, text)
+            yield from check_by_symbol(f, rel, text)
 
 
 if __name__ == "__main__":

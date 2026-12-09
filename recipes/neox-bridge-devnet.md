@@ -51,7 +51,7 @@ What you get: Neo X RPC `http://127.0.0.1:8562` (chain id 2312051126, min tip 1 
 
 ## 5. Run the checks
 ```bash
-cd <skill folder>
+# from the repo root
 bash scripts/verify_bridge_devnet.sh ~/neo-work/neox-bridge-devnet
 ```
 Expected (abridged, 2nd run):
@@ -109,7 +109,8 @@ Nonces grow with every run; the script reads them from the chains. Run one part 
 
 ## 6. Use the relay probe in your own tests
 ```bash
-cd <skill folder>/scripts/probes/bridge-relay && npm install
+# from the repo root
+cd scripts/probes/bridge-relay && npm install
 npx tsx relay.ts ~/neo-work/neox-bridge-devnet state
 npx tsx relay.ts ~/neo-work/neox-bridge-devnet deposit-n3 0x<evm address> 100000000
 npx tsx relay.ts ~/neo-work/neox-bridge-devnet deposits 0x<n3 deposit tx> [more txs]

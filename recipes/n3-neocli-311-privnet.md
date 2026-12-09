@@ -1,7 +1,7 @@
 # Recipe: a single-node neo-cli privnet on Neo 3.11 (Huyao on or off) on a Mac
 
-**Status:** ✅ Tested 2026-11-27 on macOS arm64 (.NET SDK 11.0.100 only, `DOTNET_ROLL_FORWARD=Major`), neo-node master `dfc9ab4` (2026-11-25) built against NuGet **Neo 3.11.3**, neo-go CLI 0.123.0 as the client. The steps below (§2–§6) were run literally in that order (§7, the OracleService plugin, on 2026-11-30); `bash scripts/verify_neo311.sh` does the same for three chains (3.10.2, 3.11.3 Huyao off, 3.11.3 Huyao on) and compares gas.
-**Why:** written before the neo-cli 3.11 release (**v3.11.3 released 2026-11-30**, tag `832f61d`; the scripts now build that tag, see the re-run note at the end of §1), and Neo-Express / devpack Testing are still on Neo 3.10 (where Huyao is an empty placeholder, G69). This is the only way to try Huyao (TemporaryStorage, new prices, `strLen` in code points, on-chain hardfork activation) on a real C# node today.
+**Status:** ✅ Tested on macOS arm64 (.NET SDK 11.0.100 only, `DOTNET_ROLL_FORWARD=Major`) with neo-go CLI 0.123.0 as the client. §2–§6 were run literally in that order on 2026-11-27 (neo-node `dfc9ab4` built against NuGet **Neo 3.11.3**; the v3.11.3 tag gives identical gas, checked 2026-12-01), §7 (the OracleService plugin) on 2026-11-30. `bash scripts/verify_neo311.sh` builds the v3.11.3 tag and does the same for three chains (3.10.2, 3.11.3 Huyao off, 3.11.3 Huyao on) and compares gas.
+**Why:** to run Huyao (TemporaryStorage, new prices, `strLen` in code points, on-chain hardfork activation) on a real C# node with its plugins (OracleService, RpcServer), with Huyao on or off. The scripts build the **v3.11.3** release tag (`832f61d`, see the note at the end of §1). For contract work alone, Neo-Express 3.11.3 and devpack Testing 3.11.3 also have Huyao (G9) and are quicker to set up.
 **Local only.** The validator key is NeoGo's **public** test key (`wallet1_solo.json`, password `one`, shipped in the neo-go module). No keys are created.
 
 ## 1. The quick way
@@ -19,7 +19,7 @@ mkdir -p /tmp/neocli-recipe && cd /tmp/neocli-recipe
 ```bash
 git clone -q https://github.com/neo-project/neo-node src && git -C src checkout -q v3.11.3
 ```
-The v3.11.3 tag already references `Neo` 3.11.3, so the next command changes nothing there; it's needed only for master commits before the release, which pinned a Neo CI build (G86). (Run 2026-11-27 with `dfc9ab4`; the scripts used the tag 2026-12-01.)
+The v3.11.3 tag already references `Neo` 3.11.3, so the next command changes nothing there; it's needed only for a neo-node commit that pins a Neo CI build (G86).
 ```bash
 sed -i '' -E 's#Include="Neo" Version="[^"]+"#Include="Neo" Version="3.11.3"#' src/src/Neo.CLI/Neo.CLI.csproj src/plugins/Directory.Build.props
 ```

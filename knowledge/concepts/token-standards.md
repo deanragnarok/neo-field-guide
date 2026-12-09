@@ -1,9 +1,9 @@
 # Neo N3 Token Standards: NEP-17, NEP-11, NEP-24, NEP-26/27
 
 **Sources:** `neo-project/proposals` master (2026-05-21): `nep-17`, `nep-11`, `nep-24`, `nep-26`, `nep-27`. `neo-devpack-dotnet` v3.10.2 source: `Nep17Token.cs`, `Nep11Token.cs`, `RoyaltyNep11Token.cs`, `TokenContract.cs`, templates. `neo-project/neo` v3.10.2: `ApplicationEngine.Runtime.cs`, `ApplicationEngine.Storage.cs`.
-**Checked:** 2026-11-18. **Build-verified:** the NEP-17 template compiles and declares `NEP-17` (see `recipes/n3-csharp-project-setup.md`). The NEP-11 template isn't built yet.
+**Checked:** 2026-11-18. **Build-verified:** NEP-17: `templates/n3-dapp-nep17` (contract + `Nep17Tests<T>`); NEP-11: `templates/n3-csharp-nep11` and `recipes/n3-csharp-nep11.md` (devpack 3.11.3, run on Neo-Express).
 **Gotchas for this area:** the core list in [`../gotchas.md`](../gotchas.md), then [`gotchas/tokens.md`](../gotchas/tokens.md).
-**Neo X tokens** are plain ERC-20/721/1155. See the Neo X concepts file (planned).
+**Neo X tokens** are plain ERC-20/721/1155: see [`neox-core.md`](neox-core.md), `templates/neox-foundry-erc20` and `templates/neox-foundry-erc721`.
 
 ---
 
@@ -105,8 +105,8 @@ public static void OnNEP17Payment(UInt160 from, BigInteger amount, object data)
 - `data` carries caller intent (e.g. which order to fill). Validate its type and contents.
 - Reentrancy: the callback runs *inside* the sender's `transfer`, after balances move. Update your own state before making further external calls.
 - `from` is **null** when the token is minted to you (e.g. GAS claimed by a contract that holds NEO). Refuse or handle it.
-- **Paying people back (refunds, outbid bids): credit and let them withdraw** rather than transferring inside someone else's payment. A transfer to a contract calls its `onNEP17Payment`, which can ABORT, and then your whole callback FAULTs: one hostile receiver could block every later payment. Clear the credit before the transfer and check the transfer's `bool` (G12). *Design reasoning, not run as an attack;* the pull version is run in `templates/n3-go-gas-auction` (2026-12-06).
-- Testing a payment end to end with `neo-go`: `neo-go wallet nep17 transfer … --to <contract hash as deploy printed it> --token GAS --amount 2` (G71 for the address form). It won't send a transfer that your callback rejects (G112).
+- **Paying people back (refunds, outbid bids): credit and let them withdraw** rather than transferring inside someone else's payment. A transfer to a contract calls its `onNEP17Payment`, which can ABORT, and then your whole callback FAULTs: one hostile receiver could block every later payment. Clear the credit before the transfer and check the transfer's `bool` (G30). *Design reasoning, not run as an attack;* the pull version is run in `templates/n3-go-gas-auction` (2026-12-06).
+- Testing a payment end to end with `neo-go`: `TO=$(python3 scripts/n3_contract.py address <rpc> <contract>)`, then `neo-go wallet nep17 transfer … --to "$TO" --token GAS --amount 2`, then `python3 scripts/n3_contract.py check-event <rpc> <txid> <contract> <YourEvent>`. Never type or convert the contract's address yourself (G71, G141). `nep17 transfer` won't send a transfer that your callback rejects (G112).
 
 ---
 
@@ -186,7 +186,7 @@ The whole-project review is `knowledge/security-review.md` (`python3 scripts/rev
 - [ ] `ContractPermission` allows `onNEP17Payment` / `onNEP11Payment` (or transfers to contracts fault).
 - [ ] Receivers check `CallingScriptHash`.
 - [ ] Contracts that call `transfer` assert the boolean result.
-- [ ] **A contract that holds tokens at its own address (escrow, vesting, pools) has no owner `verify`** (and no owner `update`, or a timelock on it). `Verify() => IsOwner()`, as in the devpack NEP-17 template and `templates/n3-dapp-nep17`, lets the owner witness *as the contract* and `transfer` its balance out (checked against the template source, 2026-12-07). `templates/n3-dapp-nep17` has it removed (2026-12-07; test: no `verify` in the ABI, and `invokecontractverify` with the owner as signer → "Invalid verification function" on NeoGo 0.124.0); its TestNet deployment `0xd6df…d446` is the older build (owner verify → `true`, but it can't receive and holds no tokens). **Don't test this with a test run:** `invokefunction`/`testinvokefunction` and `Neo.SmartContract.Testing` treat every listed signer as witnessed without running `verify` (seen: `GAS.transfer(contract → Alice)` with the contract as signer returned `true` on a contract with no `verify`). Check the ABI, `invokecontractverify`, or send a real tx. Minting into its own address needs an `onNEP17Payment` (G130).
+- [ ] **A contract that holds tokens at its own address (escrow, vesting, pools) has no owner `verify`** (and no owner `update`, or a timelock on it). `Verify() => IsOwner()`, as in the devpack NEP-17 template, lets the owner witness *as the contract* and `transfer` its balance out (checked against the template source, 2026-12-07). `templates/n3-dapp-nep17` has no `verify` (test: no `verify` in the ABI, and `invokecontractverify` with the owner as signer → "Invalid verification function" on NeoGo 0.124.0). Its TestNet deployment `0xd6df…d446` is a build with the owner verify (→ `true`), but it can't receive and holds no tokens. **Don't test this with a test run:** `invokefunction`/`testinvokefunction` and `Neo.SmartContract.Testing` treat every listed signer as witnessed without running `verify` (seen: `GAS.transfer(contract → Alice)` with the contract as signer returned `true` on a contract with no `verify`). Check the ABI, `invokecontractverify`, or send a real tx. Minting into its own address needs an `onNEP17Payment` (G130).
 - [ ] No storage prefix collisions with `0x00–0x06`.
 - [ ] NFT tokenIds ≤ 43 bytes.
 - [ ] Unit tests: for NEP-17, inherit `Nep17Tests<T>` (and `OwnableTests<T>` if ownable) from `Neo.SmartContract.Testing.TestingStandards` for standard-compliance tests. **There's no NEP-11 test base** (checked v3.10.2), so write NEP-11 compliance tests by hand. Always add unauthorised-caller and zero-amount cases.

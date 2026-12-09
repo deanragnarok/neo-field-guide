@@ -1,8 +1,8 @@
 # Recipe: Deploy and call an N3 contract from Java (neow3j SDK 3.25)
 
-**Status:** ✅ Tested end to end, 2026-11-25; re-run 2026-12-09 (commands below run literally on a fresh NeoGo privnet)
+**Status:** ✅ Tested end to end, 2026-12-09 (commands below run literally on a fresh NeoGo privnet)
 **Tested on:** macOS arm64 · openjdk 21.0.13 (Homebrew `openjdk@21`) · Gradle 9.9.2 · neow3j **3.25.1** (`io.neow3j:contract`, devpack + Gradle plugin for the contract) · NeoGo **v0.124.0** single-node privnet (2026-12-09; also neow3j `3.25.2-SNAPSHOT`, G80)
-**Automated check:** `scripts/verify_java_client.sh` (21 checks; `NEOW3J_VERSION=…` tests another SDK version, `PUBLIC_FEES=1` adds read-only fee estimates on public TestNet/MainNet nodes).
+**Automated check:** `scripts/verify_java_client.sh` (`NEOW3J_VERSION=…` tests another SDK version, `PUBLIC_FEES=1` adds read-only fee estimates on public TestNet/MainNet nodes).
 **Time:** ~5 min the first time (Gradle downloads), ~1 min after.
 
 Uses `templates/n3-java-sdk-client/` (client) and `templates/n3-java-starter/` (contract). Run from the repo root.

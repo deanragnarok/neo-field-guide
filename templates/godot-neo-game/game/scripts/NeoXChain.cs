@@ -67,15 +67,17 @@ public sealed class NeoXChain(string rpcUrl, long chainId)
     public async Task SimulateAsync(string from, string to, BigInteger value, string data) =>
         await Web3.Eth.Transactions.Call.SendRequestAsync(new CallInput(data, to) { From = from, Value = new HexBigInteger(value) });
 
-    public async Task<TransactionReceipt> WaitReceiptAsync(string tx, int seconds = 90)
+    // null = no receipt after the wait (or the RPC unreachable): the outcome is UNKNOWN, never "failed" (G181).
+    public async Task<TransactionReceipt?> WaitReceiptAsync(string tx, int seconds = 90)
     {
         for (int i = 0; i < seconds; i++)
         {
-            var r = await Web3.Eth.Transactions.GetTransactionReceipt.SendRequestAsync(tx);
-            if (r is not null) return r;
+            try { if (await Web3.Eth.Transactions.GetTransactionReceipt.SendRequestAsync(tx) is { } r) return r; }
+            catch (HttpRequestException) { }
+            catch (Nethereum.JsonRpc.Client.RpcClientUnknownException) { }
             await Task.Delay(1000);
         }
-        throw new TimeoutException("transaction not mined after " + seconds + " s");
+        return null;
     }
 }
 

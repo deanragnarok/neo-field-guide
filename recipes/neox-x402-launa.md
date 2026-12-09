@@ -61,12 +61,12 @@ const res = await payFetch(`${sellerUrl}/api/quote`);
 const settle = decodePaymentResponseHeader(res.headers.get("PAYMENT-RESPONSE"));
 // settle.success === true, settle.transaction = the settlement tx hash on T4
 ```
-Expected (both runs): `paid GET → 200` after **10–12 s** (the facilitator settles before the seller answers), one EIP-712 signature, `PAYMENT-RESPONSE` success with a tx hash.
+Expected: `paid GET → 200` after **10–12 s** (the facilitator settles before the seller answers), one EIP-712 signature, `PAYMENT-RESPONSE` success with a tx hash.
 
 ## 5. Check the payment on chain
 Read the receipt of `settle.transaction`: status success, sent by the facilitator's signer (`0xf76B635055973b73348163f893606f138acb5A9f` in `/supported`), and xGAS logs **`Transfer(buyer → payTo, price)`** and **`AuthorizationUsed(buyer, nonce)`**. The buyer's native GAS balance is unchanged. `scripts/probes/launa/t4-run.mjs` step 6 does this with viem `parseEventLogs`.
 
-Refusals seen (both runs):
+Refusals seen:
 - the same `PAYMENT-SIGNATURE` sent again → **402** (the nonce is spent);
 - a route priced at 0.001 xGAS (above the cap) → `Failed to create payment payload: … rejected by spendControls.allowedAssets maxAmountPerPayment` **before** any signature. On `@x402` 2.14.0, which has no spend controls, the policy refuses it instead (`… filtered out by policies for x402 version: 2`): keep the policy even when you set a cap.
 

@@ -25,6 +25,8 @@ Exit code 1 if there is an unsilenced high or medium finding. Rules:
   N3-WRITE-AFTER-TRANSFER medium  storage written after an outgoing transfer in the same method: the receiver can
                               re-enter (onNEP17Payment) before the write (§2.2)
   N3-REVERSED-HASH    high    a well-known contract hash written in the other byte order (G12, G71, G141) (§4.1)
+  BRIDGE-MSG-CALLER   medium  a message-bridge target (mentions the ExecutionManager or its executing nonce) with no
+                              line comparing the calling script hash to the ExecutionManager (G113) (§6.4)
 """
 from __future__ import annotations
 
@@ -268,6 +270,14 @@ def check_source(path, text: str, lang: str):
                               f"`{m.name}` writes storage after an outgoing transfer. A receiving contract runs its "
                               "onNEP17Payment/onNEP11Payment inside that transfer and can call back in before the write "
                               "(re-entrancy: withdraw twice). Write the new state first, then transfer.")
+    em = re.compile(r"(?i:execution_?manager|85776439bbe26a3b6f91bab0fb8ef3fdc769f385|1c8a07253c148555bb22cfd514ef7f8777b0dfea|eadfb077877fef14d5cf22bb5585143c25078a1c)")
+    tgt = re.search(r"(?i:execution_?manager|85776439bbe26a3b6f91bab0fb8ef3fdc769f385|1c8a07253c148555bb22cfd514ef7f8777b0dfea|eadfb077877fef14d5cf22bb5585143c25078a1c)|[Gg]etExecutingNonce|executing_nonce", src)
+    if tgt and not any(CALLER_CHECK.search(ln) and em.search(ln) for ln in src.split("\\n")):
+        yield Finding("BRIDGE-MSG-CALLER", "medium", p, line_of(src, tgt.start()),
+                      "message-bridge target with no check that the caller is the bridge's ExecutionManager: anyone can "
+                      "call it with a made-up message (G113). Compare the calling script hash with the ExecutionManager "
+                      "(0x1c8a07253c148555bb22cfd514ef7f8777b0dfea), then read the origin from getExecutingNonce() + "
+                      "the MessageBridge's getMetadata(nonce).")
     if lang == "cs":
         fields = re.finditer(r"(?m)^\s*(?:(?:private|public|internal|protected)\s+)?static\s+(?!readonly\b|extern\b|event\b|class\b)"
                              r"(bool|int|uint|long|ulong|BigInteger|UInt160|UInt256|string|ByteString|byte\[\])\s+(\w+)\s*(?:=[^;]*)?;", src)

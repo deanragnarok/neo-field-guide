@@ -1,7 +1,7 @@
 # Writing Neo N3 Contracts in C#
 
 **Source:** `neo-project/neo-devpack-dotnet` at v3.10.2 (`master-n3`, checked 2026-11-17): templates, framework source, `docs/`, `guidance/`, `examples/`.
-**Verified ✅ 2026-12-09 (macOS arm64, .NET SDK 11.0.100; nccs with `DOTNET_ROLL_FORWARD=Major`, G24):** devpack/nccs **3.11.3** templates build and their tests pass as shipped; contracts deploy, mint and transfer on **Neo-Express 3.11.3** (§7; `verify_n3_e2e.sh`, `verify_csharp_nep11.sh`, `verify_oracle_neoxp.sh`, `verify_oracle_pricefeed.sh`, 2 runs). Native .NET 10 SDK (no roll-forward) gave identical gas for nccs (2026-11-24); Neo-Express 3.11.3 itself needs .NET 11 (G24). Known issue: the first parallel solution build can race (G29).
+**Verified ✅ 2026-12-09 (macOS arm64, .NET SDK 11.0.100; nccs with `DOTNET_ROLL_FORWARD=Major`, G24):** devpack/nccs **3.11.3** templates build and their tests pass as shipped; contracts deploy, mint and transfer on **Neo-Express 3.11.3** (§7; `verify_n3_e2e.sh`, `verify_csharp_nep11.sh`, `verify_oracle_neoxp.sh`, `verify_oracle_pricefeed.sh`). Native .NET 10 SDK (no roll-forward) gave identical gas for nccs (2026-11-24); Neo-Express 3.11.3 itself needs .NET 11 (G24). Known issue: the first parallel solution build can race (G29).
 **Read first:** `n3-core.md` (witness scopes, fees, contract lifecycle). **Gotchas for this area:** the core list in [`../gotchas.md`](../gotchas.md), then [`gotchas/csharp.md`](../gotchas/csharp.md), [`gotchas/tokens.md`](../gotchas/tokens.md), [`gotchas/n3-nodes-rpc.md`](../gotchas/n3-nodes-rpc.md).
 
 ---
@@ -18,14 +18,14 @@
 | Unit testing | `Neo.SmartContract.Testing` | In-process chain, no node needed |
 | Local chain | `Neo.Express` (`neoxp`), plus `Neo.Trace`, `Neo.WorkNet` | `dotnet tool install Neo.Express -g`. **macOS needs RocksDB:** `brew install rocksdb` |
 
-**Current version on NuGet: 3.11.3** (framework, compiler, analyzer, testing, template; NuGet and GitHub release 2026-12-02, built on Neo 3.11). The 3.11.3 template writes 3.11.3 everywhere and its tests pass as shipped. Contracts built with it deploy and run on **Neo-Express 3.11.3** (Neo 3.11.3, Huyao on), and `totalSupply` returns an Integer (G67); checked 2026-12-09 with every Neo-Express `verify_*.sh` (2 runs). In an existing project made with an older template, check that every `Neo.*` package and `nccs` have the same version (G25, G61).
+**Current version on NuGet: 3.11.3** (framework, compiler, analyzer, testing, template; NuGet and GitHub release 2026-12-02, built on Neo 3.11). The 3.11.3 template writes 3.11.3 everywhere and its tests pass as shipped. Contracts built with it deploy and run on **Neo-Express 3.11.3** (Neo 3.11.3, Huyao on), and `totalSupply` returns an Integer (G67); checked 2026-12-09 with every Neo-Express `verify_*.sh`. In an existing project made with an older template, check that every `Neo.*` package and `nccs` have the same version (G25, G61).
 **Keep every Neo package on the same version** (templates use a single `NeoVersion` symbol). Mixing framework, compiler and testing versions is a common source of weird failures.
 
 ## 2. Create a project (recommended path)
 
 ```bash
 dotnet --list-runtimes | grep "NETCore.App 10\."   # must show a 10.x runtime (G24)
-dotnet new install Neo.SmartContract.Template::3.10.2 --force   # --force replaces a stale installed version (G25)
+dotnet new install Neo.SmartContract.Template::3.11.3 --force   # --force replaces a stale installed version (G25)
 dotnet new neocontract -n MyContract -o ./MyContract   # contract + MSTest project wired to Neo.SmartContract.Testing
 cd MyContract
 # bump all Neo.* packages + nccs to the NuGet latest first (G25)
@@ -232,7 +232,8 @@ neoxp policy sync MainNet --account genesis
 neoxp contract deploy ./bin/sc/MyContract.nef alice --gas 0
 neoxp contract list
 neoxp contract run MyContract getOwner --results
-neoxp contract run MyContract doThing 42 --account alice
+neoxp contract run MyContract doThing 42 --account alice --results   # test run only: check VM State is HALT
+neoxp contract run MyContract doThing 42 --account alice             # sends; exits 0 even if it FAULTs (G172): check `neoxp show transaction <hash>`
 neoxp checkpoint create before-test
 ```
 - Run `neoxp run` in its own terminal. `checkpoint create` snapshots the chain, and `checkpoint restore` rolls back to it.

@@ -36,7 +36,8 @@ curl -i http://localhost:8090/v1/objects/<cid>/by_id/<oid>
 
 ## 3. REST write path with a user wallet
 ```bash
-cd <skill folder>/scripts/probes/neofs-rest && npm install
+# from the repo root
+cd scripts/probes/neofs-rest && npm install
 npx tsx rest.ts ~/neo-work/neofs-aio
 ```
 Output (2026-12-08):
@@ -59,11 +60,11 @@ The steps, the request bodies and the signature format are in `knowledge/concept
 const r = await neoline.signMessage({ message: token });
 const body = { token, signature: r.data + r.salt, key: r.publicKey, scheme: "WALLETCONNECT" };
 ```
-(Not clicked through with NeoLine yet; the byte layout matches `neofs-sdk-go`'s WalletConnect verifier and was accepted by the gateway.)
+Serve such a page from your own domain: on a shared NeoFS gateway origin another site would get the NeoLine approval and could ask for the same signature, which is a NeoFS bearer token (G177). (Not clicked through with NeoLine yet; the byte layout matches `neofs-sdk-go`'s WalletConnect verifier and was accepted by the gateway.)
 
 ## 4. Everything at once
 ```bash
-cd <skill folder>
+# from the repo root
 bash scripts/verify_neofs.sh
 ```
 Ends with `RESULT: ALL CHECKS PASSED`, after printing the TestNet and MainNet fees from the public gateways.

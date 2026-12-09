@@ -299,10 +299,10 @@ class Pages(unittest.TestCase):
         meta = '<meta name="neo-demo" content="testnet">'
         banner = '<div class="neo-demo-banner">TestNet demo: connect a test wallet account only. This gateway address is shared with other sites (G177).</div>'
         demo = {"web/index.html": f"<head>{meta}</head><body>{banner}<script type=module src=app.js></script></body>",
-                "web/app.js": page["web/app.js"], "web/config.json": '{"network": 894710606, "rpc": "https://rpc.t5.n3.nspcc.ru:20331"}', **deploy}
+                "web/app.js": page["web/app.js"], "web/config.json": '{"network": 894710606, "rpc": ["https://rpc.t5.n3.nspcc.ru:20331", "https://n3seed1.ngd.network:20332"]}', **deploy}
         self.assertEqual(run(review_web, demo), [("WALLET-ON-SHARED-ORIGIN", "info", "deploy.sh", 1)])
         # …refused with a MainNet config (N3 magic, Neo X chain 47763, or a mainnet RPC)
-        for cfg in ('{"network": 860833102}', '{"chainId": 47763}', '{"rpc": "https://mainnet1.neo.coz.io:443"}'):
+        for cfg in ('{"network": 860833102}', '{"chainId": 47763}', '{"rpc": ["https://mainnet1.neo.coz.io:443", "https://mainnet2.neo.coz.io:443"]}'):
             self.assertEqual(run(review_web, {**demo, "web/config.json": cfg}), [("WALLET-ON-SHARED-ORIGIN", "high", "deploy.sh", 1)], cfg)
         # …and needs both marks on every shipped page
         self.assertEqual(rules(run(review_web, {**demo, "web/index.html": f"<head>{meta}</head><body><p>no banner</p></body>"})), ["WALLET-ON-SHARED-ORIGIN"])
@@ -319,6 +319,137 @@ class Pages(unittest.TestCase):
         lib = {"src/neox/services.ts": 'export function d() {\n  return "https://YOUR_PUBLIC_HOST/.well-known/agent-card.json";\n}\n'}
         self.assertEqual(run(review_web, lib), [])
         self.assertEqual(run(review_web, {"src/agent-config.ts": "services: [],\nactive: false,\n"}), [])
+        # templates/neox-erc8004-agent/agent.ts before the fix: example domains, published on live T4
+        erc = {"agent.ts": 'const regFile = {\n  type: "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",\n'
+                           '  image: "https://example.com/agent.png",\n'
+                           '  services: [{ name: "MCP", endpoint: "https://agent.example/mcp" }],\n  active: true,\n};\n'
+                           'giveFeedback(id, 95, 0, "", "", "https://agent.example/mcp");\n'}
+        self.assertEqual(run(review_web, erc), [("AGENT-PLACEHOLDER-ENDPOINT", "medium", "agent.ts", n) for n in (3, 4, 7)])
+        self.assertEqual(rules(run(review_web, {"cfg.ts": 'services: [{ endpoint: "https://api.example.org/a2a" }]'})), ["AGENT-PLACEHOLDER-ENDPOINT"])
+        ok = {"agent.ts": 'const regFile = { type: "…#registration-v1", services: mcp ? [{ name: "MCP", endpoint: mcp }] : [], active: Boolean(mcp) };\n'
+                          'const site = "https://myexample.com/x"; const other = "https://example.company.io";\n'}
+        self.assertEqual(run(review_web, ok), [])
+
+    def test_rpc_single_node_g181(self):
+        # templates/n3-csharp-oracle-pricefeed/web/config.json before the G181 fix
+        bad = {"web/config.json": '{\n  "network": 894710606,\n  "rpc": "https://rpc.t5.n3.nspcc.ru:20331"\n}'}
+        self.assertEqual(run(review_web, bad), [("RPC-SINGLE-NODE", "low", "web/config.json", 3)])
+        good = {"web/config.json": '{"network": 894710606, "rpc": ["https://rpc.t5.n3.nspcc.ru:20331", "https://n3seed1.ngd.network:20332"]}'}
+        self.assertEqual(run(review_web, good), [])
+        self.assertEqual(run(review_web, {"web/config.json": '{"network": 1, "rpc": "http://127.0.0.1:30333"}'}), [])
+
+    def test_unknown_as_failed_g181(self):
+        # templates/godot-neo-game/web/main.gd before the G181 fix: no app log after 60 s → "failed", the player pays again
+        bad = {"web/main.gd": 'for i in 60:\n\tlog = await chain_rpc("getapplicationlog", [tx])\n'
+                              'if log == null or log.executions[0].vmstate != "HALT": say("The payment failed on chain; nothing was bought."); return {}\n'}
+        self.assertEqual(run(review_web, bad), [("UNKNOWN-AS-FAILED", "medium", "web/main.gd", 3)])
+        good = {"web/main.gd": 'for i in 60:\n\tlog = await chain_rpc("getapplicationlog", [tx])\n'
+                               'if log == null: say("Outcome unknown: no log for %s yet. Don\'t pay again." % tx); return {}\n'
+                               'if log.executions[0].vmstate != "HALT": say("The payment failed on chain."); return {}\n'}
+        self.assertEqual(run(review_web, good), [])
+        js = {"web/app.js": 'const rc = await waitForReceipt(h);\nif (!rc) {\n  show("Payment failed.");\n}\n'}
+        self.assertEqual(rules(run(review_web, js)), ["UNKNOWN-AS-FAILED"])
+        timeout = {"web/app.js": 'show(`Timed out after 60 s: the payment failed`);\n'}
+        self.assertEqual(rules(run(review_web, timeout)), ["UNKNOWN-AS-FAILED"])
+        # an event log looked up in a receipt is not an app log
+        ev = {"server/P.cs": 'var log = gr["logs"].FirstOrDefault(l => l == x);\nif (log is null) throw new Http(500, "grant failed on chain");\n'}
+        self.assertEqual(run(review_web, ev), [])
+
+    def test_key_in_repo_nep6_and_wallet_config(self):
+        nep6 = {"wallets/w.json": '{"accounts": [{"address": "NX", "key": "6PYLHmDf6AjF4AsVtosmxHuPYeuyJL3SLuw7J1U8i7HxKAnYNsp61HYRfF", "label": "a"}]}'}
+        self.assertEqual(run(review_web, nep6), [("KEY-IN-REPO", "medium", "wallets/w.json", 1)])
+        self.assertEqual(run(review_web, {"wallets/w.json": '{"accounts": [{"address": "NX", "key": null}]}'}), [])
+        cfg = {"wc.yml": 'Path: "/home/me/.neo-go/wallets/n3-account.json"\nPassword: "hunter2"\n'}
+        self.assertEqual(run(review_web, cfg), [("KEY-IN-REPO", "medium", "wc.yml", 2)])
+        for placeholder in ('"<the wallet password>"', '"…"', '"${PASS}"', '""'):
+            self.assertEqual(run(review_web, {"wc.yml": f'Path: "x.json"\nPassword: {placeholder}\n'}), [], placeholder)
+
+    def test_bridge_to_byte_order_g73(self):
+        bad = {"withdraw.ts": 'import bs58 from "bs58";\nconst payload = bs58.decode(n3Address).slice(1, 21);\n'
+                              'await bridge.write.withdrawNative([toHex(payload), maxFee], { value });\n'}
+        self.assertEqual(run(review_web, bad), [("BRIDGE-TO-BYTE-ORDER", "high", "withdraw.ts", 2)])
+        rev = {"w.ts": 'const to = "0x" + reverseHex(wallet.getScriptHashFromAddress(a));\nwithdrawNative(to, fee);\n'}
+        self.assertEqual(rules(run(review_web, rev)), ["BRIDGE-TO-BYTE-ORDER"])
+        sh = {"w.sh": 'TO=0x$(neo-go util convert "$ADDR" | grep "BE ScriptHash" | awk \'{print $NF}\')\ncast send $BRIDGE "withdrawNative(address,uint256)" $TO $FEE\n'}
+        self.assertEqual(rules(run(review_web, sh)), ["BRIDGE-TO-BYTE-ORDER"])
+        good = {"withdraw.ts": 'const to = ("0x" + wallet.getScriptHashFromAddress(n3Address)) as Address;\n'
+                               'await bridge.write.withdrawNative([to, maxFee], { value });\n'}
+        self.assertEqual(run(review_web, good), [])
+        # outside bridge code, decoding an address is fine (e.g. a leak scanner)
+        self.assertEqual(run(review_web, {"scan.py": "le = b58decode(addr)[1:21]\n"}), [])
+
+    def test_fee_preview_g182(self):
+        # templates/n3-csharp-oracle-pricefeed/web before G182: a fixed "about 1.65 GAS"
+        bad = {"web/app.js": 'status("Confirm in your wallet (about 1.65 GAS)…", "pending");\n'}
+        self.assertEqual(run(review_web, bad), [("FEE-HARDCODED", "low", "web/app.js", 1)])
+        self.assertEqual(rules(run(review_web, {"web/index.html": "<p>A request costs about 1.65 GAS.</p>"})), ["FEE-HARDCODED"])
+        self.assertEqual(rules(run(review_web, {"web/a.js": "provider.invoke(inv, s, { networkFee: 200000 });"})), ["FEE-HARDCODED"])
+        good = {"web/app.js": 'status(`Confirm in your wallet (about ${fmtGas(fee)} GAS)…`, "pending");\n'
+                              '// a fee of about 0.002 GAS was 20x too high (comment, not shown)\n'}
+        self.assertEqual(run(review_web, good), [])
+        nostand = {"web/app.js": 'const nf = await rpc("calculatenetworkfee", [txWithoutWitness]);\n'}
+        self.assertEqual(rules(run(review_web, nostand)), ["FEE-NO-STANDIN"])
+        stand = {"web/app.js": 'const nf = await rpc("calculatenetworkfee", [feeProbeTx(script)]);\n'}
+        self.assertEqual(run(review_web, stand), [])
+
+    def test_walletconnect_network_check_g136(self):
+        bad = {"web/wc.js": "const { uri, approval } = await sdk.createConnection(\"neo3:testnet\", [\"invokeFunction\"]);\nawait approval();\n"}
+        self.assertEqual(run(review_web, bad), [("WC-NO-NETWORK-CHECK", "medium", "web/wc.js", 1)])
+        good = {"web/wc.js": bad["web/wc.js"] + "const acc = sdk.session?.namespaces?.neo3?.accounts?.[0];\n"
+                                                 "const v = await sdk.getNetworkVersion();\n"}
+        self.assertEqual(run(review_web, good), [])
+
+    def test_vote_abort_on_fail_g151(self):
+        bad = 'p.invoke({ invocations: [{ scriptHash: NEO, operation: "vote", args: [acc, key] }] });'
+        self.assertEqual(rules(run(review_web, {"web/v.js": bad})), ["N3-ABORTONFAIL"])
+        good = 'p.invoke({ invocations: [{ scriptHash: NEO, operation: "vote", args: [acc, key], abortOnFail: true }] });'
+        self.assertEqual(run(review_web, {"web/v.js": good}), [])
+
+    def test_neofs_site_rules_g176_g180_g108(self):
+        put = 'neofs-cli object put -r $R --cid $CID --file "$f" --attributes "FilePath=$p,Timestamp=$(date +%s)"\n'
+        self.assertEqual(run(review_web, {"deploy.sh": put}), [("NEOFS-NO-CONTENT-TYPE", "low", "deploy.sh", 1)])
+        self.assertEqual(run(review_web, {"deploy.sh": put.replace("FilePath=$p,", "FilePath=$p,Content-Type=$ct,")}), [])
+        # G180: the cleanup that deleted other sites: "every object from another deploy"
+        clean = ('for oid in $(neofs-cli object search -r $R --cid $CID --filters "SiteDeploy NE $ID"); do\n'
+                 '  neofs-cli object delete -r $R --cid $CID --oid $oid\ndone\n')
+        self.assertEqual(run(review_web, {"deploy.sh": clean}), [("NEOFS-CLEANUP-UNSCOPED", "medium", "deploy.sh", 1)])
+        scoped = clean.replace('--filters "SiteDeploy NE $ID"', '--filters "SiteName EQ $SITE" --filters "SiteDeploy NE $ID"')
+        self.assertEqual(run(review_web, {"deploy.sh": scoped}), [])
+        # G108: public-read-write without a DELETE deny
+        acl = {"README.md": "x", "make.sh": "neofs-cli container create --basic-acl eacl-public-read-write --policy 'REP 2'\n"
+                                            "neofs-cli acl extended create --rule 'deny put others' --out eacl.json\n"}
+        self.assertEqual(run(review_web, acl), [("NEOFS-OPEN-DELETE", "medium", "make.sh", 1)])
+        acl["make.sh"] += "neofs-cli acl extended create --rule 'deny delete others' --out eacl.json\n"
+        self.assertEqual(run(review_web, acl), [])
+        rest = {"README.md": "x", "c.ts": 'basicAcl: "eacl-public-read-write", eacl: { records: [{ operation: "PUT", action: "DENY", filters: [], targets: [{ role: "OTHERS" }] }] }\n'}
+        self.assertEqual(rules(run(review_web, rest)), ["NEOFS-OPEN-DELETE"])
+        rest["c.ts"] = rest["c.ts"].replace('}] }] }', '}] }, { operation: "DELETE", action: "DENY", filters: [], targets: [{ role: "OTHERS" }] }] }')
+        self.assertEqual(run(review_web, rest), [])
+
+    def test_java_hash_tostring_g165(self):
+        bad = {"src/C.java": "if (contract.getScriptHash().toString().equals(\"d2a4cff31913016155e38e474a2c06d08be276cf\")) ok();\n"}
+        self.assertEqual(run(review_web, bad), [("JAVA-HASH-TOSTRING", "low", "src/C.java", 1)])
+        good = {"src/C.java": "if (contract.getScriptHash().equals(GasToken.SCRIPT_HASH)) ok();\n"
+                              "String hex = hash.toUnprefixedString();\n"}
+        self.assertEqual(run(review_web, good), [])
+
+    def test_nep17_by_symbol_g185(self):
+        bad = {"web/bal.js": 'const r = await rpc("getnep17balances", [addr]);\n'
+                             'const gas = r.balance.find((b) => b.symbol === "GAS");\n'}
+        self.assertEqual(run(review_web, bad), [("NEP17-BY-SYMBOL", "medium", "web/bal.js", 2)])
+        py = {"bal.py": 'r = rpc("getnep17balances", [a])\ngas = [b for b in r["balance"] if b["symbol"] == "GAS"]\n'}
+        self.assertEqual(rules(run(review_web, py)), ["NEP17-BY-SYMBOL"])
+        good = {"web/bal.js": 'const r = await rpc("getnep17balances", [addr]);\n'
+                              'const gas = r.balance.find((b) => b.assethash === GAS_HASH);\n'}
+        self.assertEqual(run(review_web, good), [])
+
+    def test_wallet_on_shared_origin_key_pages_g177(self):
+        deploy = {"deploy.sh": "scripts/neofs_site_deploy.sh --cid $CID --dir web --site chat --config $CFG --address $A\n"}
+        for page in ('import { Meshline } from "@meshline/sdk";\nimport { IndexedDbStore } from "@meshline/storage-browser";\n',
+                     "const signer = new Nep6AccountSigner(account);\n",
+                     'const w = await useSessionWallet({ app, owner, provider, storage: null });\n'):
+            self.assertEqual(rules(run(review_web, {"web/chat.js": page, **deploy})), ["WALLET-ON-SHARED-ORIGIN"], page)
+            self.assertEqual(run(review_web, {"web/chat.js": page}), [])   # not on a gateway: fine
 
     def test_x402_no_cap_g169(self):
         launa = {"agent/pay.ts": 'const c = await BuyerClient.create(signer);\nawait c.pay({ url });\n'}
@@ -372,6 +503,61 @@ class Sends(unittest.TestCase):
         self.assertIn("SEND-NO-ADDRESS-CHECK", rules(run(review_sends, {"fund.sh": other})))
 
 
+    def test_send_not_atomic_g183(self):
+        bad = """
+            CADDR="$(python3 scripts/n3_contract.py address $R 0x$H)"
+            neo-go wallet nep17 transfer -r $R --wallet-config w.yml --from $A --to "$CADDR" --token GAS --amount 2 --force --await >p.log
+            python3 scripts/n3_contract.py check-event $R "$(head -1 p.log)" 0x$H Staked
+            neo-go contract invokefunction -r $R --wallet-config w.yml -a $A --await $H play int:3 -- $A:CalledByEntry
+            """
+        self.assertEqual(rules(run(review_sends, {"play.sh": bad})), ["SEND-NOT-ATOMIC"])
+        good = """
+            python3 scripts/n3_multicall.py $R $A calls.json --out ctx.json
+            neo-go wallet sign --wallet-config w.yml -a $A --in ctx.json -r $R --await >p.log
+            python3 scripts/n3_contract.py check-event $R "$(head -1 p.log)" 0x$H Staked
+            """
+        self.assertEqual(run(review_sends, {"play.sh": good}), [])
+        # funding an account, then calling a contract later, is not "pay then call"
+        fund = "neo-go wallet nep17 transfer -r $R --wallet-config w.yml --from $COM --to $OWN --token GAS --amount 10\n" \
+               "neo-go contract invokefunction -r $R --wallet-config w.yml -a $OWN $H mint 1\n"
+        self.assertNotIn("SEND-NOT-ATOMIC", rules(run(review_sends, {"fund.sh": fund})))
+
+    def test_resend_on_unknown_g181(self):
+        pay = 'neo-go wallet nep17 transfer -r $R --wallet-config w.yml --from $A --to "$CADDR" --token GAS --amount 1 --await >d.log\n'
+        for retry in ('python3 scripts/n3_contract.py check-event $R "$TX" 0x$H Deposit || ' + pay,
+                      'until python3 scripts/n3_contract.py check-event $R "$TX" 0x$H Deposit; do\n  ' + pay + 'done\n',
+                      'if ! python3 scripts/n3_contract.py check-event $R "$TX" 0x$H Deposit; then\n  ' + pay + 'fi\n',
+                      'python3 scripts/n3_contract.py check-event $R "$TX" 0x$H Deposit\nif [ $? -eq 3 ]; then\n  ' + pay + 'fi\n'):
+            addr = 'CADDR="$(python3 scripts/n3_contract.py address $R 0x$H)"\n'
+            self.assertEqual(rules(run(review_sends, {"dep.sh": addr + retry})), ["RESEND-ON-UNKNOWN"], retry)
+        stop = ('python3 scripts/n3_contract.py check-event $R "$TX" 0x$H Deposit; rc=$?\n'
+                'if [ $rc -eq 3 ]; then echo "unknown: don\'t send again, check $TX later"; exit 3; fi\n')
+        self.assertEqual(run(review_sends, {"dep.sh": stop}), [])
+        # re-sending the same signed tx is the safe retry
+        same = 'until python3 scripts/n3_contract.py check-event $R "$TX" 0x$H Deposit; do\n  neo-go wallet sign --in ctx.json -r $R --await; done\n'
+        self.assertEqual(run(review_sends, {"dep.sh": same}), [])
+        nb = {"dep.sh": 'python3 scripts/n3_contract.py check-event $R "$TX" 0x$H Deposit --no-backups\n'}
+        self.assertEqual(run(review_sends, nb), [("CHECK-EVENT-NO-BACKUPS", "low", "dep.sh", 1)])
+
+    def test_sends_without_test_run_g172_family(self):
+        force = "neo-go contract invokefunction -r https://testnet1.neo.coz.io:443 --wallet-config w.yml -a $A --force --await $H setRecord x.neo 1 127.0.0.1 -- $A:CalledByEntry\n"
+        self.assertEqual(rules(run(review_sends, {"nns.sh": force})), ["SEND-FORCE-UNTESTED"])
+        tested = "neo-go contract testinvokefunction -r $R $H setRecord x.neo 1 1.2.3.4 -- $A\n" + force
+        self.assertEqual(run(review_sends, {"nns.sh": tested}), [])
+        local = 'R="http://127.0.0.1:30333"\n' + force.replace("https://testnet1.neo.coz.io:443", '"$R"')
+        self.assertEqual(run(review_sends, {"nns.sh": local}), [])
+        self.assertEqual(run(review_sends, {"n.sh": "# `contract invokefunction --force` sends FAULTing txs\n"}), [])
+        mamba = {"deploy.py": "r = await facade.invoke(GenericContract.deploy(nef, manifest))\nprint(r)\n"}
+        self.assertEqual(rules(run(review_sends, mamba)), ["MAMBA-INVOKE-UNTESTED"])
+        mamba_ok = {"deploy.py": "t = await facade.test_invoke(c.call_function('mint', [a, 1]))\nassert t.state == 'HALT'\n"
+                                 "r = await facade.invoke(c.call_function('mint', [a, 1]))\n"}
+        self.assertEqual(run(review_sends, mamba_ok), [])
+        neoxp = {"run.sh": 'neoxp contract run MyToken mint @alice 100 -a alice -i chain.neo-express\n'}
+        self.assertEqual(run(review_sends, neoxp), [("NEOXP-RUN-UNCHECKED", "low", "run.sh", 1)])
+        self.assertEqual(run(review_sends, {"run.sh": 'neoxp contract run MyToken mint @alice 100 -a alice --results -i c\n'}), [])
+        checked = neoxp["run.sh"] + 'neoxp show transaction "$TX" | jq -r ".\\"application-log\\".executions[0].vmstate"\n'
+        self.assertEqual(run(review_sends, {"run.sh": checked}), [])
+
     def test_forge_flag_after_constructor_args(self):
         # G184: forge 1.10.1 deployed T("x", "--json") from `--constructor-args x --json`.
         bad = "forge create src/T.sol:T --rpc-url $R --account deployer --broadcast --constructor-args x --json\n"  # review-ok: FORGE-ARGS-NOT-LAST the test input
@@ -424,6 +610,26 @@ class Solidity(unittest.TestCase):
         self.assertEqual(run(review_neox, {"foundry.toml": "[profile.default]\nevm_version = 'osaka'\n"}), [])
         self.assertIn("SOL-OLD-PRAGMA", rules(run(review_neox, {"src/O.sol": "pragma solidity ^0.6.12;\ncontract O {}"})))
         self.assertEqual(run(review_neox, {"test/V.t.sol": "contract T { function f() public { tx.origin; } }"}), [])
+
+
+    def test_bridge_message_target_caller_g113(self):
+        bad = """pragma solidity ^0.8.31;
+            interface IExecutionManager { function executingNonce() external view returns (uint256); }
+            contract Target {
+                IExecutionManager public executionManager;
+                uint256 public last;
+                function record(uint256 v) external { last = v; }
+            }"""
+        self.assertEqual(rules(run(review_neox, {"src/Target.sol": bad})), ["BRIDGE-MSG-CALLER"])
+        good = bad.replace("{ last = v; }", "{ require(msg.sender == address(executionManager), \"only bridge\"); last = v; }")
+        self.assertEqual(run(review_neox, {"src/Target.sol": good}), [])
+        n3 = CS_HEAD + """public class T : SmartContract {
+              static readonly UInt160 ExecutionManager = (UInt160)"0x1c8a07253c148555bb22cfd514ef7f8777b0dfea".ToScriptHash();
+              public static void Record(BigInteger v) { Storage.Put(Storage.CurrentContext, "v", v); }
+            }"""
+        self.assertIn("BRIDGE-MSG-CALLER", rules(run(review_n3, {"T.cs": n3})))
+        n3_ok = n3.replace("{ Storage.Put", "{ ExecutionEngine.Assert(Runtime.CallingScriptHash == ExecutionManager); Storage.Put")
+        self.assertNotIn("BRIDGE-MSG-CALLER", rules(run(review_n3, {"T.cs": n3_ok})))
 
 
 class Templates(unittest.TestCase):

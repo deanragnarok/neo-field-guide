@@ -14,6 +14,19 @@ Rules:
   SEND-NO-EVENT-CHECK    medium  a contract is paid and the file never checks its event (`n3_contract.py check-event`)
   N3-REVERSED-HASH       high    (from review_n3) a well-known contract hash in the other byte order
   FORGE-ARGS-NOT-LAST    high    a forge-create command with a flag after --constructor-args: it becomes a constructor argument (G184)
+  SEND-NOT-ATOMIC        medium  a script pays a contract with `nep17 transfer`, then calls it with `contract invokefunction`
+                                 within 20 lines (in Markdown: the same code block): two txs, not atomic (G183)
+  RESEND-ON-UNKNOWN      medium  a script sends again when `n3_contract.py check-event` fails or exits 3 (`|| <send>`,
+                                 `until check-event …; do <send>`, `if ! check-event …; then <send>`, the else branch,
+                                 or a test of exit code 3 / non-zero followed by a send): 3 means "unknown", and a
+                                 re-run builds a new tx that pays twice (G181)
+  CHECK-EVENT-NO-BACKUPS low     `check-event … --no-backups` outside tests: one node down gives "unknown" (G181)
+  SEND-FORCE-UNTESTED    medium  `neo-go contract invokefunction … --force` to a non-local RPC and nothing in the file
+                                 test-runs a call: --force sends a tx whose test run FAULTs, fees paid (G112, G146)
+  MAMBA-INVOKE-UNTESTED  medium  neo-mamba `facade.invoke(…)` with no `test_invoke` before it and no `.state` check
+                                 after it: it sends FAULTing txs (G83: a re-deploy cost 10.05 GAS)
+  NEOXP-RUN-UNCHECKED    low     `neoxp contract run` that sends (no `--results`/`-r`) in a file that never checks a
+                                 vmstate (`show transaction`, `vmstate`): it exits 0 on FAULT (G172)
 """
 from __future__ import annotations
 
@@ -35,7 +48,7 @@ def commands(text: str):
         while cmd.rstrip().endswith("\\") and b < len(text):
             c = text.find("\n", b + 1); c = len(text) if c < 0 else c
             cmd += text[b:c]; b = c
-        yield m.start(), cmd
+        yield m.start(), cmd, b
 
 
 def assignment(text: str, var: str, before: int):
@@ -48,7 +61,7 @@ def assignment(text: str, var: str, before: int):
 
 def check_file(path, text: str):
     p = str(path)
-    for start, cmd in commands(text):
+    for start, cmd, end in commands(text):
         m = re.search(r"--to[ =]\s*(\"[^\"]*\"|'[^']*'|\S+)", cmd)
         if not m:
             continue
@@ -82,6 +95,163 @@ def check_file(path, text: str):
             yield Finding("SEND-NO-EVENT-CHECK", "medium", p, ln,
                           "pays a contract but never checks its own event: HALT and a Transfer only prove the tokens "
                           "moved. Run `n3_contract.py check-event <rpc> <txid> <contract> <Event>` after sending.")
+        call = then_call(path, text, end)
+        if call is not None:
+            yield Finding("SEND-NOT-ATOMIC", "medium", p, ln,
+                          f"pays the contract, then calls it in a second transaction (line {line_of(text, call)}): two "
+                          "transactions aren't atomic. If the call FAULTs or is never sent, the payment has already "
+                          "moved (G183). Put both calls in one tx: `scripts/n3_multicall.py` + `neo-go wallet sign --in "
+                          "ctx.json` (recipes/n3-neogo-multicall.md).")
+
+
+INVOKE_SEND = re.compile(r"(?<![\w-])contract\s+invokefunction\b")
+
+
+def then_call(path, text: str, end: int):
+    """Index of a `contract invokefunction` within 20 lines after a transfer (Markdown: in the same code block)."""
+    rest = text[end:]
+    if str(path).endswith(".md"):
+        fence = rest.find("```")
+        if fence < 0:
+            return None      # the transfer isn't in a code block
+        rest = rest[:fence]
+    rest = "\n".join(rest.split("\n")[:21])
+    m = INVOKE_SEND.search(rest)
+    return end + m.start() if m else None
+
+
+SEND_AGAIN = r"nep17[\"',\s]+transfer\b|(?<![\w-])contract[\"',\s]+invokefunction\b|n3_multicall\.py|\bsendrawtransaction\b"
+
+
+def check_unknown(path, text: str):
+    """G181: after a payment, check-event exit 3 (or any failure to confirm) means "unknown", never "send again"."""
+    p = str(path)
+    if "check-event" not in text or re.search(r"(^|/)(tests?|__tests__|spec)/", p):
+        return
+    lines = text.split("\n")
+    for m in re.finditer(r"check-event[^\n]*", text):
+        ln = line_of(text, m.start())
+        if re.search(r"--no-backups\b", m.group(0)):
+            yield Finding("CHECK-EVENT-NO-BACKUPS", "low", p, ln,
+                          "check-event --no-backups asks only the nodes given: when one is down the answer is "
+                          "\"unknown\" (exit 3) although the tx may be fine. Leave the public backups on, or pass "
+                          "several comma-separated RPCs (G181).")
+    found = set()
+
+    def flag(at_line, how):
+        if at_line not in found:
+            found.add(at_line)
+            yield Finding("RESEND-ON-UNKNOWN", "medium", p, at_line,
+                           f"sends again when check-event doesn't confirm the payment ({how}). Exit 3 means the outcome "
+                           "is unknown (a node was down), not that it failed; re-running the send builds a new "
+                           "transaction and pays twice (G181). Stop and report the txid; to retry, re-send the same "
+                           "signed tx (`neo-go wallet sign --in ctx.json` again), and pay anew only after its "
+                           "ValidUntilBlock has passed with the tx on no node.")
+
+    for i, line in enumerate(lines):
+        ln = i + 1
+        if "check-event" in line:
+            # same command line: `check-event … || <send>`
+            tail = line.split("check-event", 1)[1]
+            if re.search(r"\|\|[^\n]*(?:" + SEND_AGAIN + ")", tail):
+                yield from flag(ln, "`|| <send>`")
+            loop = re.match(r"\s*(until|while\s+!)\b", line)
+            neg = re.match(r"\s*(?:if|elif)\s+!\s", line)
+            pos = re.match(r"\s*(?:if|elif)\s+(?!!)", line)
+            if loop:
+                body = []
+                for j in range(i + 1, min(i + 30, len(lines))):
+                    if re.match(r"\s*done\b", lines[j]): break
+                    body.append(lines[j])
+                if re.search(SEND_AGAIN, "\n".join(body)):
+                    yield from flag(ln, f"a `{loop.group(1)}` loop around check-event that sends")
+            elif neg or pos:
+                body, depth, in_else = [], 0, False
+                for j in range(i + 1, min(i + 40, len(lines))):
+                    s = lines[j]
+                    if re.match(r"\s*if\b", s): depth += 1
+                    if re.match(r"\s*fi\b", s):
+                        if depth == 0: break
+                        depth -= 1
+                    if depth == 0 and re.match(r"\s*(?:else|elif)\b", s):
+                        in_else = True; continue
+                    if (neg and not in_else) or (pos and in_else):
+                        body.append(s)
+                if re.search(SEND_AGAIN, "\n".join(body)):
+                    yield from flag(ln, "the branch where check-event failed sends")
+        # an exit-code test (3, or non-zero) right after check-event, followed by a send
+        if re.search(r"(?:\$\?|\brc\b|\bstatus\b|returncode|exit_?code|\bcode\b)[\"'}\s]*(?:-eq|==|=)\s*[\"']?3\b"
+                     r"|(?:\$\?|\brc\b|\bstatus\b|returncode|exit_?code)[\"'}\s]*(?:-ne|!=)\s*[\"']?0\b", line):
+            before = "\n".join(lines[max(0, i - 4):i + 1])
+            if "check-event" in before or re.search(r"-eq\s*[\"']?3|==\s*3", line):
+                after = "\n".join(lines[i:i + 10])
+                if re.search(SEND_AGAIN, after):
+                    yield from flag(ln, "an exit-code test followed by a send")
+
+
+def check_untested(path, text: str):
+    """G172 family: tools that send a transaction whose own test run FAULTed."""
+    p = str(path)
+    md = p.endswith(".md")
+    tested = re.search(r"testinvokefunction|testinvokescript|[\"']invokefunction[\"']|[\"']invokescript[\"']|"
+                       r"RPC `invokefunction`|n3rpc|invokeFunction\(|test_invoke\b", text)
+    for start, head, cmd in shell_commands(text, INVOKE_SEND):
+        if is_local_rpc(text, cmd, start):
+            continue     # a local privnet: the fees aren't real
+        if re.search(r"(?<![\w-])--force\b", cmd) and not tested and (not md or re.search(r"neo-go\s+$", head)):
+            yield Finding("SEND-FORCE-UNTESTED", "medium", p, line_of(text, start),
+                          "`contract invokefunction --force` sends the transaction even when its test run FAULTs, and "
+                          "the fees are paid (G112, G146). Test-run the call first (`contract testinvokefunction`, or RPC "
+                          "`invokefunction` with the signer) and send only on HALT with the expected result.")
+            break
+    for m in re.finditer(r"\bfacade\s*\.\s*invoke\s*\(", text):
+        before, after = text[:m.start()], "\n".join(text[m.end():].split("\n")[:6])
+        if "test_invoke" not in before and not re.search(r"\.state\b", after):
+            yield Finding("MAMBA-INVOKE-UNTESTED", "medium", p, line_of(text, m.start()),
+                          "neo-mamba `facade.invoke` sends even when the test run FAULTs, and you pay (G83: a re-deploy "
+                          "cost 10.05 GAS). `await facade.test_invoke(…)` first and invoke only on HALT, or check "
+                          "`receipt.state` and treat FAULT as an error.")
+    checks_state = re.search(r"show\s+transaction|vmstate|application-log|applicationlog", text, re.I)
+    rx = re.compile(r"(?m)^[ \t>]*(?:\$\s*)?(?:dotnet\s+)?neoxp\s+contract\s+run\b" if md else
+                    r"(?:\bneoxp\b|\bNEOXP\b)[^\n]*?\bcontract\s+run\b")
+    for start, head, cmd in shell_commands(text, rx):
+        if re.search(r"(?<![\w-])(?:--results|-r)\b", cmd) or checks_state or re.match(r"\s*checked\b", head):
+            continue
+        yield Finding("NEOXP-RUN-UNCHECKED", "low", p, line_of(text, start),
+                      "`neoxp contract run` sends the transaction even when its test run FAULTs, prints \"submitted\" "
+                      "and exits 0; the FAULT is charged (G172). Test-run with `--results` first, or read "
+                      "`neoxp show transaction <hash>` and check the vmstate before going on.")
+
+
+LOCAL = re.compile(r"[\"']?https?://(?:127\.|localhost\b|0\.0\.0\.0|\[::1\])")
+
+
+def is_local_rpc(text: str, cmd: str, start: int) -> bool:
+    """The command's -r/--rpc-endpoint is a local node (a literal, or a shell variable only ever set to one)."""
+    m = re.search(r"(?:-r|--rpc-endpoint)[ =]\s*([\"']?)(\$\{?(\w+)\}?|\S+)\1", cmd)
+    if not m:
+        return False
+    if not m.group(3):
+        return bool(LOCAL.match(m.group(2)))
+    vals = [v for v in re.findall(r"(?m)(?:^|[\s;(])" + re.escape(m.group(3)) + r"=(\S*)", text) if v.strip("\"'")]
+    return bool(vals) and all(LOCAL.match(v) for v in vals)
+
+
+def shell_commands(text: str, rx):
+    """(start, text before the match on its line, command from the match on) for each match of rx, joining
+    `\\`-continued lines and skipping `#`/`//` comments; inside a Markdown code span the command ends at the
+    span's closing backtick."""
+    for m in rx.finditer(text):
+        a = text.rfind("\n", 0, m.start()) + 1
+        b = text.find("\n", m.end()); b = len(text) if b < 0 else b
+        while text[a:b].rstrip().endswith("\\") and b < len(text):
+            c = text.find("\n", b + 1); b = len(text) if c < 0 else c
+        head, cmd = text[a:m.start()], text[m.start():b]
+        if re.search(r"(?:^|\s)(?:#|//)", head):
+            continue     # a comment that mentions the command
+        if head.count("`") % 2:
+            cmd = cmd.split("`")[0]
+        yield m.start(), head, cmd
 
 
 def forge_creates(text: str):
@@ -112,6 +282,8 @@ def check(paths):
         yield from check_file(f, text)
         yield from check_hashes(f, text)
         yield from check_forge(f, text)
+        yield from check_unknown(f, text)
+        yield from check_untested(f, text)
 
 
 if __name__ == "__main__":

@@ -42,7 +42,8 @@
 
 <section id="ownerBox" hidden>
   <h2>Owner</h2>
-  <p class="muted">Each request costs about 1.65 GAS (0.5 GAS oracle fee + 1 GAS for the response + execution), paid by your account.</p>
+  <p class="muted">Each request is paid by your account: the oracle request price and the contract's GAS for the response are part of its system fee. The page test-runs the request and shows the fee before your wallet opens.</p>
+  <p id="fee" class="muted" aria-live="polite"></p>
   <button id="request" disabled>Request a new price</button>
 </section>
 

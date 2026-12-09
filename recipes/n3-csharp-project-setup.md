@@ -1,7 +1,7 @@
 # Recipe: Set up a Neo N3 C# contract project (build + unit test)
 
 **Status:** ✅ Tested end to end with 3.11.3, 2026-12-02 (`NEO_VERSION=3.11.3 scripts/verify_csharp.sh`: the 3.11.3 template writes 3.11.3 everywhere and its tests pass as shipped, so step 4 is only a check; G29 happens); on a native .NET 10 SDK 2026-11-24
-**Tested on:** macOS arm64 (Apple Silicon) · .NET SDK 11.0.100 / runtime 11.0.0 with `DOTNET_ROLL_FORWARD=Major`, and .NET SDK **10.0.404** / runtime 10.0.15 without it · Neo.SmartContract.Template **3.11.3** · Neo packages + `nccs` **3.11.3** (devpack release 2026-12-02; earlier: template 3.10.2 with 3.10.1/3.10.2 packages, template 3.10.1 with 3.10.0/3.10.1)
+**Tested on:** macOS arm64 (Apple Silicon) · .NET SDK 11.0.100 / runtime 11.0.0 with `DOTNET_ROLL_FORWARD=Major`, and .NET SDK **10.0.404** / runtime 10.0.15 without it · Neo.SmartContract.Template **3.11.3** · Neo packages + `nccs` **3.11.3** (devpack release 2026-12-02)
 **Automated check:** `scripts/verify_csharp.sh` reproduces every step below.
 **Time:** ~2–5 min first run (NuGet downloads), seconds after.
 

@@ -24,7 +24,7 @@ Each entry: **Gotcha** (symptom and cause) → **Fix** → **Confirmed** (how an
 
 <a id="g17"></a>
 ### G17 · N3
-**Gotcha:** Docs say a transaction stays valid for "about a day". `MaxValidUntilBlockIncrement` is still 5,760 blocks, but at 3 s blocks that's **≈ 4.8 hours**. Similarly MaxTraceableBlocks (2,102,400) is ≈ 73 days, not a year.
+**Gotcha:** Docs say a transaction stays valid for "about a day". `MaxValidUntilBlockIncrement` is 5,760 blocks, but at 3 s blocks that's **≈ 4.8 hours**. Similarly MaxTraceableBlocks (2,102,400) is ≈ 73 days, not a year.
 
 **Fix:** Multisig/offline signing must finish within ~4.8 h. Compute time windows from live block time × block counts.
 
@@ -34,9 +34,9 @@ Each entry: **Gotcha** (symptom and cause) → **Fix** → **Confirmed** (how an
 ### G65 · N3 policy
 **Gotcha:** **Since Faun, `Policy.setExecFeeFactor` takes pico units**, but `getExecFeeFactor` still returns the old-style factor (pico ÷ 10,000, rounded down). Setting the live value you read (`1`) stores **pico 1**: execution becomes ~10,000× cheaper than MainNet and `getExecFeeFactor` then reads **0**. Affects committee policy scripts on private chains and `Neo.SmartContract.Testing` (`engine.Native.Policy.ExecFeeFactor = 1`).
 
-**Fix:** Set `10000` for MainNet's factor 1 (= `getExecPicoFeeFactor` on MainNet). Always read back `getExecPicoFeeFactor` after changing it.
+**Fix:** With raw `Policy.setExecFeeFactor` or `Neo.SmartContract.Testing`, set the pico value: `10000` for MainNet's factor 1 (= `getExecPicoFeeFactor` on MainNet). With `neoxp policy set ExecutionFeeFactor`, give the old-style factor (`1`): Neo-Express multiplies by 10,000 itself (`policy sync MainNet` also sets pico 10000). Always read back `getExecPicoFeeFactor` after changing it. Tools that send a FAULTing transaction and charge for it: `neoxp contract run` (G172), `neoxp policy set` on Neo-Express 3.10.1 (G65), neo-mamba `facade.invoke` (G83), `neo-go contract invokefunction --force` (G112, G146).
 
-**Confirmed:** 2026-11-20, `Neo.SmartContract.Testing` 3.10.2 (real native contracts, all forks active): set 1 → pico 1, factor 0, template `myMethod` 7 datoshi; set 10000 → pico 10000, factor 1, 65,579 datoshi.. **Neo-Express is the opposite (checked 2026-11-21, neoxp 3.10.1):** `neoxp policy set ExecutionFeeFactor 1 genesis` takes the **old-style factor** and multiplies by 10,000 itself (tx script pushes 10000 → `getExecPicoFeeFactor` 10000, `getExecFeeFactor` 1, `NEO.totalSupply` 65,570 datoshi vs 1,967,100 at genesis). Passing `10000` there asks for pico 10⁸: the tx **FAULTs** (`ExecFeeFactor must be between [1, 1000000]`) but the CLI prints "submitted" and **exits 0** (same pattern as G58), so nothing changes. So: **Testing / raw `setExecFeeFactor` → pico (10000); `neoxp policy set` → factor (1).** `policy sync MainNet` sets pico 10000 correctly. **Neo-Express 3.11.3 (2026-12-09):** same units (`policy set ExecutionFeeFactor 1` → pico 10000, factor 1), but `10000` is now refused before sending (`ExecutionFeeFactor policy requires a value between 1 and 100`, exit 1).
+**Confirmed:** 2026-11-20, `Neo.SmartContract.Testing` 3.10.2 (real native contracts, all forks active): set 1 → pico 1, factor 0, template `myMethod` 7 datoshi; set 10000 → pico 10000, factor 1, 65,579 datoshi.. **Neo-Express is the opposite (checked 2026-11-21, neoxp 3.10.1):** `neoxp policy set ExecutionFeeFactor 1 genesis` takes the **old-style factor** and multiplies by 10,000 itself (tx script pushes 10000 → `getExecPicoFeeFactor` 10000, `getExecFeeFactor` 1, `NEO.totalSupply` 65,570 datoshi vs 1,967,100 at genesis). Passing `10000` there asks for pico 10⁸: the tx **FAULTs** (`ExecFeeFactor must be between [1, 1000000]`) but the CLI prints "submitted" and **exits 0** (same pattern as G172), so nothing changes. **Neo-Express 3.11.3 (2026-12-09):** same units (`policy set ExecutionFeeFactor 1` → pico 10000, factor 1), but `10000` is now refused before sending (`ExecutionFeeFactor policy requires a value between 1 and 100`, exit 1).
 
 <a id="g71"></a>
 ### G71 · Go / byte order
@@ -66,7 +66,7 @@ Each entry: **Gotcha** (symptom and cause) → **Fix** → **Confirmed** (how an
 ### G151 · NEO governance
 **Gotcha:** **`NeoToken.vote` returns `false` with HALT instead of failing**: for a public key that isn't a registered candidate, without the account's witness, and from an account that never held NEO. Fees are paid and nothing changes (the same pattern as G30).
 
-**Fix:** Test-run and check the result is `true`; from a page use `abortOnFail: true` on the `vote` invocation; afterwards check `getAccountState(account)` shows the candidate in `voteTo`.
+**Fix:** Test-run and check the result is `true`; from a page use `abortOnFail: true` on the `vote` invocation; afterwards check `getAccountState(account)` shows the candidate in `voteTo`. Security review §5.3 (rule `N3-ABORTONFAIL`).
 
 **Confirmed:** test runs on a NeoGo v0.124.0 privnet, 2026-12-07 (`verify_holder_actions.sh` §5): all three cases HALT `false`.
 

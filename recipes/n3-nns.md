@@ -20,7 +20,9 @@ neo-go contract invokefunction -r https://testnet1.neo.coz.io:443 --wallet-confi
 ```bash
 neo-go contract invokefunction -r https://testnet1.neo.coz.io:443 --wallet-config <wallet.yml> -a <address> --force --await 0x50ac1c37690cc2cfc594472833cf57505d5f46de setRecord string:www.neodevkb.neo 5 string:neodevkb.neo -- <address>:CalledByEntry
 ```
-`--force` sends even if the test run FAULTs (G146): run each as `testinvokefunction` first, or check `VMState` in the output.
+`--force` sends even if the test run FAULTs (G146): run each as `testinvokefunction` first, or check `VMState` in the output. `testnet1.neo.coz.io` is one node: any HTTPS TestNet node from G181's list works for `-r`, and if it refuses connections, use the next.
+
+**If the outcome is unclear, don't run the register again.** A connection error after neo-go sent, an `--await` that times out, or check-event exit 3 all mean *unknown*, not failed: a re-run builds a new transaction and pays twice (G181). Look the txid up with `python3 scripts/n3_contract.py check-event <rpc1>,<rpc2> <txid> <contract>` (or `getapplicationlog` on another node) and send again only after the tx's ValidUntilBlock has passed with no node holding it. For a send you may have to retry, build it with `scripts/n3_multicall.py` first (`recipes/n3-neogo-multicall.md`): the hash is known before sending, and re-running `neo-go wallet sign` on the same `ctx.json` re-sends the same transaction.
 
 | Tx (2026-12-07) | Result | Cost (GAS) |
 |---|---|---|

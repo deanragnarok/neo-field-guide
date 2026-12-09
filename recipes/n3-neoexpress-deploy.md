@@ -1,6 +1,6 @@
 # Recipe: Deploy and call an N3 C# contract on a local Neo-Express chain
 
-**Status:** ✅ Tested end to end, 2026-12-09 (2 runs, identical gas)
+**Status:** ✅ Tested end to end, 2026-12-09
 **Tested on:** macOS arm64 · .NET SDK 11.0.100 (Neo-Express runs natively; nccs with `DOTNET_ROLL_FORWARD=Major`, G24) · **Neo.Express 3.11.3** (NuGet, local tool, released 2026-12-08) · node `/Neo:3.11.3/`, Huyao on at 0 · devpack template + nccs 3.11.3 · Homebrew RocksDB 11.13.2
 **Automated check:** `scripts/verify_n3_e2e.sh` reproduces every step in a temp folder.
 **Time:** 3–6 min on the first run (NuGet restores), 2–4 min after that.
@@ -66,7 +66,7 @@ Test-invoke reads with `--results`. These cost nothing and aren't persisted:
 neoxp contract run MyToken symbol --results -i chain.neo-express
 neoxp contract run MyToken balanceOf @alice --results -i chain.neo-express
 ```
-Writes use the signing account given with `-a`:
+Writes use the signing account given with `-a`. `contract run` sends even when its test run FAULTs and still exits 0 (G172): run each write with `--results` first (free, shows `VM State`), or check `neoxp show transaction <hash>` → `vmstate` after sending.
 ```bash
 neoxp contract run MyToken mint @alice 100000000000 -a alice -i chain.neo-express
 neoxp contract run MyToken transfer @alice @bob 100000000 "" -a alice -i chain.neo-express
@@ -76,7 +76,7 @@ neoxp contract run MyToken burn @bob 100000000 -a alice -i chain.neo-express
 `@name` resolves a wallet to its Hash160. Amounts are integers in the token's smallest unit (8 decimals here). The `""` is the `data` argument.
 
 ## 8. Expected results (test run, at MainNet fees)
-GAS per step, **Huyao on** = Neo-Express 3.11.3 default (2026-12-09, 2 runs identical). **Huyao off** = what MainNet charges until its Huyao height (≈ 2026-12-24); measured on Neo-Express 3.10.1 with devpack 3.11.3 (2026-12-02), which matches Neo 3.11.3 with Huyao off to the datoshi (G69). Reads and FAULTs are the test-run `gasconsumed`.
+GAS per step, **Huyao on** = Neo-Express 3.11.3 default (2026-12-09). **Huyao off** = what MainNet charges until its Huyao height (≈ 2026-12-24); measured on Neo-Express 3.10.1 with devpack 3.11.3 (2026-12-02), which matches Neo 3.11.3 with Huyao off to the datoshi (G69). Reads and FAULTs are the test-run `gasconsumed`.
 
 | Step | Result | GAS, Huyao on | GAS, Huyao off |
 |---|---|---|---|

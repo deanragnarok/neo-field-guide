@@ -2,7 +2,7 @@
 
 **Use this when** someone asks "review my contract/dApp before I deploy it", before any MainNet deploy, and on your own work before you call it finished. It covers N3 contracts (C#, Go, Python, Java), Neo X contracts (Solidity), the pages and scripts that call them, and the off-chain parts (NeoFS, oracles, indexers, game servers).
 
-**Built from** the gotchas and incidents in this knowledge base (each check names the one behind it), the devpack's `docs/security/` and `guidance/security-guide.md` (v3.11.3, the latest release, whose examples are wrong in places (G159); fixed on `master-n3`, not yet released), the compiler's `--security-analysis` (G158), Red4Sec's public N3 audit of the NeoVM bridge, and the usual EVM checklists (SWC, OWASP Smart Contract Top 10 2026, SCSVS, EthTrust). Sources are listed in §10. Written 2026-12-08; every template passes the automated checks (§11).
+**Built from** the gotchas and incidents in this knowledge base (each check names the one behind it), the devpack's `docs/security/` and `guidance/security-guide.md` (v3.11.3, the latest release, whose examples are wrong in places (G159); fixed on `master-n3`, not yet released), the compiler's `--security-analysis` (G158), Red4Sec's public N3 audit of the NeoVM bridge, and the usual EVM checklists (SWC, OWASP Smart Contract Top 10 2026, SCSVS, EthTrust). Sources are listed in §10. Checked 2026-12-08: every template passes the automated checks (§11).
 
 Every check below has three parts. **Look for** says what to find in the code. **Why** gives the KB incident or gotcha it comes from. **Test** says how to prove it, with a test that fails on the flawed code.
 
@@ -26,6 +26,7 @@ Every check below has three parts. **Look for** says what to find in the code. *
 4. **Write the findings down.** For each one, give the file:line, what happens (a concrete attack or loss), the severity, and the fix. **Every fix gets a test that fails on the old code**, so it can't come back.
 5. **Prove it on a chain.**
    - Run on a local chain first, then on TestNet / T4.
+   - Check each write's vmstate, not the tool's exit code: `neoxp contract run` sends a FAULTing transaction and exits 0 (G172). Test-run with `--results` first; the same goes for `neo-go … --force` (G112) and neo-mamba `facade.invoke` (G83).
    - On N3, a deploy plus calls can be dry-run free on MainNet itself with one `invokescript` (`recipes/n3-testnet-deploy.md` §4).
    - MainNet only with the user's explicit go-ahead.
 6. **Tell the user what you could not check:** off-chain servers, keys they hold, upstream contracts. Also list the owner powers that remain (§1.3) in plain words, for the people who will use the dApp.
@@ -57,9 +58,8 @@ Severity used here:
 - **Look for:**
   - A `verify` method (C# `Verify()`, Go `Verify`, Python `verify`, Java `@OnVerification`), or `verify` in the manifest ABI.
   - `Verify() => CheckWitness(owner)` (the devpack template's default) lets the owner sign *as the contract* and move everything at its address.
-- **Why:** the **n3-dapp-nep17 flaw**.
-  - A test-set run found it on 2026-12-07 (`token-standards.md` §7).
-  - **This review found the same code in `templates/n3-csharp-nep11`** (2026-12-08, fixed).
+- **Why:** with that `verify` the owner can sign as the contract and take everything it holds (`token-standards.md` §7).
+  - The default is easy to ship unnoticed: it was in `templates/n3-dapp-nep17` and `templates/n3-csharp-nep11` (found 2026-12-07 and 2026-12-08); neither template has a `verify`.
   - The devpack's own `OwnableTests.TestVerify` expects a verify that returns the owner's witness (G159). In 3.11.3 the templates don't say what it allows; on `master-n3` (PR #2456, unreleased) their comments say to remove it from contracts that hold others' assets.
 - **Test:**
   - Unit test: the manifest ABI has no `verify` (`Nobody_can_sign_as_the_contract` in both C# templates).
@@ -70,7 +70,7 @@ Severity used here:
 
 ### 1.3 Owner powers are listed, limited and stated
 - **Look for:** everything only the owner can do. Ask of each one: can the owner take or freeze what users hold, change fees or prices instantly, mint without limit, or swap the code?
-  - Owner `Burn(account, amount)` is the case this review found in `templates/n3-dapp-nep17` and `templates/n3-python-nep17` (fixed: holders burn their own).
+  - Owner `Burn(account, amount)`: the owner can destroy any holder's balance. `templates/n3-dapp-nep17` and `templates/n3-python-nep17` let holders burn only their own.
   - **Default: holders burn only their own tokens.** An owner power to burn or claw back any holder's tokens (e.g. a regulated token) is only acceptable when the user explicitly asks for it: say so in the README and on the page, mark it with `review-ok:` and a reason, and test that only the owner can use it.
   - Fee or parameter setters with no maximum that take effect in the same block.
   - Single-step owner change.
@@ -113,7 +113,7 @@ Severity used here:
   - When the contract pulls tokens from the signer (it calls `token.transfer(from, …)` itself), `CalledByEntry` isn't enough. Use `CustomContracts` with the token hashes (G42).
   - Never `Global` (§5.2).
 - **Why:** if the narrow scope doesn't work, developers "fix" it with `Global`.
-- **Test:** the page's own signer list works on a local chain (G42's runs).
+- **Test:** the page's own signer list works on a local chain (G42).
 
 ---
 
@@ -150,7 +150,7 @@ Severity used here:
 - **Why:**
   - Classic reentrancy (SWC-107, OWASP SC08). On N3 a callback can re-enter before your state update.
   - Pushing a refund lets one recipient block everyone: `templates/n3-go-gas-auction` credits outbid bidders and lets them `withdraw()` (pull), clearing the credit before the transfer.
-  - Locked funds: `templates/n3-java-starter` accepted GAS with no way out until this review (fixed: owner `withdraw` with a checked transfer).
+  - Locked funds: a contract that accepts GAS needs a way to send it on. `templates/n3-java-starter` has an owner `withdraw` with a checked transfer for this.
   - The devpack has `[NoReentrant]` (one storage lock for all marked methods) and `[NoReentrantMethod]` (one per method). They're documented in `docs/framework/ReentrantAttack.md`; the 3.11.3 security pages don't link it (linked on `master-n3`, G159).
 - **Test:**
   - A test contract that re-enters from `onNEP17Payment` and expects a FAULT or unchanged balances.
@@ -227,11 +227,12 @@ Severity used here:
 - **Look for:**
   - Any contract address or hash typed by hand, converted by hand, or copied from `neo-go util convert`.
   - Payments to contracts with no check of the contract's own event afterwards.
+  - A script or agent that pays and then calls as **two transactions** (`neo-go wallet nep17 transfer` followed by `neo-go contract invokefunction`, or two `invoke`s): if the second fails, the payment is already spent and nothing ties it to the call (G183). Put both calls in one transaction with `scripts/n3_multicall.py` + `neo-go wallet sign`, as a page does with one `invoke` holding both invocations.
 - **Why:** **the 0.9 GAS loss (2026-12-07).**
   - A NeoFS deposit went to util convert's "BE" line, which is the byte-reversed hash: an unowned account.
   - The transfer HALTed, a `Transfer` event was emitted, and the GAS is gone (G12, G71, G141).
-  - The rule since: get a contract's address only from `python3 scripts/n3_contract.py address <rpc> <contract>`. Then check its event with `n3_contract.py check-event` (SKILL.md, *Paying a contract*).
-  - This review found two docs that still said "pass the hash `deploy` printed to `--to`": `recipes/n3-go-contract-setup.md` and `templates/n3-go-gas-auction/README.md`. Both are fixed.
+  - The rule: get a contract's address only from `python3 scripts/n3_contract.py address <rpc> <contract>`. Then check its event with `n3_contract.py check-event` (SKILL.md, *Paying a contract*).
+  - Docs that say "pass the hash `deploy` printed to `--to`" lead to the same loss: pass the address from `n3_contract.py address` instead.
 - **Test:**
   - `scripts/tests/test_n3_contract.py` replays the lost tx.
   - Pages ask `getcontractstate` for the recipient and its reverse before sending (`templates/n3-dapp-nep17` `recipientKind`).
@@ -268,6 +269,8 @@ Severity used here:
 - **Look for:**
   - WIF keys (Base58Check, `K…`/`L…`), `0x` + 64-hex private keys, or seed phrases in anything that ships: `web/`, bundles, config.
   - Keys anywhere else in the repo, other than a published test key (NeoGo's privnet wallets, the public test account) under `test/`.
+  - A committed NEP-6 wallet (`"key": "6P…"`) or a neo-go `--wallet-config` yml with a `Password:` line: together they are the key.
+  - A test's stand-in wallet that opens a key itself (decrypts a NEP-6 file, reads a WIF or `Password:`) instead of handing the transaction to `neo-go wallet sign --wallet-config` (`scripts/n3_multicall.py`). Only NeoGo's public test account may be signed in test code. The single named exception is the Meshline chat test's loader, which refuses funded accounts (SKILL.md).
 - **Why:** anyone who opens the page has the key. SKILL.md: pages sign through the user's wallet; the stand-in wallet lives under `test/` only.
 - **Test:** rules `KEY-IN-PAGE`, `KEY-IN-REPO`. The WIF check validates the checksum, so random IDs don't trip it.
 
@@ -298,9 +301,9 @@ Severity used here:
   - Names change owner and records.
   - **A page that compares only when a preview exists sends to a name nobody saw** when Send is pressed before the preview has finished (or with no preview). `templates/n3-dapp-nep17`'s `nameSendCheck` stops, shows the address, and the user presses Send again.
 - **Test:**
-  - `nep17.test.mjs` (`nameSendCheck`: the old condition is shown passing the unseen case).
+  - `nep17.test.mjs` (`nameSendCheck`: a preview-only condition is shown passing the unseen case).
   - The e2e step "Send before the name was shown → address shown, no wallet request".
-  - The earlier "record changed between preview and Send" step.
+  - The e2e step "record changed between preview and Send".
 
 ### 5.5 Reading what happened
 - **Look for:**
@@ -317,6 +320,14 @@ Severity used here:
   - Pages and scripts list several RPC nodes and fail over mid-session (`templates/n3-dapp-nep17` `rpcCall`, `n3_contract.py`).
   - After a send, "can't tell" stops the script (`check-event` exit 3) and never leads to a new payment. A retry re-sends the same signed transaction (`neo-go wallet sign` on the same `ctx.json`, G183).
 
+
+### 5.6 Wallet login (NEP-20, EIP-4361)
+- **Look for:**
+  - A server that verifies a NEP-20 `authenticate()` answer from the fields the client sends back instead of the challenge it stored: `action`, `domain` and `networks` must come from the server's own record, looked up by nonce.
+  - A nonce that can be used twice, has no expiry, or is compared as a JS number (it's a uint64; compare as decimal strings).
+  - A byte layout other than the one in G123 (JSON instead of bytes, `0x` display-order script hash, `action`/`domain` left out), or a check that accepts any signature from the right public key without checking the address it maps to.
+- **Why:** a loose check either rejects real wallets or accepts a signature made for another site or another login (G123). The domain binding is what stops another site from replaying a user's login, and on a shared gateway origin even that doesn't help (G177).
+- **Test:** NeoLine's published test vector passes (`scripts/probes/nep20/nep20_verify.py` reproduces it); the same answer is refused a second time, after 5 minutes, with another `domain` or `networks` in the stored challenge, and with the nonce changed by one.
 ---
 
 ## 6. Neo X clients and pages
@@ -335,8 +346,9 @@ Severity used here:
   - A stuck nonce after a refused broadcast (G103).
   - Value sent to an address without `eth_getCode` (contract expected).
   - A receipt treated as success without the contract's own event.
+  - `forge create … --constructor-args …` with any flag after the arguments: forge takes the flags as constructor arguments and, when the count matches, deploys a wrong contract with no error (G184).
 - **Test:**
-  - Rule `NEOX-FEES`.
+  - Rules `NEOX-FEES`, `FORGE-ARGS-NOT-LAST`. After a deploy, read a constructor-set value back with `cast call`.
   - `templates/neox-bridge-withdraw-cli` checks code and the event.
   - The guestbook page simulates first and decodes custom errors.
 
@@ -364,7 +376,7 @@ Severity used here:
   - The same `app` and `version` on T4 and MainNet: test and real funds then share one key (G167).
   - The signature or the derived key sent anywhere (a server, logs, analytics). The signature *is* the key (onesig SPEC §6).
   - `useSessionWallet` without a `storage` option: the hook keeps the private key in `localStorage` (G175). Prefer `storage: null` or an address-only cache.
-  - More than pocket change in the session wallet, and no spend ceiling enforced in the code that pays (nothing asks the user any more).
+  - More than pocket change in the session wallet, and no spend ceiling enforced in the code that pays (no wallet popup asks the user).
   - The onesig message shown anywhere but the app itself, or a clone of another app's message.
 - **Why:** anyone who gets the owner to sign that exact message, on any site, can derive and drain the session wallet; a non-deterministic signer silently gets a different wallet next time and strands the funds; there is no on-chain revocation.
 - **Test:**
@@ -423,8 +435,11 @@ The three Neo X templates pass the automated checks and have only owner powers t
 - **Look for:**
   - Who can PUT and DELETE in a container.
   - A container made with `eacl-public-read-write` must deny **both PUT and DELETE** to OTHERS in its eACL.
-- **Why:** the KB's own pattern denied only PUT, so **anyone could delete objects** (G108).
-- **Test:** an upload and a delete from another wallet are refused (403); `scripts/verify_neofs.sh`.
+  - Site uploads (`neofs-cli object put`, a REST upload) without a `Content-Type` attribute: the gateway serves them as `text/plain`, so a page shows its source and its scripts don't run (G176).
+  - A fix deployed by uploading the new file only: the old object stays readable and may still be the one served (G178). The deploy must delete the old objects after the new ones are up.
+  - A cleanup that deletes objects by "not this deploy" (`SiteDeploy NE <id>`) or with no site filter at all: it deletes every other site and hand-uploaded file in the container (G180). The filter must include `SiteName` = this site.
+- **Why:** an eACL that denies only PUT lets **anyone delete objects** (G108). An unscoped cleanup deletes other sites' files (G180); a stale object keeps serving the old, possibly vulnerable page (G178).
+- **Test:** an upload and a delete from another wallet are refused (403); `scripts/verify_neofs.sh`. For a site: deploy twice with `scripts/neofs_site_deploy.sh --site <name>` and check that `--list` shows only the new deploy's objects for that site and other sites untouched (`scripts/verify_neofs_site.sh`).
 - **Also check:** fees are charged per alphabet node (G147).
 
 ### 8.2 Oracle data sources
@@ -464,7 +479,7 @@ The three Neo X templates pass the automated checks and have only owner powers t
 - [ ] C#: the `nccs --security-analysis` output was read (G158).
 - [ ] Every finding fixed has a test that fails on the old code.
 - [ ] Unit tests cover unauthorised callers, zero and maximum amounts, and every failure path.
-- [ ] Run on a local chain, then TestNet / T4 with the real page and wallet. On N3, a free `invokescript` dry run of deploy plus first calls on MainNet.
+- [ ] Run on a local chain, then TestNet / T4 with the real page and wallet. Every write's vmstate checked, not the CLI's exit code (G172: `neoxp contract run --results` first). On N3, a free `invokescript` dry run of deploy plus first calls on MainNet.
 - [ ] Owner key: multisig or hardware wallet. `update` decided: kept with a timelock or multisig, or removed.
 - [ ] Owner powers written down for users (§1.3, §7.7).
 - [ ] Contract addresses in pages and scripts taken from the chain (`n3_contract.py address`, `eth_getCode`).
@@ -473,9 +488,9 @@ The three Neo X templates pass the automated checks and have only owner powers t
 
 ---
 
-## 10. Sources (checked 2026-12-08)
+## 10. Sources (checked 2026-12-09)
 - **This knowledge base:**
-  - Gotchas G12, G21, G30, G33, G42, G43, G44, G55, G71, G72, G73, G74, G77, G90, G103, G108, G111, G115, G122, G123, G126, G127, G128, G129, G132, G136, G141, G142, G143, G145, G147, G158, G159, G167, G169, G170, G171, G175, G177.
+  - Gotchas G6, G7, G12, G18, G19, G21, G30, G33, G37, G41, G42, G43, G44, G55, G66, G71, G72, G73, G74, G77, G83, G90, G103, G108, G111, G112, G113, G115, G122, G123, G125, G126, G127, G128, G129, G132, G136, G141, G142, G143, G145, G146, G147, G151, G158, G159, G165, G167, G169, G170, G171, G172, G173, G175, G176, G177, G178, G180, G181, G182, G183, G184, G185
   - `token-standards.md` §7.
   - `csharp-contracts.md` §8.
 - **devpack v3.11.3** (`neo-project/neo-devpack-dotnet` tag `v3.11.3`, commit `9cc6a85`; the fixes on `master-n3` `df72862d` were checked 2026-12-09, G158/G159):
@@ -514,20 +529,31 @@ The three Neo X templates pass the automated checks and have only owner powers t
 | N3-REVERSED-HASH | high | `review_n3.py`, `review_sends.py` | §4.1 |
 | N3-STATIC-STATE | medium | `review_n3.py` | §4.2 |
 | SEND-WRONG-SOURCE, SEND-NO-ADDRESS-CHECK / SEND-NO-EVENT-CHECK | high / medium | `review_sends.py` (the address may also go through a file the tool wrote: `n3_contract.py address … > "$F"`, then `VAR="$(cat "$F")"`) | §4.1 |
-| KEY-IN-PAGE / KEY-IN-REPO | high / medium | `review_web.py` | §5.1 |
+| KEY-IN-PAGE / KEY-IN-REPO | high / medium | `review_web.py` (KEY-IN-REPO also catches a NEP-6 `"key": "6P…"` and a wallet-config `Password:`) | §5.1 |
 | N3-GLOBAL-SCOPE | high | `review_web.py` | §5.2 |
-| N3-ABORTONFAIL | medium | `review_web.py` | §5.3 |
+| N3-ABORTONFAIL | medium | `review_web.py` (`transfer` and `vote`, G151) | §5.3 |
 | NEOX-NO-CHAINID, NEOX-FEES | medium | `review_web.py` | §6.1, §6.2 |
 | SESSION-WALLET-UNCHECKED | medium | `review_web.py` | §6.5 |
 | SESSION-KEY-STORED | medium | `review_web.py` | §6.5 |
 | X402-NO-CAP | medium | `review_web.py` | §6.6 |
-| AGENT-PLACEHOLDER-ENDPOINT | medium | `review_web.py` | §6.7 |
-| WALLET-ON-SHARED-ORIGIN | high (info for marked TestNet demos) | `review_web.py` | §8.5 |
+| AGENT-PLACEHOLDER-ENDPOINT | medium | `review_web.py` (`YOUR_PUBLIC_HOST` and example domains, G173) | §6.7 |
+| WALLET-ON-SHARED-ORIGIN | high (info for marked TestNet demos) | `review_web.py` (wallet connections, and pages that keep keys in the origin: Meshline, onesig) | §8.5 |
+| SEND-NOT-ATOMIC | medium | `review_sends.py` (a `nep17 transfer` to a contract followed by `contract invokefunction`, G183) | §4.1 |
+| SEND-FORCE-UNTESTED, MAMBA-INVOKE-UNTESTED / NEOXP-RUN-UNCHECKED | medium / low | `review_sends.py` (a send that skips or ignores a FAULTing test run: G112, G146, G83, G172) | §0 step 5 |
+| RESEND-ON-UNKNOWN / CHECK-EVENT-NO-BACKUPS | medium / low | `review_sends.py` (a new send after check-event didn't confirm; check-event with one node only, G181) | §5.5 |
+| UNKNOWN-AS-FAILED / RPC-SINGLE-NODE | medium / low | `review_web.py` (a page or game that calls a missing app log or receipt "failed"; a config with one RPC URL, G181) | §5.5 |
+| NEP17-BY-SYMBOL | medium | `review_web.py` (`getnep17balances` results matched by symbol or name, G185) | §5.5 |
+| FEE-NO-STANDIN / FEE-HARDCODED | low | `review_web.py` (`calculatenetworkfee` without the stand-in signer; a fixed fee shown to the user, G182) | §5.4 |
+| WC-NO-NETWORK-CHECK | medium | `review_web.py` (WalletConnect `createConnection` with no network check, G136) | §5.4 |
+| JAVA-HASH-TOSTRING | low | `review_web.py` (a neow3j `Hash160.toString()` compared as a string, G165) | §4.1 |
+| BRIDGE-TO-BYTE-ORDER | high | `review_web.py` (bridge `_to` from base58 bytes or the big-endian line, G73) | §6.4 |
+| BRIDGE-MSG-CALLER | medium | `review_neox.py`, `review_n3.py` (a message-bridge target with no ExecutionManager caller check, G113) | §6.4 |
+| NEOFS-NO-CONTENT-TYPE / NEOFS-CLEANUP-UNSCOPED / NEOFS-OPEN-DELETE | low / medium / medium | `review_web.py` (G176, G180/G178, G108) | §8.1 |
 | SOL-* (12 rules) | high … info | `review_neox.py` | §7 |
 | FORGE-ARGS-NOT-LAST | high | `review_sends.py` (a flag after `--constructor-args` in a `forge create` command becomes a constructor argument, G184) | §7 |
 
 Tests: `python3 scripts/tests/test_review.py`. It has a flawed and a fixed snippet for each rule, and a gate that fails if any template has an unsilenced high or medium finding.
 
-Every template passes `python3 scripts/review.py templates` (no unsilenced high or medium finding), checked 2026-12-08.
+Every template passes `python3 scripts/review.py templates` (no unsilenced high or medium finding), checked 2026-12-09.
 
-Deliberate cases are marked `review-ok`: a G66 refusal test, and two test inputs that use the reversed NeoFS hash on purpose. The test probes under `scripts/probes/` are throwaway contracts and are not reviewed as templates.
+Deliberate cases are marked `review-ok`: a G66 refusal test, test inputs that use the reversed NeoFS hash on purpose, and the ERC-8004 template's `agent.example` stand-in, used only on a local Anvil fork. The test probes under `scripts/probes/` are throwaway contracts and are not reviewed as templates.

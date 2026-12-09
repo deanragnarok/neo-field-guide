@@ -3,6 +3,8 @@
 // fetches https:// and neofs:, http:// gets ProtocolNotSupported); this process serves
 // that URL and decides what the oracle gets (a price, junk, 404, a hang). A mock NEP-21 provider shaped like
 // NeoLine 5.9.10 forwards to Node, which signs with neon-dappkit (NeoGo's public privnet test wallet).
+// The page reads through two RPC proxies served here (config.rpc = [rpc-a, rpc-b]) so the test can take a node down
+// mid-session (G181), hide app logs from both (outcome unknown) or turn a test run into a FAULT (G182).
 // The node trusts the throwaway cert through SSL_CERT_FILE. Usage:
 //   NEO_WALLET_PASSWORD=… PRICE_PORT=… PRICE_TLS_DIR=<dir with key.pem cert.pem> node e2e.mjs <rpc> <nep6 wallet> <owner address> <contract> <other address>
 //   Local chains only.
@@ -53,7 +55,9 @@ const W = { mode: "sign", network: MAGIC, address: OTHER, sent: [] };
 const handlers = {
   async getAccounts() { return [{ hash: hashNo0x(W.address), address: W.address, label: "privnet test" }]; },
   async invoke(invocations, signers) {
-    W.sent.push({ invocations, signers });
+    // the fee the page showed when it opened the wallet (G182)
+    const fee = await page.$eval("#fee", (e) => ({ text: e.textContent, system: e.dataset.system, network: e.dataset.network }));
+    W.sent.push({ invocations, signers, fee });
     if (W.mode === "cancel") throw { code: 10006, message: "CANCELED" };
     try {
       return await invoker.invokeFunction({
@@ -64,11 +68,24 @@ const handlers = {
   },
 };
 
+// ---------- RPC proxies (the page's config.rpc) ----------
+const R = { down: { a: false, b: false }, hits: { a: 0, b: 0 }, noLog: false, faultTest: false };
+async function proxy(name, req, res) {
+  let body = ""; for await (const c of req) body += c;
+  const method = JSON.parse(body).method;
+  if (R.down[name] || (R.noLog && method === "getapplicationlog")) { res.writeHead(503); return res.end(); }
+  R.hits[name]++;
+  const r = await (await fetch(RPC, { method: "POST", headers: { "content-type": "application/json" }, body })).json();
+  if (R.faultTest && method === "invokescript" && r.result) Object.assign(r.result, { state: "FAULT", exception: "e2e: forced FAULT" });
+  res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify(r));
+}
+
 // ---------- static server ----------
-const config = { network: MAGIC, contract: CONTRACT, rpc: RPC, symbol: "NEO/USDT (e2e)" };
+const config = { network: MAGIC, contract: CONTRACT, rpc: null, symbol: "NEO/USDT (e2e)" };
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json" };
 const server = http.createServer(async (req, res) => {
   const p = new URL(req.url, "http://x").pathname.replace(/^\/$/, "/index.html");
+  if (p === "/rpc-a" || p === "/rpc-b") return proxy(p.slice(-1), req, res);
   if (p === "/config.json") { res.writeHead(200, { "content-type": "application/json" }); return res.end(JSON.stringify(config)); }
   try {
     const file = path.join(WEB, path.normalize(p).replace(/^(\.\.[/\\])+/, ""));
@@ -78,6 +95,7 @@ const server = http.createServer(async (req, res) => {
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const PAGE = `http://127.0.0.1:${server.address().port}/`;
+config.rpc = [PAGE + "rpc-a", PAGE + "rpc-b"];
 
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1000, height: 1000 } });
@@ -128,6 +146,7 @@ try {
   check(await text("price") === "–" && /No price yet/.test(await text("feedState")), "no wallet: page reads state() through the RPC: 'No price yet'", await text("feedState"));
   check(await text("owner") === OWNER, "owner() shown as the deployer's address", await text("owner"));
   check(await page.isHidden("#ownerBox"), "owner box hidden without a wallet");
+  check(R.hits.a > 0 && R.hits.b === 0, "rpc list: the first node serves while it's up", JSON.stringify(R.hits));
 
   // Non-owner connects
   await page.click("#connect");
@@ -150,6 +169,20 @@ try {
   await waitStatus(["ok"], 10000);
   check(!(await page.isDisabled("#request")), "network back → Request enabled");
 
+  // Fee preview before the wallet opens (G182): test run with the owner as signer + network fee via a stand-in signer.
+  await page.waitForFunction(() => document.getElementById("fee").dataset.network, null, { timeout: 20000 }).catch(() => {});
+  const feeShown = await page.$eval("#fee", (e) => ({ text: e.textContent, system: e.dataset.system }));
+  check(/^Fee about [\d.]+ GAS \(system [\d.]+ \+ network [\d.]+\)/.test(feeShown.text) && BigInt(feeShown.system ?? 0) > 150000000n,
+    "fee preview shown before the wallet opens, system fee includes the oracle GAS (> 1.5 GAS)", feeShown.text);
+
+  // A test run that FAULTs → refused, the wallet isn't asked
+  R.faultTest = true;
+  let sentBefore = W.sent.length;
+  await page.click("#request");
+  s = await waitStatus(["error"], 20000, /test run fails/);
+  check(/test run fails \(e2e: forced FAULT\).*Not sending/.test(s.text) && W.sent.length === sentBefore, "test run FAULTs → 'not sending', wallet not asked", s.text);
+  R.faultTest = false;
+
   // Cancel
   W.mode = "cancel";
   await page.click("#request");
@@ -163,7 +196,7 @@ try {
   check(s.state === "ok" && /Done: request #1 answered, price 12\.345/.test(s.text), "request → Requested event → oracle fetched → price 12.345 shown", s.text);
   check(P.hits > hits0, `the oracle node fetched the price URL (${P.hits - hits0} hit(s))`);
   check(await text("price") === "12.345" && /Success \(0\)/.test(await text("lastCode")) && /^block \d+ · /.test(await text("updated")), "price, Success, update block + time shown", `${await text("updated")} | ${await text("lastCode")}`);
-  const req = W.sent.at(-1);
+  const req = W.sent.at(-1), price1Fee = req.fee;
   check(req.invocations[0].operation === "requestPrice" && !req.invocations[0].abortOnFail && req.signers[0].scopes === "CalledByEntry",
     "wallet got requestPrice, no abortOnFail (void, G129), CalledByEntry", JSON.stringify(req));
   await shot("price");
@@ -180,10 +213,20 @@ try {
     const log = await rpcClient.getApplicationLog(found.hash);
     check(found.signers[0].scopes === "CalledByEntry" && script.at(-1) !== 0x39 && log.executions[0].vmstate === "HALT",
       "on chain: request tx HALT, CalledByEntry, no trailing ASSERT", `${found.signers[0].scopes} last op 0x${script.at(-1).toString(16)}`);
+    check(String(found.sysfee) === price1Fee.system && String(found.netfee) === price1Fee.network,
+      `fee preview equals the sent tx: system ${price1Fee.system} + network ${price1Fee.network} datoshi`, `tx ${found.sysfee} + ${found.netfee}`);
     console.log(`    request tx ${found.hash}: sysfee ${Number(found.sysfee) / 1e8} + netfee ${Number(found.netfee) / 1e8} GAS (0.5 oracle fee + 1 GAS gasForResponse in sysfee)`);
   } else fail("request tx not found on chain");
 
-  // 2. Junk from the server → the contract's 256
+  // RPC failover mid-session (G181): the first node answers 503 from now on
+  R.down.a = true;
+  const hitsB = R.hits.b;
+  await page.click("#refresh");
+  await new Promise((r) => setTimeout(r, 2000));
+  s = await status();
+  check(R.hits.b > hitsB && !/Couldn't read/.test(s.text) && await text("price") === "12.345", "first node down mid-session (503) → reads go to the second node", `${JSON.stringify(R.hits)} ${s.text}`);
+
+  // 2. Junk from the server → the contract's 256 (whole flow on the second node)
   P.body = { symbol: "NEOUSDT", price: "-1" };
   s = await requestAndWait("bad value");
   check(s.state === "error" && /answered with an error: unusable result.*\(256\)/.test(s.text), "server sends -1 → 'unusable result (256)', old price kept", s.text);
@@ -210,6 +253,25 @@ try {
   P.mode = "ok"; P.body = { symbol: "NEOUSDT", price: 12.5 };
   s = await requestAndWait("12.5 number");
   check(s.state === "ok" && await text("price") === "12.5" && /Success/.test(await text("lastCode")), "JSON number 12.5 → price 12.5 (text parser, G77)", s.text);
+
+  // 6. No node shows the app log after sending → outcome unknown, Request stays disabled (also after a reload)
+  R.down.a = false; R.noLog = true;
+  sentBefore = W.sent.length;
+  await page.click("#request");
+  s = await waitStatus(["unknown"], 120000);
+  check(W.sent.length === sentBefore + 1 && /^Outcome unknown: don't send again until the tx's ValidUntilBlock \(\d+\) has passed; tx 0x[0-9a-f]{64}$/.test(s.text),
+    "no app log after 60 s → 'Outcome unknown' with ValidUntilBlock and tx, not 'failed'", s.text);
+  check(await page.isDisabled("#request"), "outcome unknown → Request disabled");
+  await shot("unknown");
+  await page.reload();
+  await page.waitForFunction(() => document.body.dataset.ready === "1", null, { timeout: 15000 });
+  await page.click("#connect");
+  s = await waitStatus(["unknown"], 15000);
+  check(/^Outcome unknown/.test(s.text) && await page.isDisabled("#request"), "after a reload: still 'Outcome unknown', Request disabled", s.text);
+  R.noLog = false;
+  await page.click("#refresh");
+  s = await waitStatus(["ok", "error"], 20000, /is on chain/);
+  check(/is on chain \(HALT\)/.test(s.text), "a node shows the app log again → 'on chain (HALT)', unknown cleared", s.text);
 
   const real = consoleErrors.filter((e) => !/Failed to load resource/.test(e));
   check(real.length === 0, "no console errors", real.join(" | "));

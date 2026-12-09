@@ -232,7 +232,6 @@ A method marked `[Safe]` in the ABI runs read-only and can't write storage or em
 | Network configs | `neo-node/src/Neo.CLI/config.{mainnet,testnet}.json` |
 | Native hashes (Go) | `neo-go/pkg/core/native/nativehashes/hashes.go` |
 
-## Live check log
-- **2026-11-17:** `scripts/check_live_params.py` via `mainnet1/testnet1.neo.coz.io` (both NeoGo 0.123.0). All Policy/NEO/Oracle values above recorded. Hardfork heights match the neo-cli configs exactly. Huyao isn't scheduled on either network.
-- **2026-11-19:** re-run (`--json`). **No changes**: every Policy/NEO/Oracle value, block time (3,000 ms) and hardfork height identical to 2026-11-17; Huyao still not scheduled. Nodes still NeoGo 0.123.0. Heights: MainNet 15,015,913, TestNet 21,157,426. Neo X MainNet + T4 unchanged too (base 20 gwei, gasPrice 40, tip 20, gas limit 60M, client v0.6.2).
+## Live values
+- The Policy/NEO/Oracle values above were read with `scripts/check_live_params.py` (last checked 2026-11-19 on `mainnet1`/`testnet1.neo.coz.io`); the hardfork table above has its own checked dates.
 - Re-run the script before relying on any fee or timing value. The committee can change them at any time.

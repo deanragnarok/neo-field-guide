@@ -1,7 +1,7 @@
 # Neo X Core Concepts
 
 **Sources:** `bane-labs/go-ethereum` `bane-main` @ f5d768e (2026-11-16): `config/genesis_{mainnet,testnet}.json`, `privnet/`, `params/config.go`. `bane-labs/docs` (= xdocs.ngd.network) @ 2026-09-09. Release notes v0.6.2. viem 2.58.0 package. Solidity release notes. Live RPC check 2026-11-17.
-**Checked:** 2026-11-18. **Deploy-verified:** ⏳ not yet. A Foundry recipe on TestNet is planned.
+**Checked:** 2026-11-18. **Deploy-verified:** Foundry deploys on T4 (`recipes/neox-foundry-deploy.md`, `recipes/neox-foundry-erc721.md`), viem client (§11).
 **Gotchas for this area:** the core list in [`../gotchas.md`](../gotchas.md), then [`gotchas/neox.md`](../gotchas/neox.md).
 
 Neo X is an **EVM-compatible sidechain** built by Bane Labs (a go-ethereum fork) that uses Neo's **dBFT** consensus instead of PoS/PoW. **Native currency is GAS (18 decimals)**, bridged 1:1 from N3 GAS (8 decimals). For Ethereum developers it mostly "just works". This file covers what's different.
@@ -20,7 +20,7 @@ Neo X is an **EVM-compatible sidechain** built by Bane Labs (a go-ethereum fork)
 | Explorer API | **`https://xexplorer.neo.org/api/v2/…`** (Blockscout API v2, no key: `stats`, `stats/charts/transactions`, `token-transfers`, `internal-transactions`, `addresses/<a>`); `neoxscan.ngd.network/api/v2/*` is an HTML 404, no API. Checked 2026-12-07 | not checked |
 | Tracing | **none on the public RPCs**: `debug_traceBlockByNumber` / `trace_block` → `-32601 … does not exist/is not available` (`mainnet-1`, 2026-12-07). For contracts created by contracts (CREATE/CREATE2 from factories) or internal value transfers, use the explorer API's `internal-transactions` | not checked |
 | Bundler (ERC-4337) | `https://mainnet.bundler.banelabs.org` | `https://neoxt4bundler.banelabs.org` |
-| Node (live) | **v0.7.0-stable on all three RPCs, 2026-12-03** (`web3_clientVersion`; still v0.6.2 on 2026-12-01; `mainnet-2` names itself `ngd-t4-seed2`). **PrepareRequest extension scheduled at block 8,530,000** on `bane-main` (commit `e3b046c`, not in the v0.7.0 tag) ≈ 2026-12-08 00:15 UTC at 8.93 s blocks | v0.7.0-stable; PrepareRequest fork block 11,388,000 **passed** (height 11,391,258 on 2026-12-01; all four Neo X T4-fork scripts re-run after it, unchanged gas) |
+| Node (live) | **v0.7.0-stable** (`0e43a826`, the v0.7.0 tag) on both MainNet RPCs, checked 2026-12-09 with `web3_clientVersion` (`mainnet-2` names itself `ngd-t4-seed2`). **PrepareRequest extension:** set to block 8,530,000 only on `bane-main` (commit `e3b046c`, not in the v0.7.0 tag); MainNet passed that height (8,544,104 on 2026-12-09) while the public RPCs run the tag build, so don't rely on the extension on MainNet until a release includes it | v0.7.0-stable; PrepareRequest fork block 11,388,000 passed (the Neo X T4-fork scripts give the same gas after it) |
 | Block gas limit (live) | **60,000,000** (genesis 30M, G14) | 60,000,000 |
 | Target block interval | 5 s (`dbft.period`) | 5 s |
 | Observed block interval | **~9 s** (37 blocks / 335 s, 2026-11-17) | ~4.9 s (68 / 335 s) |
@@ -147,11 +147,11 @@ neox_t4 = "https://neoxt4seed1.ngd.network"
 forge create src/MyToken.sol:MyToken --rpc-url neox_t4 --account deployer --broadcast \
   --priority-gas-price 20gwei --gas-price 40gwei
 ```
-`forge create` / `cast send` take `--gas-price`; only `forge script` takes `--with-gas-price` (G59). Anvil doesn't enforce these fees, so always pass them (G60).
+`forge create` / `cast send` take `--gas-price`; only `forge script` takes `--with-gas-price` (G59). With constructor arguments, put `--constructor-args a b` **last**, after every flag: forge reads everything after it as arguments, and when the count matches it deploys a wrong contract without an error (G184). Anvil doesn't enforce these fees, so always pass them (G60).
 **Hardhat**: `networks: { neoxT4: { url: "https://neoxt4seed1.ngd.network", chainId: 12227332, gasPrice: 40_000_000_000 } }`
 **viem / ethers**: use `neoxMainnet` / `neoxT4` from `viem/chains`. Node-reported fees are correct (viem 2.58.4 estimates tip 20 / max fee 44 gwei on both networks); just don't override the tip below 20 gwei. **Add Multicall3 to the chain** before using `multicall()`: `{ ...neoxT4, contracts: { ...neoxT4.contracts, multicall3: { address: "0xcA11bde05977b3631167028862bE2a173976CA11" } } }` (G75). ✅ viem run 2026-11-23: `templates/neox-foundry-erc721/client`, `recipes/neox-foundry-erc721.md` (multicall reads, simulate + write, custom-error decoding on an Anvil T4 fork; read-only multicall on live T4 + MainNet).
 
-**WalletConnect (phone wallets such as MetaMask mobile)** ✅ run 2026-12-07 with a scripted wallet over the real relay and with **MetaMask mobile on T4** (`templates/neox-dapp-guestbook`, `recipes/neox-dapp-guestbook.md` §7). Use WalletConnect's EIP-1193 provider, which plugs into viem's `custom()` transport like MetaMask's:
+**WalletConnect (phone wallets such as MetaMask mobile).** The session lives in the page origin's storage and MetaMask keeps approvals per origin, so serve the dApp from your own domain, not a shared NeoFS gateway origin (G177). ✅ run 2026-12-07 with a scripted wallet over the real relay and with **MetaMask mobile on T4** (`templates/neox-dapp-guestbook`, `recipes/neox-dapp-guestbook.md` §7). Use WalletConnect's EIP-1193 provider, which plugs into viem's `custom()` transport like MetaMask's:
 ```js
 import { EthereumProvider } from "@walletconnect/ethereum-provider";   // 2.26.1
 const wc = await EthereumProvider.init({
@@ -178,4 +178,4 @@ const walletClient = createWalletClient({ account, chain: neoxT4, transport: cus
 - [ ] `block.coinbase` is the GovReward contract, not a validator.
 - [ ] EVM up to Osaka. Don't compile for Amsterdam.
 - [ ] Policy-blacklisted addresses are blocked at admission and during execution.
-- [ ] For cross-chain with N3: see the bridge concepts file (planned).
+- [ ] For cross-chain with N3: see [`bridge.md`](bridge.md) and `templates/neox-bridge-withdraw-cli`.

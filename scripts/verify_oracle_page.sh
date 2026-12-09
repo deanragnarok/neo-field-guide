@@ -5,7 +5,9 @@
 #   Binance URL) → 2 page helper tests → 3 NeoGo privnet: Oracle enabled + AllowPrivateHost, node key designated
 #   as Oracle (committee), deploy → 4 headless Chromium + mock NEP-21 wallet (neon-dappkit, NeoGo's public test
 #   wallet): no-wallet reads, non-owner, owner, network guard, cancel, real requests answered by the oracle node
-#   (price, junk → 256, 404 → NotFound, hang → error code, JSON number), tx shape on chain.
+#   (price, junk → 256, 404 → NotFound, hang → error code, JSON number), tx shape on chain, fee preview before the
+#   wallet opens = the sent tx's fees and a FAULTing test run refused (G182), RPC failover mid-session and
+#   "Outcome unknown" when no node shows the app log (G181), through two RPC proxies served by the test.
 # Local chain only; no keys created or printed. Screenshots and logs go to the work folder (or $OUT_DIR).
 # Needs: .NET SDK (DOTNET_ROLL_FORWARD=Major on 11, G24), neo-go CLI + module source, Node ≥ 20 + npm, free
 # ports $NEOGO_RPC_PORT (default 30333; P2P = port − 10000) and $PRICE_PORT (default 18766).

@@ -33,4 +33,5 @@ Details in `bridge.md`. What a user needs to hear: the bridge fee (read it from 
 3. Before signing: what the transaction does, the amount, the recipient (address and, for names, both), and fees (system + network on N3; tip/fee cap on Neo X).
 4. After signing: "sent, waiting for a block", then the result **from the app log/receipt** (not the wallet's reply), and anything that happens later off-chain (bridge relay, oracle callback).
 5. Holder actions: claiming happens on any NEO move; voting keeps NEO spendable; rewards only for committee members' voters; registering burns the price.
-6. Failures in plain words: cancelled in the wallet (quiet), not enough GAS for fees, `false` results (G30, G151).
+6. Where the page lives: a page with a wallet connection is served from its own domain, not a shared NeoFS gateway origin, where wallet approvals and sessions would be shared with every other site there (G177). A TestNet demo on the gateway says so in a banner (security review §8.5).
+7. Failures in plain words: cancelled in the wallet (quiet), not enough GAS for fees, `false` results (G30, G151).

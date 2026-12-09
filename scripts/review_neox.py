@@ -17,6 +17,8 @@ version. Rules (SWC ids where there is one):
   SOL-EVM-VERSION        high    evm_version newer than Neo X runs (Osaka is the newest, G6)
   SOL-TIMESTAMP          info    block.timestamp: dBFT primary sets it; fine for minutes, not seconds (SWC-116)
   SOL-OWNER-POWERS       info    owner-only functions: list them for users (what can the owner change or take?)
+  BRIDGE-MSG-CALLER      medium  a message-bridge target (mentions the ExecutionManager, executingNonce or
+                                 getEvmMessage) with no line comparing msg.sender to the ExecutionManager (G113)
 """
 from __future__ import annotations
 
@@ -97,6 +99,25 @@ def check_sol(path, text: str):
                       "use a multisig owner for MainNet. renounceOwnership locks owner-only withdrawals forever.")
 
 
+EXEC_MANAGER = re.compile(r"(?i:execution_?manager|85776439bbe26a3b6f91bab0fb8ef3fdc769f385|1c8a07253c148555bb22cfd514ef7f8777b0dfea|eadfb077877fef14d5cf22bb5585143c25078a1c)")
+MSG_TARGET = re.compile(r"(?i:execution_?manager|85776439bbe26a3b6f91bab0fb8ef3fdc769f385|1c8a07253c148555bb22cfd514ef7f8777b0dfea|eadfb077877fef14d5cf22bb5585143c25078a1c)|executingNonce|getEvmMessage")
+
+
+def check_bridge_target(path, src: str):
+    """G113: the bridge's ExecutionManager calls a message target; anyone else calling it is forging a message."""
+    m = MSG_TARGET.search(src)
+    if not m:
+        return
+    for line in src.split("\\n"):
+        if "msg.sender" in line and EXEC_MANAGER.search(line) or re.search(r"\\bonly(?i:execution_?manager)\\b", line):
+            return
+    yield Finding("BRIDGE-MSG-CALLER", "medium", str(path), line_of(src, m.start()),
+                  "message-bridge target with no check that msg.sender is the bridge's ExecutionManager: anyone can call "
+                  "it with a made-up message (G113). require(msg.sender == executionManager), then read the origin from "
+                  "executingNonce() + getEvmMessage(nonce); a wallet-sent N3 message's sender is the entry script, not "
+                  "the user.")
+
+
 def check_config(path, text: str):
     for m in re.finditer(r"evm_?[vV]ersion\s*[=:]\s*[\"']?(\w+)", text):
         v = m.group(1).lower()
@@ -112,6 +133,7 @@ def check(paths):
             if f.name.endswith(".t.sol") or f.name.endswith(".s.sol") or "/test/" in str(f) or "/script/" in str(f):
                 continue   # tests and deploy scripts don't ship on chain
             yield from check_sol(f, text)
+            yield from check_bridge_target(f, strip_comments(text, "sol"))
         else:
             yield from check_config(f, text)
 

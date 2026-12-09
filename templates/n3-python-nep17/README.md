@@ -1,6 +1,6 @@
 # Template: N3 NEP-17 token in Python (neo3-boa)
 
-Minimal, safe NEP-17 token. The owner (deployer) can mint, holders can transfer and burn their own tokens (owner burn removed after a security review), storage keys are prefixed, and the contract rejects incoming tokens.
+Minimal, safe NEP-17 token. The owner (deployer) can mint, holders can transfer and burn their own tokens (no owner burn, so the owner can't destroy anyone's balance), storage keys are prefixed, and the contract rejects incoming tokens.
 
 | Status | Detail |
 |---|---|

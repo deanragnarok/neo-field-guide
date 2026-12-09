@@ -55,8 +55,8 @@ public static class HeadlessTest
             {
                 var x = flow.Config["neox"]!.AsObject();
                 IEvmWallet w = t["castAccount"] is JsonNode acct
-                    ? new CastWallet((string)x["rpc"]!, (string)acct!, Env("GAME_TEST_CAST_PASSWORD_FILE"))
-                    : new EvmKeyWallet((string)x["rpc"]!, (long)x["chainId"]!, Env("GAME_TEST_EVM_KEY"));
+                    ? new CastWallet(GameFlow.RpcList(x["rpc"])[0], (string)acct!, Env("GAME_TEST_CAST_PASSWORD_FILE"))
+                    : new EvmKeyWallet(GameFlow.RpcList(x["rpc"])[0], (long)x["chainId"]!, Env("GAME_TEST_EVM_KEY"));
                 var c = await server.PostAsync("/neox/challenge", new { address = w.Address });
                 string other = await w.SignMessageAsync((string)c["message"]! + "\nextra");
                 Check("Neo X login with a signature over another message refused", await Status(() => server.PostAsync("/neox/login", new { nonce = (string)c["nonce"]!, signature = other })) == 401);

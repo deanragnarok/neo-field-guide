@@ -11,17 +11,36 @@ using Neo.Extensions;
 namespace NeoGame;
 
 // N3 reads and payments with Neo's own .NET libraries (Neo.Network.RPC.RpcClient 3.11.3). Reads need no wallet.
+// Several RPC nodes: every read fails over to the next node when one refuses the connection, times out or answers
+// 5xx / not JSON, and keeps the one that answered (G181: public TestNet nodes drop out for minutes, mid-session too).
+// An RpcException is the node's answer (unknown contract, unknown transaction) and is not retried elsewhere.
 public sealed class N3Chain
 {
-    public readonly RpcClient Rpc;
+    readonly RpcClient[] clients;
+    int current;
+    public RpcClient Rpc => clients[current];          // the node that last answered (a wallet sends through it)
     public readonly ProtocolSettings Settings;
     public readonly uint Network;
 
-    public N3Chain(string rpcUrl, uint network)
+    public N3Chain(IEnumerable<string> rpcUrls, uint network)
     {
         Network = network;
         Settings = ProtocolSettings.Default with { Network = network, AddressVersion = 0x35 };
-        Rpc = new RpcClient(new Uri(rpcUrl), null, null, Settings);
+        clients = rpcUrls.Select(u => new RpcClient(new Uri(u), null, null, Settings)).ToArray();
+        if (clients.Length == 0) throw new ArgumentException("no N3 RPC configured");
+    }
+
+    async Task<T> Read<T>(Func<RpcClient, Task<T>> call)
+    {
+        Exception? last = null;
+        for (int k = 0; k < clients.Length; k++)
+        {
+            int i = (current + k) % clients.Length;
+            try { var r = await call(clients[i]); current = i; return r; }
+            catch (RpcException) { current = i; throw; }
+            catch (Exception e) when (e is HttpRequestException or TaskCanceledException or FormatException) { last = e; }
+        }
+        throw new HttpRequestException("no N3 RPC node answered: " + last?.Message, last);
     }
 
     public UInt160 ToHash(string addressOrHash) => addressOrHash.StartsWith("0x") ? UInt160.Parse(addressOrHash) : addressOrHash.ToScriptHash(0x35);
@@ -29,13 +48,13 @@ public sealed class N3Chain
     // Before paying anything: the node's network must be the one the game was built for.
     public async Task CheckNetworkAsync()
     {
-        var v = await Rpc.GetVersionAsync();
+        var v = await Read(c => c.GetVersionAsync());
         if (v.Protocol.Network != Network) throw new InvalidOperationException($"RPC node is on network {v.Protocol.Network}, the game expects {Network}");
     }
 
     async Task<JToken> InvokeRead(UInt160 contract, string method, params JToken[] args)
     {
-        var res = await Rpc.RpcSendAsync("invokefunction", new JString(contract.ToString()), new JString(method), new JArray(args));
+        var res = await Read(c => c.RpcSendAsync("invokefunction", new JString(contract.ToString()), new JString(method), new JArray(args)));
         if (res["state"]!.AsString() != "HALT") throw new InvalidOperationException($"{method} failed: {res["exception"]?.AsString()}");
         return res;
     }
@@ -69,7 +88,7 @@ public sealed class N3Chain
     // Rule from the KB (SKILL.md): ask the chain whether a payee is a contract before sending it anything.
     public async Task<bool> IsContractAsync(string hash)
     {
-        try { await Rpc.GetContractStateAsync(hash); return true; }
+        try { await Read(c => c.GetContractStateAsync(hash)); return true; }
         catch (RpcException) { return false; }
     }
 
@@ -85,22 +104,40 @@ public sealed class N3Chain
     // Free test run on the node before the wallet signs (catches a wrong price, a used order id, an empty balance).
     public async Task<(string state, string? exception, long gas)> TestRunAsync(byte[] script, Signer[] signers)
     {
-        var r = await Rpc.InvokeScriptAsync(script, signers);
+        var r = await Read(c => c.InvokeScriptAsync(script, signers));
         return (r.State.ToString(), r.Exception, r.GasConsumed);
     }
 
-    public async Task<(string vmstate, JArray notifications)> WaitAppLogAsync(UInt256 tx, int seconds = 60)
+    // Fee before the wallet opens (G182): system fee = test run of the exact script with the player as signer; network
+    // fee = calculatenetworkfee of the same script signed by a stand-in single-signature account (the page has no
+    // verification script of the player's account; a key's value doesn't change the price).
+    static readonly byte[] FeeProbeVerification = Convert.FromBase64String("DCEDaxfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpZBVuezJw==");
+    public async Task<long> NetworkFeeAsync(byte[] script)
     {
-        for (int i = 0; i < seconds; i++)
+        var tx = new Transaction
+        {
+            Version = 0, Nonce = 1, SystemFee = 0, NetworkFee = 0, ValidUntilBlock = 0, Script = script, Attributes = [],
+            Signers = [new Signer { Account = Neo.SmartContract.Helper.ToScriptHash(FeeProbeVerification), Scopes = WitnessScope.CalledByEntry }],
+            Witnesses = [new Witness { InvocationScript = ReadOnlyMemory<byte>.Empty, VerificationScript = FeeProbeVerification }],
+        };
+        var r = await Read(c => c.RpcSendAsync("calculatenetworkfee", new JString(Convert.ToBase64String(tx.ToArray()))));
+        return long.Parse(r["networkfee"]!.AsString());
+    }
+
+    // null = no application log yet (or no node reachable): the outcome is UNKNOWN, never "failed" (G181).
+    public async Task<(string vmstate, string? exception, JArray notifications)?> WaitAppLogAsync(UInt256 tx, int seconds = 90)
+    {
+        var t0 = DateTime.UtcNow;
+        while ((DateTime.UtcNow - t0).TotalSeconds < seconds)
         {
             try
             {
-                var log = await Rpc.RpcSendAsync("getapplicationlog", new JString(tx.ToString()));
+                var log = await Read(c => c.RpcSendAsync("getapplicationlog", new JString(tx.ToString())));
                 var e = log["executions"]![0]!;
-                return (e["vmstate"]!.AsString(), (JArray)e["notifications"]!);
+                return (e["vmstate"]!.AsString(), e["exception"]?.AsString(), (JArray)e["notifications"]!);
             }
-            catch (RpcException) { await Task.Delay(1000); }
+            catch (Exception ex) when (ex is RpcException or HttpRequestException) { await Task.Delay(1000); }
         }
-        throw new TimeoutException("transaction not in a block after " + seconds + " s");
+        return null;
     }
 }

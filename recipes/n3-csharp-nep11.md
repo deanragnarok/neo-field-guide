@@ -1,6 +1,6 @@
 # Recipe: Build, test and deploy a C# NEP-11 NFT collection
 
-**Status:** ✅ Tested end to end on Neo-Express **3.11.3**, 2026-12-09 (3 runs, identical gas): tests and all chain steps pass, `totalSupply` Integer after burn (G67), test iterators empty (G68).
+**Status:** ✅ Tested end to end on Neo-Express **3.11.3**, 2026-12-09: tests and all chain steps pass, `totalSupply` Integer after burn (G67), test iterators empty (G68).
 **Tested on:** macOS arm64 · .NET SDK 11.0.100 (nccs with `DOTNET_ROLL_FORWARD=Major`, G24) · devpack packages + `nccs` **3.11.3** · `Neo.SmartContract.Testing` 3.11.3 · Neo.Express 3.11.3 (local tool, node `/Neo:3.11.3/`, Huyao on) · RocksDB via Homebrew
 **Automated check:** `scripts/verify_csharp_nep11.sh` runs every step in a temp folder (~2–3 min).
 **Starts from:** `templates/n3-csharp-nep11/`. Chain basics (install, RocksDB, wallets): `recipes/n3-neoexpress-deploy.md`.
@@ -17,7 +17,7 @@ Expected: `GalleryNft.nef` (2,378 bytes) in `Gallery/bin/sc/`, then `Passed! - F
 - `-m:1` avoids the parallel-build race (G29). A first build that fails with `… already exists` passes on a rerun.
 - Without a .NET 10 runtime, `export DOTNET_ROLL_FORWARD=Major` first (G24).
 
-**Starting from the official templates instead?** `dotnet new neocontractnep11` gives one project, no tests, and demo leftovers (`MyMethod`, `"Hello"` key). Scaffold `dotnet new neocontract`, bump everything to 3.10.2 (G25, G61), replace its contract with your NEP-11 code, and point `ContractArtifactsPath` in the test `.csproj` at `bin/sc/<DisplayName>.artifacts.cs` (G28).
+**Starting from the official templates instead?** `dotnet new neocontractnep11` gives one project, no tests, and demo leftovers (`MyMethod`, `"Hello"` key). Scaffold `dotnet new neocontract` from the 3.11.3 templates (keep every `Neo.*` package and `nccs` on one version, G25, G61), replace its contract with your NEP-11 code, and point `ContractArtifactsPath` in the test `.csproj` at `bin/sc/<DisplayName>.artifacts.cs` (G28).
 
 ## 2. What the tests cover (no NEP-11 test base exists, G34)
 Metadata and supported standards; owner-only mint with `Transfer(null, to, 1, id)` event and stored properties; bad input; holder transfer (`ownerOf`, `balanceOf`, `tokensOf` both sides); non-holder transfer returns `false` with no state change (G30); transfer to a contract with no `onNEP11Payment` FAULTs; holder-only burn; unique ids; owner-only update; plus `OwnableTests`.
@@ -33,7 +33,7 @@ neoxp contract deploy Gallery/bin/sc/GalleryNft.nef alice --gas 0
 Owner = alice, the deploy tx sender (G53). Without `--gas 0`, Neo-Express 3.11.3 charges ~1.1 GAS more system fee than the deploy uses (G58). On Neo-Express 3.10.1 the deploy can report success while it FAULTs: check `neoxp contract list` and use the G58 fallback (the script does it).
 
 ## 5. Use it
-`neoxp contract run GalleryNft <method> <args> -a <account>`. A tokenId is passed as `0x<64 hex chars>` in stored byte order (the hex of the base64 value the mint returns).
+`neoxp contract run GalleryNft <method> <args> -a <account>`; add `--results` to test-run a write first, because without it `contract run` sends even a FAULTing call and exits 0 (G172). A tokenId is passed as `0x<64 hex chars>` in stored byte order (the hex of the base64 value the mint returns).
 
 Gas used at MainNet policy. **Huyao on** = Neo-Express 3.11.3 (2026-12-09); **Huyao off** = MainNet until ≈ 2026-12-24 (measured on Neo-Express 3.10.1, Neo 3.10, which matches 3.11.3 with Huyao off, G69).
 

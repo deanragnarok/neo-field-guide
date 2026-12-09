@@ -1,8 +1,8 @@
 # Recipe: oracle price feed with pending state and retries (C#, Neo-Express)
 
-**Status:** ✅ Tested end to end, 2026-12-09, 2 runs (`verify_oracle_pricefeed.sh`: 25 unit tests, then the chain checks).
+**Status:** ✅ Tested end to end, 2026-12-09 (`verify_oracle_pricefeed.sh`: 25 unit tests, then the chain checks).
 **Tested on:** macOS arm64 · .NET SDK 11.0.100 (nccs with `DOTNET_ROLL_FORWARD=Major`, G24) · devpack + nccs **3.11.3** · Neo.Express **3.11.3** (node `/Neo:3.11.3/`, Huyao on).
-**Web page ✅ 2026-12-07**: `bash scripts/verify_oracle_page.sh`, NeoGo v0.124.0 privnet with its oracle fetching from the test's HTTPS server, headless Chromium (Playwright 1.65.2) + mock NEP-21 wallet (neon-dappkit 1.0.0), .NET SDK 11.0.100, devpack 3.11.3, Node 24.22.3.
+**Web page ✅ 2026-12-09**: `bash scripts/verify_oracle_page.sh` (fee preview, RPC failover and the unknown outcome included), NeoGo v0.124.0 privnet with its oracle fetching from the test's HTTPS server, headless Chromium (Playwright 1.65.2) + mock NEP-21 wallet (neon-dappkit 1.0.0), .NET SDK 11.0.100, devpack 3.11.3, Node 24.22.3.
 **Automated check:** `bash scripts/verify_oracle_pricefeed.sh` (~2 min after NuGet; no internet needed for the oracle).
 **Template:** `templates/n3-csharp-oracle-pricefeed/`. Chain + `oracle enable` + `oracle response` mechanics: `recipes/n3-oracle-neoexpress.md` §2–§4 (same commands; contract name `PriceFeed`, method `requestPrice` with no arguments).
 
@@ -34,7 +34,7 @@ dotnet neoxp contract deploy bin/sc/PriceFeed.nef alice --gas 0 -i chain.neo-exp
 ```bash
 dotnet neoxp contract run 0xfffdc93764dbaddd97c48f252a53ea4643faa3fd deploy "file://$PWD/bin/sc/PriceFeed.nef" "$MANIFEST_PARAM" -a alice --gas 1 -i chain.neo-express
 ```
-(`MANIFEST_PARAM` as in G58.) `scripts/verify_oracle_pricefeed.sh` falls back to this automatically.
+(`MANIFEST_PARAM` as in G58.) `contract run` exits 0 even when this FAULTs (G172), so check the vmstate (`dotnet neoxp show transaction <hash>`) or confirm with `dotnet neoxp contract list -i chain.neo-express` that `PriceFeed` is there. `scripts/verify_oracle_pricefeed.sh` falls back to this automatically.
 
 ## Measured (genesis fees, Neo-Express 3.11.3, 2026-12-09)
 | Step | Result |
@@ -42,20 +42,24 @@ dotnet neoxp contract run 0xfffdc93764dbaddd97c48f252a53ea4643faa3fd deploy "fil
 | `requestPrice` (owner) | HALT, 1.586 GAS used (incl. 0.5 oracle price + 1 GAS gasForResponse) |
 | `requestPrice` (bob) | FAULT `not owner` |
 | `requestPrice` while pending | FAULT `request pending` |
-| Response `{"price":"12.34500000"}` | callback HALT, 0.100 GAS, price 1234500000 (Huyao off, Neo-Express 3.10.1: 0.148) |
+| Response `{"price":"12.34500000"}` | callback HALT, 0.100 GAS, price 1234500000 (Huyao off, as on MainNet before its Huyao: 0.148, measured on Neo-Express 3.10.1) |
 | `{"price":12.34}` / `{"price":12}` | HALT, 1234000000 / 1200000000 |
 | `{"price":"-1"}` | HALT, `RequestFailed(nonce,256)`, pending cleared |
 | `{"symbol":"NEOUSDT"}` (filter matches nothing) | **Neo-Express sends no response** (`Property 'price' does not exist on JObject`); request stays pending until retry |
 | Retry after 6 blocks, then one answer file | 2 response txs: old nonce → `StaleResponse`, new nonce → `PriceUpdated` (7.5 → 750000000) |
 | `onOracleResponse` called by a user | FAULT `only oracle` |
-| Same contract with `JsonDeserialize(result)[0]` (first version) | `{"price":12.34}` → callback FAULT `Decimal value is not allowed`, answer lost, pending stuck (G77) |
+| A variant that parses with `JsonDeserialize(result)[0]` | `{"price":12.34}` → callback FAULT `Decimal value is not allowed`, answer lost, pending stuck (G77) |
 
 ## Web page (`web/`)
-What it does and why: template README "Web page". Measured on the NeoGo privnet (2026-12-07):
+What it does and why: template README "Web page". Measured on the NeoGo privnet (2026-12-09):
 
 | Step | Result |
 |---|---|
-| `requestPrice` from the page (NEP-21, `CalledByEntry`, no `abortOnFail`) | HALT, sysfee 1.58602539 + netfee 0.00270911 GAS |
+| Fee preview before the wallet opens (G182) | "Fee about 1.5887345 GAS (system 1.58602539 + network 0.00270911)": the test run's system fee includes the oracle request price (0.5) and `gasForResponse` (1) |
+| `requestPrice` from the page (NEP-21, `CalledByEntry`, no `abortOnFail`) | HALT, sysfee 1.58602539 + netfee 0.00270911 GAS, equal to the preview |
+| Test run FAULTs (forced by the test's RPC proxy) | "The test run fails (…) … Not sending."; the wallet isn't asked |
+| First of two RPC nodes answers 503 mid-session (G181) | reads and the next requests go through the second node |
+| No node returns the app log after sending | "Outcome unknown: don't send again until the tx's ValidUntilBlock (n) has passed; tx 0x…", Request disabled, also after a reload; cleared when a node shows the log |
 | Server answers `{"price":"12.34500000"}` | oracle fetched once, price 12.345 on screen within ~2 blocks |
 | Server answers `{"price":"-1"}` | `RequestFailed(n, 256)`, page: "unusable result (256)", 12.345 kept |
 | Server answers 404 | `NotFound (20)` |

@@ -86,11 +86,15 @@ NX_ITEMS="$(grep -Eo 'Deployed to: 0x[0-9a-fA-F]{40}' "$WORK/deploy-neox.log" | 
 [ -n "$NX_ITEMS" ] && pass "Neo X GameItems deployed $NX_ITEMS (price 0.001 GAS)" || { fail "Neo X deploy"; tail "$WORK/deploy-neox.log"; exit 1; }
 
 echo "== 3. Game server + Godot headless test"
+# The N3 "rpc" list starts with a node that refuses connections: the server, the desktop game and the web page must
+# fail over to the next one on every read (G181).
+DEAD="http://127.0.0.1:${DEAD_PORT:-9}"
+busy "${DEAD_PORT:-9}" && { fail "port ${DEAD_PORT:-9} is in use: set DEAD_PORT to a closed port"; exit 1; }
 cat > "$WORK/server.json" <<EOF
 { "listen": "http://127.0.0.1:$SRV_PORT/",
-  "n3":   { "rpc": "$R", "network": $MAGIC, "domain": "game.example", "mode": "contract", "items": "$N3_ITEMS", "price": "$PRICE_N3",
+  "n3":   { "rpc": ["$DEAD", "$R"], "network": $MAGIC, "domain": "game.example", "mode": "contract", "items": "$N3_ITEMS", "price": "$PRICE_N3",
             "kind": "sword", "unlockKind": "sword", "serverAccount": "$SRV", "walletConfig": "$WORK/wc.yml" },
-  "neox": { "rpc": "$E", "chainId": 31337, "domain": "game.example", "uri": "https://game.example", "items": "$NX_ITEMS",
+  "neox": { "rpc": ["$E"], "chainId": 31337, "domain": "game.example", "uri": "https://game.example", "items": "$NX_ITEMS",
             "price": "1000000000000000", "kind": "sword", "serverAddress": "$EVM_SRV" } }
 EOF
 ( cd "$WORK/t" && exec dotnet server/bin/Debug/net10.0/GameServer.dll "$WORK/server.json" ) >"$WORK/server.log" 2>&1 & PIDS+=($!)
@@ -110,7 +114,7 @@ echo "== 4. Web build (GDScript + neo_bridge.js) in headless Chromium with stand
 GODOT_STD="${GODOT_STD:-$(command -v godot || true)}"
 if [ -x "$GODOT_STD" ]; then
   WEBP="$WORK/t/web"; rm -rf "$WEBP/build" "$WEBP/.godot"; mkdir -p "$WEBP/build"
-  ( cd "$WEBP" && "$GODOT_STD" --headless --path . --import && perl -e 'alarm shift; exec @ARGV' 300 "$GODOT_STD" --headless --path . --export-release Web build/index.html ) >"$WORK/web-export.log" 2>&1
+  ( cd "$WEBP" && { "$GODOT_STD" --headless --path . --import || echo "import exit $? (ignored; see step 1)"; } && perl -e 'alarm shift; exec @ARGV' 300 "$GODOT_STD" --headless --path . --export-release Web build/index.html ) >"$WORK/web-export.log" 2>&1
   cp "$WEBP/neo_bridge.js" "$WEBP/build/"
   # An export succeeds even when main.gd doesn't parse: run it once on the desktop to catch script errors.
   perl -e 'alarm shift; exec @ARGV' 60 "$GODOT_STD" --headless --path "$WEBP" --quit-after 30 >"$WORK/web-parse.log" 2>&1
@@ -124,6 +128,13 @@ if [ -x "$GODOT_STD" ]; then
   ( cd "$WEBP/test" && node e2e.mjs "http://127.0.0.1:$SRV_PORT/" neox "$E" ) >"$WORK/web-neox.log" 2>&1 \
     && pass "web neox: $(tail -1 "$WORK/web-neox.log")" || fail "web neox"
   grep -E '^    (E2E|PASS|FAIL)' "$WORK/web-neox.log"
+  # A payment the wallet reports but no node ever sees: "outcome unknown", and no second payment (G181).
+  ( cd "$WEBP/test" && E2E_MODE=unknown N3_WALLET_PASSWORD=three node e2e.mjs "http://127.0.0.1:$SRV_PORT/" n3 "$R" "$WORK/wallet3.json" "$OTHER" ) >"$WORK/web-n3-unknown.log" 2>&1 \
+    && pass "web n3, payment never seen: $(tail -1 "$WORK/web-n3-unknown.log")" || fail "web n3, payment never seen"
+  grep -E '^    (E2E|PASS|FAIL)' "$WORK/web-n3-unknown.log"
+  ( cd "$WEBP/test" && E2E_MODE=unknown node e2e.mjs "http://127.0.0.1:$SRV_PORT/" neox "$E" ) >"$WORK/web-neox-unknown.log" 2>&1 \
+    && pass "web neox, payment never seen: $(tail -1 "$WORK/web-neox-unknown.log")" || fail "web neox, payment never seen"
+  grep -E '^    (E2E|PASS|FAIL)' "$WORK/web-neox-unknown.log"
 else
   echo "  ⏭  no standard (non-.NET) Godot: set GODOT_STD to run the web build test"
 fi

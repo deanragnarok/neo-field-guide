@@ -30,7 +30,7 @@ Nodes: `testnet-neogo` = https://testnet1.neo.coz.io:443 (/NEO-GO:0.124.0/, plug
 | `getnep11balances` | TokensTracker | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `getnep11properties` | TokensTracker | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `getnep11transfers` | TokensTracker | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `getnep17balances` | TokensTracker | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `getnep17balances` (NeoGo lists fake "GAS" tokens on MainNet: match by hash, G185) | TokensTracker | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `getnep17transfers` | TokensTracker | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `getnewaddress` | RpcServer | — | — | ✅ | — | ✅ | — |
 | `getnextblockvalidators` | RpcServer | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |

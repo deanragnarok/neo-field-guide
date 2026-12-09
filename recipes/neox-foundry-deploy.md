@@ -1,7 +1,7 @@
 # Recipe: Build, test and deploy a Neo X ERC-20 with Foundry
 
 **Status:** ✅ Tested end to end on a **local Anvil chain** (plain and forked from T4), 2026-11-19; `verify_neox.sh` re-run on **Foundry 1.10.1** 2026-11-28 with identical gas. **T4 broadcast (§6) ✅ 2026-12-03** with a Foundry keystore (`t4-account`), Foundry 1.10.1: deploy + transfer + low-tip refusal, 0.0227 GAS.
-**Tested on:** macOS arm64 · Foundry 1.9.0 (`6056c58`, 2026-11-02) and **1.10.0** (`083e229`, 2026-11-19; re-run 2026-11-20, same results): forge, cast, anvil · solc 0.8.38 (`evmVersion: osaka`) · T4 RPC `https://neoxt4seed1.ngd.network`
+**Tested on:** macOS arm64 · Foundry **1.10.1** (forge, cast, anvil; `verify_neox.sh` 2026-11-28 and the T4 broadcast 2026-12-03) · solc 0.8.38 (`evmVersion: osaka`) · T4 RPC `https://neoxt4seed1.ngd.network`
 **Automated check:** `scripts/verify_neox.sh` reproduces §2–§5 in a temp folder (steps 1, 1b, 2). `NEOX_ACCOUNT=<name>` adds §6.
 **Time:** ~2 min including the Foundry install. The script itself runs in ~20 s.
 

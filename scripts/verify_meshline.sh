@@ -10,7 +10,8 @@
 # Accounts: two of your own throwaway N3 accounts, never funded (Meshline needs no GAS). Don't use shared public
 #   test accounts: an account holds at most 8 devices and theirs are full (G166). Create each with neo-go
 #   (`wallet init` + `wallet create`) and give a --wallet-config file (Path + Password, chmod 600):
-#   MESHLINE_WALLET_A=<a.yml> MESHLINE_WALLET_B=<b.yml>. Read by path only.
+#   MESHLINE_WALLET_A=<a.yml> MESHLINE_WALLET_B=<b.yml>, passed by path; the loader (wallet-config.mjs) opens the key
+#   in-process and refuses a funded account: the named exception in SKILL.md's headless-test rule.
 # State: MESHLINE_STATE (default ~/neo-work/meshline-state) holds each account's Node store (node/a, node/b)
 #   and browser profile (browser/alice, browser/bob). Keep it: deleting it makes new devices. Keep PAGE_PORT too
 #   (the browser device belongs to the page's origin).

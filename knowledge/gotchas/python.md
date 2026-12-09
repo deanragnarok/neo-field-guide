@@ -18,7 +18,7 @@ Each entry: **Gotcha** (symptom and cause) → **Fix** → **Confirmed** (how an
 
 **Fix:** Use `@public(name="balanceOf", safe=True)` etc. Declaring `meta.supported_standards = ["NEP-17"]` makes the compiler fail on missing/misnamed standard methods.
 
-**Confirmed:** Compiled manifests in Claude workspace, 2026-11-18
+**Confirmed:** manifests compiled with neo3-boa 1.5.0, 2026-11-18
 
 <a id="g49"></a>
 ### G49 · Python
@@ -48,6 +48,6 @@ Each entry: **Gotcha** (symptom and cause) → **Fix** → **Confirmed** (how an
 ### G83 · Python SDK
 **Gotcha:** **neo-mamba's `ChainFacade.invoke` sends a transaction even when its test run FAULTs**, and you pay for it. `calculate_system_fee` copies the test run's `gas_consumed` and never checks the state. Re-running a deploy of an already deployed NEF from the same sender sent a tx that FAULTed on chain (`contract already exists`) and **cost 10.05 GAS** (sysfee 10.0108 + netfee 0.0404 at genesis policy; the deploy fee is charged before the check). neow3j and the neo-go CLI refuse to send in this case.
 
-**Fix:** `await facade.test_invoke(…)` first and only `invoke` on `HALT`, or check `receipt.state` and treat it as an error. For deploys, check `getcontractstate` for the hash first.
+**Fix:** `await facade.test_invoke(…)` first and only `invoke` on `HALT`, or check `receipt.state` and treat it as an error. For deploys, check `getcontractstate` for the hash first. Tools that send a FAULTing transaction and charge for it: `neoxp contract run` (G172), `neoxp policy set` on Neo-Express 3.10.1 (G65), neo-mamba `facade.invoke` (G83), `neo-go contract invokefunction --force` (G112, G146). Security review §0 step 5 (rule `MAMBA-INVOKE-UNTESTED`).
 
 **Confirmed:** Run 2026-11-25 on a NeoGo v0.123.0 privnet (receipt state FAULT, gas 1001075800); **re-confirmed 2026-11-26 by `scripts/verify_python_mamba.sh` step 5** (FAULT tx on chain, fees read from `getrawtransaction`); **2026-12-03 on NeoGo v0.124.0** (Huyao on, G100): still sent and charged, 10.03223488 GAS; source `neo3/api/helpers/txbuilder.py calculate_system_fee`

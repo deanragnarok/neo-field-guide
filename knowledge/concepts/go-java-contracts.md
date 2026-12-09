@@ -1,7 +1,7 @@
 # Writing Neo N3 Contracts in Go (NeoGo) and Java (neow3j)
 
-**Sources:** `nspcc-dev/neo-go` @ 4dca964 (2026-11-16, release **v0.123.0**): `docs/compiler.md`, `examples/`, `pkg/neotest`, `pkg/interop`. `neow3j/neow3j` (2026-11-16, release **3.24.2**; **3.25.0** released 2026-11-23, release notes read 2026-11-24): README, `devpack/` annotations and contracts, `devpack-test`, `test-tools`, `gradle-plugin`. `bane-labs/bridge-neo-contracts` (a real neow3j project).
-**Checked:** 2026-11-18. **Go part compile- and test-verified ✅ 2026-11-19** (NeoGo v0.123.0, Go 1.27.4): `templates/n3-go-starter`, `recipes/n3-go-contract-setup.md`, `scripts/verify_go.sh`. That run corrected G51 and G52. **Run on a NeoGo single-node privnet ✅ 2026-11-22** (`scripts/verify_go_privnet.sh`, recipe §7); found G71 (NeoGo's BE/LE naming). **Java part compile- and run-verified ✅ 2026-11-19** (neow3j 3.24.2, Gradle 9.9.1, openjdk 21): `templates/n3-java-starter`, `recipes/n3-java-contract-setup.md`, `scripts/verify_java.sh`, deployed and called on Neo-Express. `devpack-test` (Docker) unit tests ✅ 2026-12-05 (G120, G121).
+**Sources:** `nspcc-dev/neo-go` (release **v0.124.0**, 2026-12-02): `docs/compiler.md`, `examples/`, `pkg/neotest`, `pkg/interop`, `pkg/config/hardfork.go`. `neow3j/neow3j` (release **3.25.1**): README, `devpack/` annotations and contracts, `devpack-test`, `test-tools`, `gradle-plugin`. `bane-labs/bridge-neo-contracts` (a real neow3j project).
+**Checked:** 2026-11-18. **Go part compile- and test-verified ✅ 2026-11-19** (NeoGo v0.123.0, Go 1.27.4): `templates/n3-go-starter`, `recipes/n3-go-contract-setup.md`, `scripts/verify_go.sh` (see G51, G52). **Run on a NeoGo single-node privnet ✅ 2026-11-22** (`scripts/verify_go_privnet.sh`, recipe §7; G71: NeoGo's BE/LE naming). **Java part compile- and run-verified ✅ 2026-11-19** (neow3j 3.24.2, Gradle 9.9.1, openjdk 21): `templates/n3-java-starter`, `recipes/n3-java-contract-setup.md`, `scripts/verify_java.sh`, deployed and called on Neo-Express. `devpack-test` (Docker) unit tests ✅ 2026-12-05 (G120, G121).
 **Gotchas for this area:** the core list in [`../gotchas.md`](../gotchas.md), then [`gotchas/go.md`](../gotchas/go.md), [`gotchas/java.md`](../gotchas/java.md).
 
 ---
@@ -9,7 +9,7 @@
 # Part A: Go (NeoGo)
 
 ## A1. Toolchain
-- **NeoGo CLI** (`neo-go`, from GitHub releases, `make build`, or **`go install github.com/nspcc-dev/neo-go/cli@v0.123.0`**, which installs it as `~/go/bin/cli`: rename it to `neo-go`; verified 2026-11-19) plus the **regular Go compiler**. NeoGo uses the Go parser and type checker, so `go` must be installed. Example contracts' `go.mod` say **`go 1.26`**.
+- **NeoGo CLI** (`neo-go`, from GitHub releases, `make build`, or **`go install github.com/nspcc-dev/neo-go/cli@v0.124.0`**, which installs it as `~/go/bin/cli`: rename it to `neo-go`) plus the **regular Go compiler**. NeoGo uses the Go parser and type checker, so `go` must be installed. Example contracts' `go.mod` say **`go 1.26`**.
 - Contracts import **`github.com/nspcc-dev/neo-go/pkg/interop`** (a separate small module) at a pseudo-version matching the NeoGo commit.
 ```bash
 neo-go contract init --name MyContract && cd MyContract && go mod tidy
@@ -19,7 +19,8 @@ neo-go contract deploy -i contract.nef -m contract.manifest.json -r http://local
 neo-go contract update  -i contract.nef -m contract.manifest.json -r … -w … <hash>
 ```
 Multi-file contracts: pass the package directory to `-i` (output `out.nef` by default).
-`contract init` writes `main.go`, `neo-go.yml` (the `-c` config) and a `go.mod` with `pkg/interop latest`, so `go mod tidy` pins **interop master**, not the CLI's release. It compiled fine on 2026-11-19, but for reproducible builds put `require github.com/nspcc-dev/neo-go v0.123.0` in `go.mod` and let `go mod tidy` pick the matching interop version (as `templates/n3-go-starter` does).
+`contract invokefunction` sends **one call per transaction**. Pay-then-call (a GAS transfer to the contract, then a method that uses the credit) as two CLI commands is two transactions: if the second fails, the first is already spent (G183). Build both calls into one transaction with `scripts/n3_multicall.py` and sign it with `neo-go wallet sign` (`recipes/n3-neogo-multicall.md`).
+`contract init` writes `main.go`, `neo-go.yml` (the `-c` config) and a `go.mod` with `pkg/interop latest`, so `go mod tidy` pins **interop master**, not the CLI's release. For reproducible builds pin both: `go get github.com/nspcc-dev/neo-go@v0.124.0 github.com/nspcc-dev/neo-go/pkg/interop@48225b62a467` (as `templates/n3-go-starter` does, G88).
 
 ## A2. Contract shape
 ```go
@@ -59,7 +60,7 @@ func BalanceOf(holder interop.Hash160) int {       // exported func → ABI meth
   ```
   **By default no calls are allowed.** Every cross-contract call needs a permission entry. The compiler checks events against the config: it flags missing events and type mismatches (`--no-events` disables this).
 - Runtime calls: `runtime.CheckWitness`, `GetScriptContainer()` (tx: `.Sender`), `GetCallingScriptHash()`, `GetExecutingScriptHash()`, `GetEntryScriptHash()`, `GetTime()`, `GetRandom()`, `Notify`, `Log`, `GasLeft`, `CurrentSigners`.
-- Interop packages: `runtime`, `storage`, `contract`, `crypto`, `iterator`, `convert`, `math`, `util`, `lib/address`, and native wrappers in `interop/native/`: `crypto`, `gas`, `ledger`, `management`, `neo`, `notary`, `oracle`, `policy`, `roles`, `std`, **`tempstorage`** (Huyao's TemporaryStorage) and `storage.FindWithStart`/`LocalFindWithStart`: **only in NeoGo master's `pkg/interop`**, not in the one that goes with v0.123.0. Pin it in `go.mod` (`go get github.com/nspcc-dev/neo-go/pkg/interop@a4b585589757`); the released v0.123.0 compiler then builds it (G88, run 2026-11-28, `recipes/n3-temporary-storage.md`). **No Treasury wrapper** (checked tree 2026-11-16).
+- Interop packages: `runtime`, `storage`, `contract`, `crypto`, `iterator`, `convert`, `math`, `util`, `lib/address`, and native wrappers in `interop/native/`: `crypto`, `gas`, `ledger`, `management`, `neo`, `notary`, `oracle`, `policy`, `roles`, `std`, **`tempstorage`** (Huyao's TemporaryStorage) and `storage.FindWithStart`/`LocalFindWithStart`: in the `pkg/interop` that goes with v0.124.0 (`@48225b62a467`), not in v0.123.0's (G88, `recipes/n3-temporary-storage.md`). **No Treasury wrapper** (checked tree 2026-11-16).
 
 ## A3. Go dialect limits (from `docs/compiler.md`)
 No `new()`. `make()` without a capacity argument. `copy()` for byte slices only. Pointers only to struct literals. **All integer types are 256-bit big ints** (no overflow emulation). No goroutines, channels or GC. `defer`/`recover` work, except a panic in a `return` statement. **Lambdas yes, closures no, and the compiler doesn't stop you:** a closure compiles, but captured variables read as Null on chain (G52, verified). **Named functions as values compile to Null too** (`f := myFunc; f()` FAULTs; wrap in a literal, G95, verified 2026-11-29). Map keys must be bool, int or string ≤64 bytes. Two-value type assertion isn't supported. A single-value assertion compiles to `CONVERT`, so `nil.(int)` gives Null rather than panicking (G51), and `.(interop.Hash160)` gives a Buffer (G62). **No generics**, `~`, `comparable` or `[]rune(s)`. `min`/`max` for ints only. **`for` loop variables use pre-Go 1.22 semantics** (one shared instance) per the docs; in practice closures over them don't capture at all (G52).
@@ -80,7 +81,7 @@ func TestToken(t *testing.T) {
 ```
 - Put tests in a **separate package/folder**. Contract `init()` functions otherwise leak into the test binary (neo-go#3120).
 - **Contract coverage:** run `go test ./tests/ -coverprofile=cover.out`, then `go tool cover -func=cover.out` (verified 2026-11-19: per-function contract coverage, 96.8% for the template). The `-cover` summary line itself says `coverage: [no statements]` because the test package has no Go statements; ignore it. `DISABLE_NEOTEST_COVER=1` keeps ordinary Go coverage instead.
-- neotest's chain enables all stable hardforks (Gorgon on v0.123.0, not Huyao) and logs "Hardforks are not set, enabling all stable ones".
+- neotest's chain enables all stable hardforks (v0.124.0: up to and including Huyao, `HFLatestStable` in `pkg/config/hardfork.go`) and logs "Hardforks are not set, enabling all stable ones".
 - Also: `CheckHalt`, `CheckFault`, `CheckTxNotificationEvent(s)`, `CheckGASBalance`, `TestInvoke`.
 - NeoGo also gives you typed **contract bindings**: `generate-wrapper` (for calling from other Go contracts) and `generate-rpcwrapper` (off-chain Go client), from the manifest plus `--bindings` YAML.
 
@@ -124,7 +125,7 @@ public class MyToken {
 ```
 - Annotations (`io.neow3j.devpack.annotations`): `DisplayName`, `SupportedStandard`, `Permission`, `Trust`, `ManifestExtra`, `ContractSourceCode`, `Safe`, `OnDeployment`, `OnVerification`, `OnNEP17Payment`, `OnNEP11Payment`, `EventParameterNames`, `Struct`, `CallFlags`, `MethodSignature`, `Instruction`.
 - Native/contract wrappers (`io.neow3j.devpack.contracts`): `ContractManagement`, `CryptoLib`, `GasToken`, `NeoToken`, `LedgerContract`, `OracleContract`, `PolicyContract`, `RoleManagement`, `StdLib`, **`NeoNameService`**, plus interface bases `FungibleToken`, `NonFungibleToken`, `NonDivisibleNonFungibleToken`, `DivisibleNonFungibleToken`, `ContractInterface` (for typed calls to any contract). **No Notary/Treasury wrappers** (G49-style).
-- Authorisation: `Runtime.checkWitness(hash)`. Abort: `Helper.abort()` / `Helper.abort("msg")`. Assert: `Helper.assertTrue(cond)` (no message overload in 3.24.2, so use `if (!cond) Helper.abort("msg")` when you want a reason).
+- Authorisation: `Runtime.checkWitness(hash)`. Abort: `Helper.abort()` / `Helper.abort("msg")`. Assert: `Helper.assertTrue(cond)` (no message overload in 3.25.1, so use `if (!cond) Helper.abort("msg")` when you want a reason).
 - Java subset: no floats, no arbitrary JDK classes, static methods/fields only. Static fields are re-initialised per call (same as C#, G21), so use `Storage`/`StorageMap`.
 
 ## B3. Testing

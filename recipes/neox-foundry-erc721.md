@@ -78,8 +78,7 @@ Scripted: `NEOX_ACCOUNT=<owner> NEOX_ACCOUNT_2=<buyer> bash scripts/verify_neox_
 
 The viem client (`nft.ts`, read-only on T4) listed #1, #2 owned by the buyer through Multicall3 (G75 override). Deploy and mint gas match the fork run. Withdraw is 2,512 gas less than on the fork because the owner's balance slot was already non-zero.
 
-## What the knowledge base was missing (found by this task)
-- viem's Neo X chains lack Multicall3 (G75).
+## Traps on the way
+- viem's Neo X chains lack Multicall3: add it to the chain (G75).
 - Restoring Foundry deps in a copied project (G76).
-- After a refused `forge script` broadcast the next one needs `--start-fresh` (G103, found on T4 2026-12-03).
-- No OpenZeppelin / NFT / viem material for Neo X before this; `neox-core.md` §11 now points here.
+- After a refused `forge script` broadcast the next one needs `--start-fresh` (G103).

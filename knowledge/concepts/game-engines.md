@@ -1,6 +1,8 @@
 # Game engines and Neo (Godot first; Unity parked)
 
-**Checked:** 2026-12-08. Survey sources: GitHub API, the NuGet API, the Godot Asset Library, Godot source and docs. The Godot patterns were **run**: `templates/godot-neo-game`, `recipes/godot-neo-game.md`, and gotchas G160–G163.
+**Sources:** GitHub API, the NuGet API, the Godot Asset Library, Godot source and docs (survey 2026-12-08).
+**Checked:** 2026-12-08. **Run-verified:** the Godot patterns in `templates/godot-neo-game` and `recipes/godot-neo-game.md`.
+**Gotchas for this area:** the core list in [`../gotchas.md`](../gotchas.md), then [`gotchas/game-engines.md`](../gotchas/game-engines.md); G160 (NeoGo NEP-11 balances) and G161 (Nethereum tip on Neo X) also apply.
 
 ## 1. What exists (survey, 2026-12-08)
 **No maintained Neo N3 integration exists for Godot or Unity.** Every Neo game-engine SDK found is from the Neo 2 (Legacy) era, so don't use them (SKILL.md: no Neo Legacy material):
@@ -37,7 +39,7 @@
 - **The game never holds a player's key.**
   - Desktop and mobile builds connect a wallet app over WalletConnect.
   - Web builds call the browser wallet through `JavaScriptBridge`.
-  - Headless tests use stand-ins, kept out of release builds: on N3 a published test wallet, on Neo X Anvil's dev keys or a `cast` keystore.
+  - Headless tests use stand-ins, kept out of release builds: on N3 a throwaway TestNet wallet signing through neo-go (`scripts/n3_multicall.py` + `neo-go wallet sign`) or NeoGo's public test account for cheap runs (SKILL.md, *Headless page tests*); on Neo X Anvil's dev keys or a `cast` keystore. Never a key in test or game code.
 - **Login:**
   - **N3:** NEP-20. The server issues `{action, grant_type, allowed_algorithms, domain, networks, nonce, timestamp}`; NeoLine's `authenticate()` (≥ 5.9.7) signs the bytes in `n3-dapp-wallets.md`. The C# server verifies with `Neo.Cryptography.Crypto.VerifySignature`, and NeoLine's published test vector passes (`server --selftest`). NeoLine checks `domain` against the page's hostname, so a web build must be served from the domain in the challenge. A desktop build uses the NEP-33 `neoauth://` flow or WalletConnect `signMessage` instead.
   - **Neo X:** an EIP-4361 message and `personal_sign`. The server keeps the exact text it issued and checks the recovered address (`Nethereum.Signer.EthereumMessageSigner`).
@@ -46,7 +48,8 @@
 - **Paid actions:** the player pays the contract with an **order id from the server**. The contract stores who paid for that order and refuses a wrong price, a non-GAS token and a reused order. The server checks the `OrderPaid` event in the tx (HALT / status 1), test-runs the grant, sends it, and requires `ItemGranted`. Replays are refused three ways: the server's order state, the server's used-txid set, and the contract's one-`Grant`-per-order rule.
 - **Before paying, check:**
   - The network: N3 `getversion` magic; Neo X `eth_chainId`, with an offer to switch or add the chain.
-  - That the payee is a contract (`getcontractstate` / `eth_getCode`).
+  - That the payee is a contract (`getcontractstate` / `eth_getCode`); in a script, `python3 scripts/n3_contract.py address <rpc> <contract>` (refuses a byte-reversed hash, G71, G141).
+  - After paying: the contract's own event (`OrderPaid`) in the app log or receipt, as the server does; for a script, `n3_contract.py check-event`. No log or receipt yet means the outcome is unknown: don't pay again (G181).
   - A free test run: N3 `invokescript`; Neo X `eth_call` with `value`.
   - On N3: `abortOnFail` (or `ASSERT` after the call) and `CalledByEntry`.
   - On Neo X: tip ≥ 20 gwei and cap ≥ 40 gwei (G7, G161).

@@ -10,9 +10,9 @@ Each entry: **Gotcha** (symptom and cause) → **Fix** → **Confirmed** (how an
 ### G3 · C#
 **Gotcha:** Old guides say .NET 6/7/8.
 
-**Fix:** devpack v3.10.x needs **.NET SDK 10.0.400** (`global.json`), C# 14.
+**Fix:** devpack v3.10.x and v3.11.3 need **.NET SDK 10.0.400** or a later 10.0 patch (`global.json`, `rollForward: latestPatch`), C# 14.
 
-**Confirmed:** devpack `global.json`, 2026-11-17
+**Confirmed:** devpack `global.json`, 2026-11-17; re-read at tag v3.11.3, 2026-12-09 (10.0.400, projects target `net10.0`)
 
 <a id="g19"></a>
 ### G19 · C# testing
@@ -98,13 +98,13 @@ Each entry: **Gotcha** (symptom and cause) → **Fix** → **Confirmed** (how an
 ### G61 · C# testing
 **Gotcha:** **Template 3.10.2 as shipped: unit tests fail** with `Could not load file or assembly 'Microsoft.VisualStudio.TestPlatform.TestFramework, Version=14.0.0.0'` (`Unable to create instance of class …SmartContractTests`). The 3.10.2 template's test project uses **MSTest 4.4.1** but still references `Neo.SmartContract.Testing` **3.10.1**, which is built against **MSTest 3.9.3**. The build succeeds; only `dotnet test` fails. **Fixed in 3.11.3:** the 3.11.3 template as shipped passes its tests.
 
-**Fix:** Bump all `Neo.*` packages and `nccs` to **3.10.2** (G25). `Neo.SmartContract.Testing` 3.10.2 depends on MSTest 4.4.1, and the tests pass. Generally: keep `Neo.SmartContract.Testing` and the MSTest major version in step.
+**Fix:** Bump all `Neo.*` packages and `nccs` to **3.11.3** together (G25); the 3.11.3 test project and `Neo.SmartContract.Testing` 3.11.3 both use MSTest 4.4.1, and the tests pass. Don't stop at 3.10.2: its template has the same mismatch. Generally: keep `Neo.SmartContract.Testing` and the MSTest major version in step.
 
 **Confirmed:** 2026-11-19 (.NET SDK 11.0.100, roll-forward): fresh `dotnet new neocontract` → build OK, tests fail; after bump → tests pass. Dependency versions read from the two `.nuspec` files in `~/.nuget/packages/neo.smartcontract.testing/`. **2026-12-02:** template 3.11.3 as shipped → tests pass (`verify_csharp.sh` step 3)
 
 <a id="g68"></a>
 ### G68 · C# testing
-**Gotcha:** **Iterators returned to a test are always empty** in `Neo.SmartContract.Testing` 3.10.2: `Contract.TokensOf(owner)` / `Contract.Tokens` give an `InteropInterface` whose `IIterator.Next()` is false straight away, even when `balanceOf` is 1. Casting it straight to `IIterator` throws `InvalidCastException` (use `.GetInterface<IIterator>()`). The devpack's own NEP-11 template tests only `Assert.IsNotNull` them. **Still true in Testing 3.11.3.**
+**Gotcha:** **Iterators returned to a test are always empty** in `Neo.SmartContract.Testing` 3.10.2: `Contract.TokensOf(owner)` / `Contract.Tokens` give an `InteropInterface` whose `IIterator.Next()` is false straight away, even when `balanceOf` is 1. Casting it straight to `IIterator` throws `InvalidCastException` (use `.GetInterface<IIterator>()`). The devpack's own NEP-11 template tests only `Assert.IsNotNull` them. **Same in Testing 3.11.3.**
 
 **Fix:** Unwrap the iterator **inside the VM** with a script and `Engine.Execute` (see `TokensOf` helper in `templates/n3-csharp-nep11/Gallery.UnitTests/GalleryNftTests.cs`), or assert via `ownerOf`/`balanceOf`.
 
@@ -124,7 +124,7 @@ Each entry: **Gotcha** (symptom and cause) → **Fix** → **Confirmed** (how an
 
 **Fix:** Before each call that should look like a new block, set `Engine.PersistingBlock.Nonce = <new value>` (a counter is fine). With that the same contract gave 290 / 94 / 16 over 400 cards. Same nonce + same call still repeats, which is handy for a determinism test. On a real chain every transaction has its own hash, so this is a test-only effect.
 
-**Addendum (2026-12-08):** a fresh signer per call also changes the value (`Engine.SetTransactionSigners(TestEngine.GetNewSigner())`: the tx hash changes), while `Engine.PersistingBlock.Persist()` between two identical calls does **not** (same value twice). Probe: a `Rand() => Runtime.GetRandom()` method in a copy of the NEP-11 template, Testing 3.11.3: same signer twice → equal; new signer each → different; nonce 7 vs 8 → different; `Persist()` between → equal.
+**Other ways to change the value (checked 2026-12-08):** a fresh signer per call also changes it (`Engine.SetTransactionSigners(TestEngine.GetNewSigner())`: the tx hash changes), while `Engine.PersistingBlock.Persist()` between two identical calls does **not** (same value twice). Probe: a `Rand() => Runtime.GetRandom()` method in a copy of the NEP-11 template, Testing 3.11.3: same signer twice → equal; new signer each → different; nonce 7 vs 8 → different; `Persist()` between → equal.
 
 **Confirmed:** **Run** 2026-12-07 (trading-card contract, `Neo.SmartContract.Testing` 3.11.3, .NET SDK 11 + roll-forward): distribution test failed with 240/160/0, passed after setting `PersistingBlock.Nonce` per pack; `SameSeedSamePack_DifferentSeedDifferentPack` test: same nonce → same pack, 10 nonces → > 5 distinct packs
 
@@ -138,19 +138,19 @@ Each entry: **Gotcha** (symptom and cause) → **Fix** → **Confirmed** (how an
 
 <a id="g158"></a>
 ### G158 · C# / security analysis
-**Gotcha:** **`nccs --security-analysis` is noisy and misses the flaw that bit this knowledge base.** Behaviour depends on the nccs version: the latest release is **3.11.3**; fixes merged on `master-n3` (2026-12-08) are not in a release yet.
+**Gotcha:** **`nccs --security-analysis` is noisy and misses an owner `verify`, which lets the owner sign as the contract.** Behaviour depends on the nccs version: the latest release is **3.11.3**; fixes merged on `master-n3` (2026-12-08) are not in a release yet.
 - **False re-entrancy alarms (3.11.3 and `master-n3`):** every native call before a storage write is reported as "Potential Re-entrancy vulnerability", except pure StdLib methods (an allowlist). That includes `CryptoLib` and `Ledger`, which can't call any contract. `GAS`/`NEO` `transfer` and `ContractManagement` reports are real: the recipient's `onNEP17Payment` or `_deploy` runs. Locations point into the framework, not your code (e.g. `Ledger.cs:19:6`, `Storage.cs:115:10`). No upstream fix yet.
 - **Wrong advice for callbacks (3.11.3):** callbacks that correctly check `CallingScriptHash` (`onOracleResponse`, `onNEP17Payment`) are listed under "public methods write to storage without CheckWitness verification", with the advice to add `CheckWitness`. That is wrong there: authorise in the request and check the caller is the Oracle (G74), or the token (G130). An unguarded `onOracleResponse` gets the same `CheckWitness` advice instead of a caller check.
   - **Fixed on `master-n3`** by neo-devpack-dotnet PR #2452: `onNEP17Payment`, `onNEP11Payment` and `onOracleResponse` are left out of the CheckWitness list, and the callback check now covers `onOracleResponse` ("validate the calling contract hash … the oracle contract for `onOracleResponse`").
-  - **Still wrong on `master-n3` for an oracle callback with another name.** The callback is whatever name `Oracle.Request(…, "onPrice", …)` passes, and the analyzer matches by name only. A correctly guarded `onPrice` is still told to add `CheckWitness`; an unguarded one gets that advice instead of a caller check.
+  - **Wrong on `master-n3` too for an oracle callback with another name.** The callback is whatever name `Oracle.Request(…, "onPrice", …)` passes, and the analyzer matches by name only. A correctly guarded `onPrice` is told to add `CheckWitness`; an unguarded one gets that advice instead of a caller check.
 - **Misses (3.11.3 and `master-n3`):** it says nothing about `Verify() => Runtime.CheckWitness(GetOwner())`, which lets the owner sign as the contract.
 - **Weak checks:** any `CheckWitness` call counts as a guard, even of the wrong account; a payment callback passes if it compares `CallingScriptHash` with anything. It prints to stdout and never changes the exit code. The templates' build doesn't run it.
 
 **Fix:** Run it as a second opinion and read the output: `dotnet tool run nccs <project>.csproj --security-analysis` (no `--debug` needed). Treat reentrancy reports on read-only natives as noise. Don't follow its `CheckWitness` advice for any callback, whatever its name. Rely on the review in `knowledge/security-review.md` and `scripts/review.py` for `verify`, owner powers and payment callers.
 
-**Confirmed:** **Run** 2026-12-08, nccs 3.11.3 on the three C# templates before the review's fixes:
+**Confirmed:** **Run** 2026-12-08, nccs 3.11.3 on three C# contracts (the templates' contracts, one of them with an owner `Verify`):
 - `DemoToken`: 2 reentrancy (ContractManagement, Contract.Call) + "can be updated".
-- `GalleryNft`, with its owner `Verify` still in: reentrancy on `CryptoLib`/`TokenContract` writes + "can be updated"; **nothing about `Verify`**.
+- `GalleryNft`, with an owner `Verify`: reentrancy on `CryptoLib`/`TokenContract` writes + "can be updated"; **nothing about `Verify`**.
 - `PriceFeed`: reentrancy on `Ledger`; "write to storage without CheckWitness: onOracleResponse"; one "unbounded operation" (the parser loop); "can be updated".
 
 Analyzer behaviour read in `src/Neo.Compiler.CSharp/SecurityAnalyzer/*.cs` at tag `v3.11.3` (`9cc6a85`).
@@ -168,7 +168,7 @@ Analyzer behaviour read in `src/Neo.Compiler.CSharp/SecurityAnalyzer/*.cs` at ta
 - **Pause flag in a static field (3.11.3):** the emergency pause in `PRODUCTION-DEPLOYMENT-GUIDE.md` keeps it in `private static bool _paused`. Static fields reset every invocation (G21), so the pause does nothing. **Fixed on `master-n3`** (PR #2453): the flag is in storage, with a pointer to the framework's `PausableOwnable`.
 - **Commit-reveal (3.11.3):** `security-guide.md`'s `SecureRandomContract` doesn't compile (3 errors). With the one cast it needs, it commits to `CryptoLib.Sha256(value + nonce)` with the numbers *added*, so any pair with the same sum reveals. **Fixed on `master-n3`** (PR #2454): it compiles and hashes `StdLib.Serialize(new object[] { value, nonce })`. Off-chain, that is Neo's `BinarySerializer` encoding of an `Array` of two `Integer`s (`BinarySerializer.Serialize(new Neo.VM.Types.Array(new StackItem[] { value, nonce }), ExecutionEngineLimits.Default)` in C#, as in the probe's test), then SHA-256.
 - **"Secure" randomness (3.11.3):** `runtime-and-randomness.md` builds its "secure" generator from the block hash, tx hash and block time, all fixed for the whole transaction, after listing the same inputs as insecure. A calling contract sees the same number and can abort. It never mentions `Runtime.GetRandom`. **Fixed on `master-n3`** (PR #2455): the example returns `Runtime.GetRandom()` and warns that a calling contract can abort in the same transaction.
-  - **New bug on `master-n3`:** that page's `GetRandomBytes(length)` still accepts up to 64 but now has only 48 bytes to give (16 from `GetRandom` plus one 32-byte hash), so any length above 48 FAULTs. Don't copy it; hash `GetRandom()` again for each 32 bytes you need.
+  - **New bug on `master-n3`:** that page's `GetRandomBytes(length)` accepts up to 64 but has only 48 bytes to give (16 from `GetRandom` plus one 32-byte hash), so any length above 48 FAULTs. Don't copy it; hash `GetRandom()` again for each 32 bytes you need.
 - **Overflow:** `int`/`long` arithmetic wraps, as in C#, unless nccs runs with `--checked`; the template csproj passes that only when `CheckForOverflowUnderflow` is `true`. In 3.11.3 the security pages only say that `BigInteger` aborts past 256 bits (true) and don't link `docs/csharp-syntax/SemanticDifferences.md`, where the wrapping is documented. Linked on `master-n3` (PR #2457).
 - **Unmentioned guard:** `[NoReentrant]` / `[NoReentrantMethod]` exist in the Framework; in 3.11.3 the security pages only hand-roll guards. Linked on `master-n3` (PR #2457).
 - **Owner `Verify()` in the NEP-17/NEP-11 templates (by design), and `OwnableTests<T>.TestVerify`.** The test asserts that `Verify` is true for the owner and false for others; it is skipped when the contract has no `verify`. The method is there so the owner can withdraw tokens held by the contract; the generic `neocontractowner` template and the framework's `Ownable` don't have it. It's fine for a token whose address holds nothing. It's dangerous when kept in a contract that holds other people's funds: the owner signs *as the contract* and can move everything (`token-standards.md` §7). On `master-n3` (PR #2456) the template comments, `nccs new`'s NEP-17 template, `TestVerify`'s doc comment and the access-control checklist say so; the code is unchanged.
@@ -197,7 +197,7 @@ Analyzer behaviour read in `src/Neo.Compiler.CSharp/SecurityAnalyzer/*.cs` at ta
 - `Neo3RandomnessPatterns.GetSecureRandom`: two calls in one script differ.
 - `GetRandomBytes`: 8, 32 and 48 return that many bytes; 49 and 64 FAULT. The 3.11.3 block returned 64.
 
-Templates from `master-n3` (`dotnet pack` of `Neo.SmartContract.Template`, installed into a separate template hive): `neocontractnep17`, `neocontractnep11` and `neocontract` (solution, 5/5 tests) build with nccs 3.11.3 and carry the new comments; `nccs new -t NEP17` from `df72862d` has the comment and compiles.
+Templates from `master-n3` (`dotnet pack` of `Neo.SmartContract.Template`, installed into a separate template hive): `neocontractnep17`, `neocontractnep11` and `neocontract` (solution with 5 tests) build with nccs 3.11.3 and carry the new comments; `nccs new -t NEP17` from `df72862d` has the comment and compiles.
 
 <a id="g164"></a>
 ### G164 · C# / NeoVM integers

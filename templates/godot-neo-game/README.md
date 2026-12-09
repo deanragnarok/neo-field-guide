@@ -26,11 +26,15 @@ dotnet run --project server -- server.json
 cd game && dotnet build && $GODOT --headless --path . --import
 $GODOT --path .
 ```
-Deploy both contracts first, with the server's account as owner, and write `server.json`. `scripts/verify_godot_game.sh` writes one you can copy. In it, `n3.mode` is `"contract"` (your own `GameItems`) or `"account"`: players pay GAS to the server's account, and the server rewards them with a token transfer. Use `"account"` when you don't want to spend 10 GAS deploying on TestNet.
+Deploy both contracts first, with the server's account as owner, and write `server.json`. `rpc` (under `n3` and `neox`) is one URL or a list. With a list, the server, the desktop game (N3) and the web page fail over between the nodes on every read and keep the one that answered (G181: public N3 TestNet nodes refuse connections for minutes at a time). On N3 TestNet the web page also adds the public HTTPS nodes from G181 after yours. The desktop game's Neo X side uses the first URL only. `scripts/verify_godot_game.sh` writes one you can copy. In it, `n3.mode` is `"contract"` (your own `GameItems`) or `"account"`: players pay GAS to the server's account, and the server rewards them with a token transfer. Use `"account"` when you don't want to spend 10 GAS deploying on TestNet.
 
 The fourth command runs the server's self-test; the fifth starts the server. The last line opens the desktop build, which shows the shop screen.
 
-Headless test: `$GODOT --headless --path game -- --test test.json`, where `test.json` contains `{"server":"http://127.0.0.1:18080/","chain":"n3","player":"N…"}`. It reads the stand-in wallet from environment variables: `GAME_TEST_N3_WALLET` and `GAME_TEST_N3_PASSWORD` (a NEP-6 file), `GAME_TEST_EVM_KEY` (local Anvil only), or `GAME_TEST_CAST_PASSWORD_FILE` together with `"castAccount"` (a Foundry keystore).
+Headless test: `$GODOT --headless --path game -- --test test.json`, where `test.json` contains `{"server":"http://127.0.0.1:18080/","chain":"n3","player":"N…"}`. It reads the stand-in wallet from environment variables:
+- **N3:** `GAME_TEST_N3_WALLET` and `GAME_TEST_N3_PASSWORD`, pointing at one of NeoGo's **public** test wallets (`.docker/wallets` in the neo-go repo; their keys are published). The stand-in refuses every other account before it opens the file. On N3 TestNet it signs only for `Nhfg3TbpwogLvDGVvAvqyThbsHgoSUKwtn`, on a local private network also for that repo's `wallet2`/`wallet3` accounts, and never on MainNet. So the test code never decrypts a key that guards real funds. Top the public account up with only what a run needs (≤ 0.05 GAS): anyone can spend from it. For runs that cost more, or for a wallet of your own, sign through `neo-go wallet sign --wallet-config` instead (`scripts/n3_multicall.py`, `recipes/n3-neogo-multicall.md`), so the key stays inside neo-go.
+- **Neo X:** `GAME_TEST_EVM_KEY` (Anvil's published dev key, local only), or `GAME_TEST_CAST_PASSWORD_FILE` together with `"castAccount"` (a Foundry keystore signed by `cast`, which never shows the key to the test).
+
+The web test (`web/test/e2e.mjs`) runs against local chains only and signs N3 with the same public NeoGo accounts.
 
 Web build:
 1. In the standard (non-.NET) Godot, with the Web export templates installed, export the `web` project: `godot --headless --path web --export-release Web build/index.html`.
@@ -46,19 +50,24 @@ Web build:
 - **Server keys:** the server signs through `neo-go` and `cast`, using wallet files the operator controls. For production, use a hardware or remote signer, and a **multisig contract owner**. `review.py` flags the owner powers `Update`, `Grant`, `SetPrice` and `Withdraw`; tell players what they let the owner do.
 - **Orders:** the server keeps orders, sessions and used transaction ids in memory. Use a database, so a restart can't let a payment be used twice. The contract already refuses a second `Grant` for the same order.
 - **Plain words:** every step reports what happens next, including the off-chain step ("the game server now checks it and creates your item"). Keep that in your UI.
+- **Fee before the wallet opens (N3, G182):** the page and the desktop game test-run the payment script and price it with `calculatenetworkfee` and a stand-in signer. They show "Fee about X GAS (system + network)" before asking the wallet, and refuse to send when the test run FAULTs (it would still cost its fees).
+- **Payment outcome:** only a log with `vmstate` other than `HALT` (N3) or a receipt with status `0x0` (Neo X) counts as failed, and the page says the fee was still spent. If no log or receipt shows up within the wait (90 s), or no node answers, the outcome is **unknown**. The page then says "Outcome unknown: don't pay again" with the transaction id (on N3 the ValidUntilBlock, when a node still holds the transaction). The Buy button becomes "Check my payment", which looks at the same transaction again and never asks the wallet for a new payment. Make a real game keep this pending payment across page reloads (for example in local storage).
+- **Server `/fulfil`:** if the payment isn't in a block yet, or no node answers, `/fulfil` returns 504 and the order stays open; send the same txid again later. Once the server has sent the grant (or the reward transfer), it never sends a second one. If that transaction's outcome isn't known, the order is `unknown` and `/fulfil` with the same txid re-checks that transaction. A grant that is in a block and failed leaves the order `failed`, for the operator to settle.
 
-## Tested (2026-12-08, macOS arm64)
-Tools: Godot 4.7.2 (.NET and standard), .NET SDK 11.0.100 / runtime 11.0.0 (net10.0 + RollForward, G162), Neo.Network.RPC.RpcClient 3.11.3, Nethereum.Web3 7.1.0, devpack/nccs 3.11.3, Foundry 1.10.1 (solc 0.8.38), OpenZeppelin 5.7.0, neo-go 0.124.0, Playwright 1.65.2, neon-dappkit 1.0.0.
+## Tested
+Tools: Godot 4.7.2 (.NET and standard), .NET SDK 11.0.100 / runtime 11.0.0 (net10.0 + RollForward, G162), Neo.Network.RPC.RpcClient 3.11.3, Nethereum.Web3 7.1.0, devpack/nccs 3.11.3, Foundry 1.10.1 (solc 0.8.38), OpenZeppelin 5.7.0, neo-go 0.124.0, Playwright 1.65.2, neon-dappkit 1.0.0; macOS arm64.
 
-- **Local** (`scripts/verify_godot_game.sh`):
+- **Local:** verified 2026-12-09 with `scripts/verify_godot_game.sh`.
   - Server self-test.
-  - Godot desktop headless: N3 and Neo X.
-  - Web build in headless Chromium: N3 and Neo X, in-game checks plus the wallet-call checks.
+  - Godot desktop headless: N3 and Neo X. The N3 `rpc` list starts with a node that refuses connections, so the server, the desktop game and the page all have to fail over.
+  - Web build in headless Chromium: N3 and Neo X, with the in-game checks and the wallet-call checks. On N3, the fee shown before the wallet opened equals the sent transaction's system and network fee.
+  - "Payment never seen" case for both chains: the page says "Outcome unknown" and doesn't ask the wallet again.
   - `review.py`: 0 high/medium findings.
-- **Neo X T4** (`verify_godot_game_live.sh t4`).
-  - Contract `0x283fBddaADB6d01D631794C976528872634a5ce0`.
-  - Cost: server 0.0641 GAS (deploy + grant), player 0.0029 GAS (0.001 price + fees).
-- **N3 TestNet** (`verify_godot_game_live.sh n3`, account mode). The first attempt failed on G160 and the `calc-hash` flag.
+- **Neo X T4:** verified 2026-12-09 with `scripts/verify_godot_game_live.sh t4`.
+  - Contract `0xDfa220d337254A4BDa8a14AF108b1a3657B06a2f`: pay `0x8c8f058f…daba`, grant `0x5c054b12…c801`.
+  - Cost: deploy ≈ 0.055 GAS. Per run, the server pays ≈ 0.005 GAS for the grant and the player ≈ 0.003–0.004 GAS (0.001 price + fees).
+- **N3 TestNet** (account mode): verified 2026-12-09 with `scripts/verify_godot_game_live.sh n3`, using three public nodes (NSPCC, `n3seed1.ngd.network`, `testnet1.neo.coz.io`).
   - A free dry-run deploy of GameItems succeeded (deploy alone would cost 10.00095 GAS).
-  - The public test account paid 0.001 GAS to the server account, and the server sent 1 DEMO back: pay tx `0x8249093d…e6b9`, reward tx `0xbe0f0da0…2569`.
-  - Cost: 0.0029 GAS per run for the player, 0.0012 GAS of fees for the server.
+  - The public test account paid 0.001 GAS to the server account, and the server sent 1 DEMO (`0xd0f396d094bd56733ac27591fed9ce48410e8a6d`) back: pay `0xcf944db1…d6c8`, reward `0x84f6c15d…556a`.
+  - The fee shown before signing (0.00184432 + 0.00007651 GAS) equalled the sent transaction's system and network fee.
+  - Cost per run: 0.0029 GAS for the player (0.001 paid + 0.0019 fees), 0.0012 GAS of fees for the server.

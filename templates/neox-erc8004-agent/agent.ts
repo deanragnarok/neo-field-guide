@@ -1,6 +1,9 @@
 // ERC-8004 on Neo X (template templates/neox-erc8004-agent): register an AI agent in the IdentityRegistry, give it feedback in the
 // ReputationRegistry, read both back. Built as a practice task 2026-12-01; traps in G97.
 // Usage: npx tsx agent.ts <rpcUrl> <ownerAccount> <clientAccount>
+//   On a live network (any RPC that isn't 127.0.0.1/localhost) the agent is registered with active: false and
+//   services: [] unless AGENT_MCP_ENDPOINT gives its real public MCP endpoint (and AGENT_IMAGE an image URL):
+//   whatever is registered is published (G173). On a local Anvil fork example URLs stand in.
 //   Each account is either
 //   - an address the node signs for (Anvil --unlocked dev accounts on a T4 fork), or
 //   - keystore:<name>, a Foundry keystore (cast wallet import <name> --interactive). Transactions are then signed
@@ -112,21 +115,34 @@ console.log(`chain ${chainId} | IdentityRegistry ${id.address} v${await pub.read
 const linked = await pub.readContract({ ...rep, functionName: "getIdentityRegistry" });
 console.log(`ReputationRegistry ${rep.address} -> identity ${linked} ${linked.toLowerCase() === id.address.toLowerCase() ? "✅" : "❌"}`);
 
-// 1. Registration file (spec "registration-v1"), stored on chain as a base64 data: URI.
+// 1. Registration file (spec "registration-v1"), stored on chain as a base64 data: URI. Everything in it is public.
+// G173: never publish a placeholder endpoint. Example URLs only on a local fork; on a live network the user's real
+// endpoint (AGENT_MCP_ENDPOINT, AGENT_IMAGE) or none: services [] and active false until the agent is served.
+const local = /^https?:\/\/(?:127\.\d+\.\d+\.\d+|localhost|\[::1\])(?::\d+)?(?:\/|$)/.test(rpc);
+const PLACEHOLDER = /^https?:\/\/(?:YOUR_PUBLIC_HOST\b|(?:[\w-]+\.)*example(?:\.(?:com|org|net))?(?:[/:?#]|$))/i;
+function userUrl(name: string): string | undefined {
+  const v = process.env[name]?.trim();
+  if (!v) return undefined;
+  if (!/^https:\/\//.test(v) || PLACEHOLDER.test(v)) { console.error(`${name} must be a real public https URL, not ${v} (G173)`); process.exit(2); }
+  return v;
+}
+const exampleHost = local ? "https://agent.example" : null; // review-ok: AGENT-PLACEHOLDER-ENDPOINT stand-in on a local Anvil fork only; live networks get the user's URL or none
+const mcpEndpoint = userUrl("AGENT_MCP_ENDPOINT") ?? (exampleHost ? `${exampleHost}/mcp` : undefined);
+const image = userUrl("AGENT_IMAGE") ?? (exampleHost ? `${exampleHost}/agent.png` : undefined);
 const regFile = {
   type: "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",
   name: "neo-price-agent",
   description: "Example agent: answers GAS/NEO price questions. Paid with x402 on Neo X.",
-  image: "https://example.com/agent.png",
-  services: [{ name: "MCP", endpoint: "https://agent.example/mcp", version: "2025-06-18" }],
-  x402Support: true,
-  active: true,
+  ...(image ? { image } : {}),
+  services: mcpEndpoint ? [{ name: "MCP", endpoint: mcpEndpoint, version: "2025-06-18" }] : [],
+  x402Support: Boolean(mcpEndpoint),
+  active: Boolean(mcpEndpoint),
   registrations: [] as { agentId: number; agentRegistry: string }[], // filled in after we know the id (step 3)
   supportedTrust: ["reputation"],
 };
 const toDataUri = (o: object) => "data:application/json;base64," + Buffer.from(JSON.stringify(o)).toString("base64");
 
-console.log("1. register (owner)");
+console.log(`1. register (owner) | ${local ? "local node" : "live network"}: active ${regFile.active}, services ${regFile.services.length}${local || mcpEndpoint ? "" : " (set AGENT_MCP_ENDPOINT to publish one, G173)"}`);
 const rc = await send(owner, { ...id, functionName: "register", args: [toDataUri(regFile), [{ metadataKey: "category", metadataValue: stringToHex("pricing") }]] }, "register(uri, metadata)");
 const ev = rc.logs.filter((l) => l.address.toLowerCase() === id.address.toLowerCase())
   .map((l) => { try { return decodeEventLog({ abi: identityAbi, ...l }); } catch { return null; } })
@@ -148,7 +164,7 @@ await send(owner, { ...id, abi: parseAbi(["function setAgentURI(uint256 agentId,
 
 // 4. Feedback rules
 console.log("4. feedback");
-const fb = (v: bigint, d: number, t1: string) => ({ ...rep, functionName: "giveFeedback", args: [agentId, v, d, t1, "", "https://agent.example/mcp", "", toHex(0, { size: 32 })] });
+const fb = (v: bigint, d: number, t1: string) => ({ ...rep, functionName: "giveFeedback", args: [agentId, v, d, t1, "", mcpEndpoint ?? "", "", toHex(0, { size: 32 })] });
 await expectRevert(owner, fb(100n, 0, "starred"), "owner rates own agent");
 await expectRevert(client, { ...rep, functionName: "giveFeedback", args: [999_999_999n, 1n, 0, "", "", "", "", toHex(0, { size: 32 })] }, "feedback for a non-existent agent");
 await expectRevert(client, fb(1n, 19, "starred"), "valueDecimals 19");
@@ -168,7 +184,7 @@ await expectRevert(client, { ...rep, functionName: "getSummary", args: [agentId,
 
 // 6. Owner responds, client revokes
 console.log("6. respond + revoke");
-await send(owner, { ...rep, functionName: "appendResponse", args: [agentId, client, 1n, "https://agent.example/reply/1", toHex(0, { size: 32 })] }, "owner appendResponse to #1");
+await send(owner, { ...rep, functionName: "appendResponse", args: [agentId, client, 1n, "data:text/plain,Thanks%20for%20the%20feedback", toHex(0, { size: 32 })] }, "owner appendResponse to #1");
 const rcount = await pub.readContract({ ...rep, functionName: "getResponseCount", args: [agentId, client, 1n, [owner]] });
 await send(client, { ...rep, functionName: "revokeFeedback", args: [agentId, 1n] }, "client revokeFeedback #1");
 const f1b = await pub.readContract({ ...rep, functionName: "readFeedback", args: [agentId, client, 1n] });

@@ -2,10 +2,10 @@
 
 Read **every item of an iterator** returned by an N3 contract method over JSON-RPC: NEP-11 `tokensOf` / `tokens`, `NEO.getAllCandidates`, any method returning `Iterator`. One file, Python standard library only, read-only (nothing is signed or sent).
 
-**Status:** ✅ run 2026-11-21 (macOS, Python 3.13.1):
+**Status:** ✅ (macOS, Python 3.13.1):
 - Neo-Express 3.11.3 (2026-12-09), NEP-11 `templates/n3-csharp-nep11`: `tokensOf(bob)` with 3 NFTs, `--page 2`, session and VM modes both return the 3 ids (`scripts/verify_csharp_nep11.sh`, last step).
-- Public TestNet, `NEO.getAllCandidates` (35 items), `--page 7`: identical results (same digest) from `seed1t5.neo.org` (neo-cli), `testnet1.neo.coz.io` and `testnet2.neo.coz.io` (both NeoGo 0.123.0) in every mode that the node supports (see below).
-- **2026-11-22:** unique JSON-RPC id per call (G70 fix). Session mode now pages correctly on `testnet1` (35) and `mainnet1.neo.coz.io` (39), same digest as vm mode. Local NeoGo 0.123.0 privnet (`scripts/verify_go_privnet.sh`): 250 storage items, `--page 50`, all three modes, with plain sessions, `SessionBackedByMPT`, `SessionExpansionEnabled` and both.
+- Public TestNet, 2026-11-22, `NEO.getAllCandidates` (35 items), `--page 7`: identical results (same digest) from `seed1t5.neo.org` (neo-cli), `testnet1.neo.coz.io` and `testnet2.neo.coz.io` (both NeoGo 0.123.0) in every mode that the node supports (see below); session mode on `mainnet1.neo.coz.io` (39 items) gives the same digest as vm mode.
+- Local NeoGo 0.123.0 privnet, 2026-11-22 (`scripts/verify_go_privnet.sh`): 250 storage items, `--page 50`, all three modes, with plain sessions, `SessionBackedByMPT`, `SessionExpansionEnabled` and both.
 
 ## Use
 ```bash
@@ -28,7 +28,7 @@ Args: `hash160:0x…` (big-endian, as displayed), `int:`, `str:`, `bytes:<base64
 
 Every request gets a new JSON-RPC `id`. Some public endpoints cache responses by request body for ~2 s, so a fixed id makes every `traverseiterator` page look like the first one (G70).
 
-## What the nodes actually do (2026-11-21, cause found 2026-11-22)
+## What the nodes actually do (checked 2026-11-21/22)
 | Node | `invokefunction` result | `traverseiterator` |
 |---|---|---|
 | Neo-Express 3.11.3 (local) | `session` + iterator `id` | pages correctly |

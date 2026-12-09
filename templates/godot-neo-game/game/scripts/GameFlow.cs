@@ -23,9 +23,12 @@ public sealed class GameFlow(ServerApi server)
     public async Task InitAsync()
     {
         Config = await server.ConfigAsync();
-        if (Config["n3"] is JsonObject n) N3 = new N3Chain((string)n["rpc"]!, (uint)n["network"]!);
-        if (Config["neox"] is JsonObject x) NeoX = new NeoXChain((string)x["rpc"]!, (long)x["chainId"]!);
+        if (Config["n3"] is JsonObject n) N3 = new N3Chain(RpcList(n["rpc"]), (uint)n["network"]!);
+        if (Config["neox"] is JsonObject x) NeoX = new NeoXChain(RpcList(x["rpc"])[0], (long)x["chainId"]!);
     }
+
+    // "rpc" is one URL or a list of URLs (several nodes, G181).
+    public static string[] RpcList(JsonNode? n) => n is JsonArray a ? a.Select(v => (string)v!).ToArray() : n is null ? [] : [(string)n!];
 
     JsonObject C(string chain) => Config[chain]!.AsObject();
 
@@ -89,13 +92,17 @@ public sealed class GameFlow(ServerApi server)
         var from = N3.ToHash(wallet.Address);
         byte[] script = N3Chain.GasTransferScript(from, N3.ToHash(payTo), price, Convert.FromHexString(orderId));
         var signers = new[] { new Signer { Account = from, Scopes = WitnessScope.CalledByEntry } };   // narrowest scope
-        var (state, exc, _) = await N3.TestRunAsync(script, signers);
-        if (state != "HALT") throw new InvalidOperationException("the payment would fail: " + exc);
-        Tell($"Approve the payment of {Gas(price)} GAS in your wallet (order {orderId[..8]}…).");
+        var (state, exc, sysfee) = await N3.TestRunAsync(script, signers);
+        if (state != "HALT") throw new InvalidOperationException($"The test run fails ({exc}): the payment would FAULT and still cost its fees. Not sending.");
+        long netfee = await N3.NetworkFeeAsync(script);
+        Tell($"Approve the payment of {Gas(price)} GAS in your wallet (order {orderId[..8]}…). Fee about {Gas(sysfee + netfee)} GAS (system {Gas(sysfee)} + network {Gas(netfee)}); your wallet shows the exact amount.");
         var tx = await wallet.InvokeAsync(script, signers);
         Tell($"Payment sent ({tx}). Waiting for the next block (about 15 s on N3)…");
-        var (vm, _) = await N3.WaitAppLogAsync(tx);
-        if (vm != "HALT") throw new InvalidOperationException("payment failed on chain: " + vm);
+        var log = await N3.WaitAppLogAsync(tx);
+        if (log is null)
+            throw new InvalidOperationException($"Outcome unknown: don't pay again. Your transaction is {tx}; check it in an explorer (wait past its ValidUntilBlock: a transaction not in a block by then never will be).");
+        if (log.Value.vmstate != "HALT")
+            throw new InvalidOperationException($"The payment failed on chain ({log.Value.vmstate}: {log.Value.exception}). Nothing was bought; the transaction fee was still spent. Transaction {tx}.");
         Tell("Payment confirmed. The game server now checks it and creates your item; that takes one more block.");
         var res = await server.FulfilAsync(orderId, tx.ToString());
         Tell($"{res["next"]} (server tx {res["grantTx"]}).");
@@ -116,8 +123,9 @@ public sealed class GameFlow(ServerApi server)
         Tell($"Approve the payment of {Gas(price, 18)} GAS in your wallet (fee tip {tip / NeoXChain.Gwei} gwei, max {cap / NeoXChain.Gwei} gwei).");
         string tx = await wallet.SendTransactionAsync(payTo, price, data, tip, cap);
         Tell($"Payment sent ({tx}). Waiting for the block (a few seconds on Neo X)…");
-        var rc = await NeoX.WaitReceiptAsync(tx);
-        if (rc.Status.Value != 1) throw new InvalidOperationException("payment reverted on chain");
+        var rc = await NeoX.WaitReceiptAsync(tx)
+            ?? throw new InvalidOperationException($"Outcome unknown: don't pay again. Your transaction is {tx}; check it in an explorer.");
+        if (rc.Status.Value != 1) throw new InvalidOperationException($"The payment reverted on chain. Nothing was bought; the gas fee was still spent. Transaction {tx}.");
         Tell("Payment confirmed. The game server now checks it and creates your item; that takes one more block.");
         var res = await server.FulfilAsync(orderId, tx);
         Tell($"{res["next"]} (server tx {res["grantTx"]}).");

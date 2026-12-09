@@ -3,6 +3,8 @@
 //          signs NEP-20 logins and invocations in this Node process with a NeoGo PUBLIC test wallet (neon-js/dappkit).
 //   Neo X: an EIP-1193 provider that forwards to Anvil, which signs for its own dev accounts (no keys here).
 // Usage: N3_WALLET_PASSWORD=two node e2e.mjs <server url> <chain n3|neox> <rpc> [<nep6 wallet> <address>]
+// E2E_MODE=unknown: the stand-in wallet returns a transaction id without sending anything, and the page must report
+// "outcome unknown" and not pay again.
 // Local chains only. Exit code = number of failed checks.
 import http from "node:http";
 import fs from "node:fs/promises";
@@ -22,10 +24,15 @@ const rpc = async (method, params) => {
   if (r.error) throw Object.assign(new Error(r.error.message), { code: r.error.code });
   return r.result;
 };
+const UNKNOWN = process.env.E2E_MODE === "unknown";
+const fakeTx = () => "0x" + Array.from({ length: 32 }, () => Math.floor(Math.random() * 256).toString(16).padStart(2, "0")).join("");
 const seen = { invokes: [], txs: [], auth: 0, signs: 0 };
 let handlers = {};
 
+// NeoGo's published privnet accounts only (keys in the neo-go repo, .docker/wallets): never open any other wallet.
+const PUBLIC_TEST_ACCOUNTS = ["Nhfg3TbpwogLvDGVvAvqyThbsHgoSUKwtn", "NMUedC8TSV2rE17wGguSvPk9XcmHSaT275", "NdypBhqkz2CMMnwxBgvoC9X2XjKF5axgKo"];
 if (CHAIN === "n3") {
+  if (!PUBLIC_TEST_ACCOUNTS.includes(ADDRESS)) { console.error(`refused: ${ADDRESS} is not one of NeoGo's public test accounts`); process.exit(2); }
   const nep6 = JSON.parse(await fs.readFile(WALLET, "utf8"));
   const account = new wallet.Account(nep6.accounts.find((a) => a.address === ADDRESS).key);
   await account.decrypt(process.env.N3_WALLET_PASSWORD ?? "");      // public test wallet only; key never printed
@@ -47,8 +54,9 @@ if (CHAIN === "n3") {
                timestamp: ts, signature: Buffer.from(sig, "hex").toString("base64") };
     },
     invoke: async (invocations, signers) => {
-      seen.invokes.push({ invocations, signers });
+      seen.invokes.push({ invocations, signers, feeShown: lines.filter((l) => l.startsWith("[game]")).at(-1) ?? "" });
       if (signers?.some((s) => /Global/.test(s.scopes))) throw { code: 10002, message: "test wallet refuses Global" };
+      if (UNKNOWN) return { txid: fakeTx() };     // never sent: no node will ever have it
       return invoker.invokeFunction({
         invocations: invocations.map((i) => ({ scriptHash: i.hash, operation: i.operation, args: i.args, abortOnFail: i.abortOnFail })),
         signers: signers.map((s) => ({ scopes: s.scopes })) });
@@ -63,7 +71,7 @@ if (CHAIN === "n3") {
         case "eth_requestAccounts": case "eth_accounts": return [acct];
         case "eth_chainId": return chainId;
         case "personal_sign": seen.signs++; return rpc("personal_sign", params);   // Anvil signs for its dev account
-        case "eth_sendTransaction": seen.txs.push(params[0]); return rpc("eth_sendTransaction", params);
+        case "eth_sendTransaction": seen.txs.push(params[0]); return UNKNOWN ? fakeTx() : rpc("eth_sendTransaction", params);
         default: return rpc(method, params ?? []);
       }
     },
@@ -79,7 +87,7 @@ const srv = http.createServer(async (req, res) => {
   } catch { res.writeHead(404); res.end(); }
 });
 await new Promise((r) => srv.listen(0, "127.0.0.1", r));
-const PAGE = `http://127.0.0.1:${srv.address().port}/?chain=${CHAIN}&server=${encodeURIComponent(SERVER)}&autorun=1`;
+const PAGE = `http://127.0.0.1:${srv.address().port}/?chain=${CHAIN}&server=${encodeURIComponent(SERVER)}&autorun=${UNKNOWN ? "unknown&paywait=5" : "1"}`;
 
 const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const page = await browser.newPage();
@@ -111,17 +119,29 @@ await browser.close(); srv.close();
 let fails = lines.filter((l) => l.startsWith("E2E FAIL")).length;
 const check = (ok, name, detail = "") => { console.log(`    ${ok ? "PASS" : "FAIL"} ${name}${detail ? " — " + detail : ""}`); if (!ok) fails++; };
 check(lines.includes("E2E DONE"), "web build ran every step");
+if (UNKNOWN) {
+  check(lines.filter((l) => l.startsWith("E2E PASS")).length === 3, "3 in-game checks passed");
+  check(seen.invokes.length + seen.txs.length === 1, "the wallet was asked to pay once, not again after \"unknown\"", `${seen.invokes.length + seen.txs.length} payment request(s)`);
+} else {
 check(lines.filter((l) => l.startsWith("E2E PASS")).length === 5, "5 in-game checks passed");
 if (CHAIN === "n3") {
   const inv = seen.invokes[0];
   check(seen.auth === 1, "wallet was asked to sign one NEP-20 login");
   check(inv?.invocations[0].abortOnFail === true && inv?.signers[0].scopes === "CalledByEntry" && inv?.invocations[0].operation === "transfer",
     "payment: GAS transfer with abortOnFail + CalledByEntry", JSON.stringify(inv?.signers));
+  const fee = /Fee about [0-9.]+ GAS \(system ([0-9.]+) \+ network ([0-9.]+)\)/.exec(inv?.feeShown ?? "");
+  check(!!fee, "fee shown before the wallet opened (G182)", inv?.feeShown);
+  const payTx = /pay (0x[0-9a-f]{64})/.exec(lines.find((l) => l.startsWith("E2E PASS paid action")) ?? "")?.[1];
+  const sent = payTx ? await rpc("getrawtransaction", [payTx, true]) : null;
+  const dat = (g) => Math.round(Number(g) * 1e8);
+  check(fee && sent && dat(fee[1]) === Number(sent.sysfee) && dat(fee[2]) === Number(sent.netfee),
+    "fee preview = the sent transaction's fees", `preview ${fee?.[1]} + ${fee?.[2]}, sent ${sent?.sysfee} + ${sent?.netfee} datoshi`);
 } else {
   const tx = seen.txs[0] ?? {};
   check(seen.signs === 1, "wallet was asked for one personal_sign login");
   check(BigInt(tx.maxPriorityFeePerGas ?? 0) >= 20_000_000_000n && BigInt(tx.maxFeePerGas ?? 0) >= 40_000_000_000n,
     "payment sent with Neo X fees (tip >= 20 gwei, cap >= 40 gwei)", `${tx.maxPriorityFeePerGas} / ${tx.maxFeePerGas}`);
+}
 }
 console.log(`${fails === 0 ? "web e2e passed" : fails + " failed"}`);
 process.exit(fails);

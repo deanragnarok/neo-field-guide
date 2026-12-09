@@ -26,7 +26,7 @@ Built from `dotnet new neocontract` (for the test wiring), with the token code f
 | `properties(tokenId)` | anyone | `{name, description, image}`. FAULTs for an unknown id |
 | `mint(to, name, description, image) → tokenId` | owner | 32-byte SHA-256 ids (limit 43 bytes, G31). Name 1–64 chars |
 | `burn(tokenId)` | holder | the base `Burn` has no auth check, so this wrapper adds one |
-| `getOwner` `setOwner` `update` | owner | owner = deploy tx sender, or the Hash160 passed as deploy `data` (G53). **No `verify`** (removed 2026-12-08 after a security review: `Verify() => CheckWitness(owner)` let the owner sign as the contract; test `Nobody_can_sign_as_the_contract`) |
+| `getOwner` `setOwner` `update` | owner | owner = deploy tx sender, or the Hash160 passed as deploy `data` (G53). **No `verify`**: `Verify() => CheckWitness(owner)` would let the owner sign as the contract and move what it holds (test `Nobody_can_sign_as_the_contract`) |
 
 Storage: base prefixes `0x00`–`0x04`, owner at `0xff` (G33).
 

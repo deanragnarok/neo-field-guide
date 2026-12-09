@@ -19,7 +19,7 @@ Every gotcha by number, with its file. The always-read core is [`../gotchas.md`]
 | [G13](n3-protocol.md#g13) | N3 | `n3-protocol.md` | On networks past Faun, `Policy.getExecFeeFactor` isn't the precise value. |
 | [G14](neox.md#g14) | Neo X | `neox.md` | Chainlist and some third-party docs list the block gas limit as 30,000,000. |
 | [G15](../gotchas.md#g15) | N3 RPC | core (`gotchas.md`) | COZ public RPC endpoints return HTTP 403 to requests with a default library user agent (Python urllib). |
-| [G16](neox.md#g16) | Neo X | `neox.md` | `web3_clientVersion` reports the Neo X release (`v0.6.2`), not the upstream geth version, so it can't tell you the EVM fork. |
+| [G16](neox.md#g16) | Neo X | `neox.md` | `web3_clientVersion` reports the Neo X release (e.g. `v0.7.0`), not the upstream geth version, so it can't tell you the EVM fork. |
 | [G17](n3-protocol.md#g17) | N3 | `n3-protocol.md` | Docs say a transaction stays valid for "about a day". |
 | [G18](../gotchas.md#g18) | N3 | core (`gotchas.md`) | Fee estimates based on code defaults (FeePerByte 1000, ExecFeeFactor 30, StoragePrice 100000) are 30–100× too high. |
 | [G19](csharp.md#g19) | C# testing | `csharp.md` | `Neo.SmartContract.Testing` starts from genesis fee defaults, so unit-test gas is far above MainNet. |
@@ -91,15 +91,15 @@ Every gotcha by number, with its file. The always-read core is [`../gotchas.md`]
 | [G85](notary.md#g85) | Notary | `notary.md` | Notary-assisted transactions don't work on public N3 MainNet or TestNet today. |
 | [G86](n3-nodes-rpc.md#g86) | Node / macOS | `n3-nodes-rpc.md` | Building and running neo-cli from source on a Mac fails in several ways that the README doesn't mention. |
 | [G87](n3-hardforks.md#g87) | Hardforks / RPC | `n3-hardforks.md` | `getversion` doesn't show hardforks activated through `Policy.activateHardfork` (Iara, Jackalope and later, Neo ≥ 3.11). |
-| [G88](go.md#g88) | Go / Huyao | `go.md` | neo-go v0.123.0 has no Go wrappers for Huyao features (TemporaryStorage, `FindWithStart`); the entry gives the interop pin. |
+| [G88](go.md#g88) | Go / Huyao | `go.md` | Go wrappers for Huyao features (TemporaryStorage, `FindWithStart`) need neo-go v0.124.0's `pkg/interop`; the entry gives the pin. |
 | [G89](n3-hardforks.md#g89) | TemporaryStorage (Huyao) | `n3-hardforks.md` | TemporaryStorage is not "10× cheaper storage". |
 | [G90](n3-hardforks.md#g90) | Hardforks / deploy | `n3-hardforks.md` | A contract using Huyao features deploys fine where Huyao isn't active, then FAULTs when called. |
-| [G91](n3-nodes-rpc.md#g91) | N3 RPC | `n3-nodes-rpc.md` | `findstorage` paging is changing on C# nodes. |
+| [G91](n3-nodes-rpc.md#g91) | N3 RPC | `n3-nodes-rpc.md` | `findstorage` pages differently on old and new nodes. |
 | [G93](n3-nodes-rpc.md#g93) | N3 RPC / app logs (Neo ≥ 3.11.3) | `n3-nodes-rpc.md` | C# nodes on Neo 3.11.3 can't return deeply nested stack items as JSON (neo#4857, not a consensus change, so Huyao on or off). |
 | [G95](go.md#g95) | Go | `go.md` | A named function used as a value compiles to Null, silently. |
 | [G96](oracles.md#g96) | Oracle node (neo-node ≤ 3.10.2) | `oracles.md` | C# oracle node ≤ 3.10.2 (fixed in v3.11.3): a relative redirect is answered `Timeout`, and a bad filter can spoil other requests. |
 | [G97](neox.md#g97) | Neo X / ERC-8004 | `neox.md` | ERC-8004 on Neo X: `agentId` starts at 0, `getSummary` truncates decimals, and the client list matters for reputation reads. |
-| [G98](n3-hardforks.md#g98) | RPC nodes / StdLib | `n3-hardforks.md` | `StdLib.strLen` gives different answers on NeoGo and C# nodes on MainNet and TestNet today (before Huyao). |
+| [G98](n3-hardforks.md#g98) | RPC nodes / StdLib | `n3-hardforks.md` | `StdLib.strLen` gives different answers on NeoGo and C# nodes on MainNet until its Huyao (≈ 2026-12-24). |
 | [G99](neox.md#g99) | Neo X / ERC-8004 / NeoFS | `neox.md` | `neofs:` agent URIs don't say which NeoFS network, and Neo X T4 agents' files live on NeoFS MainNet. |
 | [G100](n3-hardforks.md#g100) | Go / Hardforks | `n3-hardforks.md` | A NeoGo v0.124.0 privnet runs with Huyao on from block 0, so it doesn't behave like MainNet (MainNet gets Huyao at 15,990,000, ≈ 2026-12-24). |
 | [G101](dapp-wallets.md#g101) | dApp / NeoLine | `dapp-wallets.md` | NeoLine's NEP-21 `getAccounts()` returns `hash` in display order but without the `0x` prefix, while events and application logs give the same account as a … |
@@ -186,3 +186,4 @@ Every gotcha by number, with its file. The always-read core is [`../gotchas.md`]
 | [G182](dapp-wallets.md#g182) | N3 dApp / fees | `dapp-wallets.md` | A NEP-21 page can't `calculatenetworkfee` its own tx (no verification script): price it with a stand-in single-sig signer; netfee = FeePerByte × (script + 158) + 2,331 TestNet / 32,784 MainNet pre-Huyao. |
 | [G183](go.md#g183) | neo-go CLI / multi-call | `go.md` | The neo-go CLI sends one call per tx (transfer + call = two, not atomic): build the tx with `n3_multicall.py` and sign it with `neo-go wallet sign --in ctx.json`. |
 | [G184](neox.md#g184) | Foundry / forge create | `neox.md` | `--constructor-args` swallows every flag after it; with a matching count it deploys wrong arguments silently (`b = "--json"`). Put it last. |
+| [G185](n3-nodes-rpc.md#g185) | N3 RPC / NEP-17 | `n3-nodes-rpc.md` | NeoGo `getnep17balances` lists fake tokens named "GAS" (100,000,000 each, `lastupdatedblock: 0`) for every MainNet address; identify tokens by hash and read `balanceOf`. |

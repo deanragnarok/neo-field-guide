@@ -11,7 +11,7 @@
 | ReputationRegistry | `0x8004BAa17C55a88189AE136b182e5fdA19dE9b63` | `0x8004B663056A597Dffe9eCcC1965A193B7388713` |
 | ValidationRegistry | `0x8004Cc8439f36fd5F9F049D9fF86523Df6dAAB58` | `0x8004Cb1BF31DAf7788923b405b754f57acEB4272` |
 
-These are the same vanity addresses as on Ethereum, Base, Arbitrum etc. (mainnet set / testnet set), ERC-1967 proxies with the same implementations on both Neo X networks. ABIs: `abis/*.json` in `erc-8004/erc-8004-contracts`. On 2026-12-01 **no agent was registered on either network yet** (`ownerOf(0)` reverts); later that day T4 got its first two (ids 0 and 1, `neofs:` URIs, `neox-core.md` §8), MainNet none.
+These are the same vanity addresses as on Ethereum, Base, Arbitrum etc. (mainnet set / testnet set), ERC-1967 proxies with the same implementations on both Neo X networks. ABIs: `abis/*.json` in `erc-8004/erc-8004-contracts`. Both registries hold agents (T4: ids 0–4; MainNet: id 0 exists; read with `ownerOf` 2026-12-09), so take your agent's id from the `Registered` event, never assume it (G97).
 
 ## 2. Run it locally
 ```bash
@@ -69,14 +69,14 @@ Scripted: `NEOX_ACCOUNT=<owner> NEOX_ACCOUNT_2=<client> bash scripts/verify_neox
 | owner `appendResponse` | `0x83398df2cabc71dade08e3d715cd41a2aa49219bd22db36878954a73b99b780c` | 123,799 |
 | client `revokeFeedback` #1 | `0xeb32b1b6c50fecd936f22fe4c44d430b5f875ef0e329fcb7cdd52bbc47d1b00f` | 36,244 |
 
-Gas is identical to the fork run (reverting cases are only simulated, so they cost nothing). Owner spent **0.0357476 GAS**, client **0.01346032 GAS**. Summary on chain: 96 with 0 decimals, then 9875 / 2 after the revoke (G97, now on live T4). `resolve.ts` on T4 lists `#2 … via data … registration OK`. Agent 2 (`neo-price-agent`) stays registered on T4 as an example; a re-run registers a new id.
+Gas is identical to the fork run (reverting cases are only simulated, so they cost nothing). Owner spent **0.0357476 GAS**, client **0.01346032 GAS**. Summary on chain: 96 with 0 decimals, then 9875 / 2 after the revoke (G97, on live T4). `resolve.ts` on T4 lists `#2 … via data … registration OK`. Agent 2 (`neo-price-agent`) stays registered on T4 as an example; a re-run registers a new id.
 
 Equivalent single `cast` call for the registration:
 ```bash
 cast send 0x8004A818BFB912233c491871b3d84c89A494BD9e "register(string)" "https://example.com/agent.json" --rpc-url https://neoxt4seed1.ngd.network --account <name> --priority-gas-price 20gwei --gas-price 40gwei
 ```
 
-## 6a. Reading any agent (`resolve.ts`, added 2026-12-02)
+## 6a. Reading any agent (`resolve.ts`)
 ```bash
 npx tsx resolve.ts https://neoxt4seed1.ngd.network
 ```
@@ -86,7 +86,7 @@ Walks ids 0, 1, 2… until `ownerOf` reverts (or give ids), fetches each `tokenU
 #1 owner 0x0F31…F509 | neofs:AmFH4rLw6zWGKA… via neofs rest.fs.neo.org | name "Sergeant Waffle CLI upload test" | active false | registration OK
 chain 12227332: 2 agent(s) resolved from 0x8004A818BFB912233c491871b3d84c89A494BD9e
 ```
-MainNet: 0 agents. `verify_neox_erc8004.sh` step 4 runs it on the fork (the two live agents plus the script's own `data:` agent).
+Agents registered after 2026-12-01 add more lines. `verify_neox_erc8004.sh` step 4 runs it on the fork (the two live agents plus the script's own `data:` agent).
 
-## 7. What the knowledge base was missing (found by doing the task)
-ERC-8004 ABI, registration-file format, the contract rules in §5, gas figures, and the fact that nobody had registered on Neo X yet. All now here, in `neox-core.md` §8 and G97. Found 2026-12-02: real agents use `neofs:` URIs, which needed a NeoFS read path (G99, `n3-services.md` §3).
+## 7. Reference
+The ERC-8004 ABI, the registration-file format and the registry addresses are in `neox-core.md` §8; the contract rules are in §5 and G97. Real agents use `neofs:` URIs: read them through the NeoFS REST gateways (G99, `n3-services.md` §3).

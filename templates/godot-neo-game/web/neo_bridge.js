@@ -47,6 +47,7 @@
     },
 
     // ---- Neo X (EIP-1193) ----
+    // rpc: one URL or a list (the page's nodes).
     async evmConnect({ chainId, rpc }) {
       const w = eth();
       const [address] = await w.request({ method: "eth_requestAccounts" });
@@ -57,7 +58,7 @@
           if (e?.code !== 4902) throw e;     // 4902: the wallet doesn't know the chain yet: add it
           const name = Number(chainId) === 47763 ? "Neo X MainNet" : Number(chainId) === 12227332 ? "Neo X Testnet T4" : "Local chain";
           await w.request({ method: "wallet_addEthereumChain", params: [{ chainId: hex(chainId), chainName: name,
-            nativeCurrency: { name: "GAS", symbol: "GAS", decimals: 18 }, rpcUrls: [rpc] }] });
+            nativeCurrency: { name: "GAS", symbol: "GAS", decimals: 18 }, rpcUrls: [rpc].flat() }] });
         }
         id = parseInt(await w.request({ method: "eth_chainId" }), 16);
         if (id !== Number(chainId)) throw new Error(`Your wallet is still on chain ${id}; switch it to ${chainId}.`);

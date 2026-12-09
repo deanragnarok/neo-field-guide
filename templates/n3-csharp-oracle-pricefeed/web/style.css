@@ -16,3 +16,5 @@ th, td { text-align: left; padding: .3rem .4rem; border-bottom: 1px solid #e5e5e
 #wcUri { min-width: 0; flex: 1; font-size: 11px; }
 .price { font-size: 2rem; font-weight: 600; } #feedState[data-kind="pending"] { color: #9a6700; }
 #feedState[data-kind="failed"] { color: #b42318; } #feedState[data-kind="ok"] { color: #1a7f37; }
+#status[data-state="unknown"] { color: #9a6700; font-weight: 600; }
+#fee[data-state="error"] { color: #b42318; }
