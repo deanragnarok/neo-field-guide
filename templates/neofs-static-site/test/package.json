@@ -1,0 +1,12 @@
+{
+  "name": "neofs-static-site-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node local.mjs",
+    "check": "node check.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.65.2"
+  }
+}

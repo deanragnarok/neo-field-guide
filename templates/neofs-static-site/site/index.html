@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="site-build" content="dev">
+  <title>Hello from NeoFS</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+</head>
+<body>
+  <header><img src="img/logo.png" alt="Square logo" width="64" height="64"><h1>Hello from NeoFS</h1></header>
+  <main>
+    <p>This page, its stylesheet and its images are objects in a NeoFS container. The REST gateway finds each one by its <code>FilePath</code> attribute.</p>
+    <ul>
+      <li><a id="to-guide" href="docs/guide.html">A page in a subfolder</a></li>
+      <li><a id="to-missing" href="missing.html">A page that doesn't exist</a></li>
+    </ul>
+  </main>
+  <footer>Build <span id="build">dev</span></footer>
+  <script src="app.js"></script>
+</body>
+</html>

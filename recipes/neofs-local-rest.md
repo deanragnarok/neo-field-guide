@@ -70,7 +70,7 @@ Ends with `RESULT: ALL CHECKS PASSED`, after printing the TestNet and MainNet fe
 
 ## Traps hit on the way
 - **G108:** a bearer token can't open uploads on an `eacl-public-read` container (no bearer bit for PUT). Use `eacl-public-read-write` + eACL `DENY PUT OTHERS` **and `DENY DELETE OTHERS`**: with PUT only, anyone can delete the stored objects. The script checks that a stranger's DELETE is refused.
-- **G109:** on an arm64 host the REST gateway runs as x86-64 under qemu; it crashed once (SIGSEGV) and stayed down while the container showed Up. `docker restart aio`.
+- **G109:** on an arm64 host the REST gateway runs as x86-64 under qemu; it crashed (Go runtime fatal error) and stayed down while the container showed Up. `docker restart aio`.
 - **G110:** fees are in 12-decimal GAS.
 - Objects uploaded through the REST gateway are owned (`x-owner-id`) by the **gateway**, even in the user's container.
 

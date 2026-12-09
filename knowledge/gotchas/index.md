@@ -110,7 +110,7 @@ Every gotcha by number, with its file. The always-read core is [`../gotchas.md`]
 | [G106](dapp-wallets.md#g106) | dApp / NeoGo RPC | `dapp-wallets.md` | A browser page can't call your own NeoGo node's RPC by default (no CORS). |
 | [G107](bridge.md#g107) | Bridge / local devnet | `bridge.md` | `AxLabs/neox-bridge-devnet` deploys both chains and all bridge contracts but has no relayer, so nothing ever crosses, and it needs four fixes on a Mac with … |
 | [G108](neofs.md#g108) | NeoFS | `neofs.md` | A bearer token can't authorise uploads to an `eacl-public-read` container. |
-| [G109](neofs.md#g109) | NeoFS / local dev | `neofs.md` | On arm64 hosts the REST gateway in `neofs-aio` is an x86-64 binary run under qemu; it crashed once there and then everything on :8090 fails while the container shows Up (`docker restart aio`). |
+| [G109](neofs.md#g109) | NeoFS / local dev | `neofs.md` | On arm64 hosts the REST gateway in `neofs-aio` is an x86-64 binary run under qemu; it has crashed there, and then everything on :8090 fails while the container shows Up (`docker restart aio`). |
 | [G110](neofs.md#g110) | NeoFS | `neofs.md` | NeoFS fees are in 12-decimal GAS, not datoshi. |
 | [G111](n3-nodes-rpc.md#g111) | N3 RPC / dApp history | `n3-nodes-rpc.md` | `getnep17transfers` differs by node: NeoGo fee rows carry the block hash, self-transfers come back twice, COZ testnet1 leaves out transfers (2026-12-03, still on 0.124.0 2026-12-04). |
 | [G112](go.md#g112) | NeoGo CLI | `go.md` | `neo-go` reads flags only before the first positional argument: a flag after it is an error or, worse, an extra contract argument that `--force` sends as a FAULT; `calc-hash -i` doesn't exist (`--in`). |
@@ -177,3 +177,7 @@ Every gotcha by number, with its file. The always-read core is [`../gotchas.md`]
 | [G173](neox.md#g173) | Neo X / Agentory CLI | `neox.md` | An Agentory A2A project's `services` holds `https://YOUR_PUBLIC_HOST/…` and `active: true`; preflight doesn't flag it and register publishes it: edit `src/agent-config.ts` first. |
 | [G174](neox.md#g174) | Neo X / Agentory CLI | `neox.md` | Agentory's generated A2A server reads `parts[].type` (A2A v0.3 `kind` messages arrive empty) and sends every message to OpenAI: a starting point, not a working agent. |
 | [G175](neox.md#g175) | Neo X / onesig | `neox.md` | onesig's `useSessionWallet` caches the private key in `localStorage` by default: pass `storage: null` or cache only the address. |
+| [G176](neofs.md#g176) | NeoFS static sites | `neofs.md` | No `Content-Type` attribute → the gateway guesses `text/plain` and sends `nosniff`, so browsers refuse the CSS/JS. Set it per file. |
+| [G177](neofs.md#g177) | NeoFS static sites / security | `neofs.md` | All sites on a gateway share one origin: `localStorage`, cookies and service workers are shared with every other container's pages. |
+| [G178](neofs.md#g178) | NeoFS static sites / updates | `neofs.md` | A re-upload is a second object; the gateway serves the newest `Timestamp` (seconds, uploader's clock). Delete old objects after a deploy. |
+| [G179](neofs.md#g179) | NeoFS static sites / gateway | `neofs.md` | No index page, JSON 404, no caching headers, no framing; container NNS names and CNAMEs don't work. Use a reverse proxy for a real domain. |
