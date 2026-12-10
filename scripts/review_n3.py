@@ -19,6 +19,8 @@ Exit code 1 if there is an unsilenced high or medium finding. Rules:
   N3-UPDATE-TRUST     info    the owner can replace the code: full trust in the owner key (§1.4)
   N3-OWNER-BURN       medium  owner can burn (or move) any holder's tokens (§1.3)
   N3-RANDOM           medium  Runtime.GetRandom: predictable to the block's primary, repeats in tests (§3.2)
+  N3-HASH-RANDOM      medium  a block or tx hash turned into a number ((BigInteger) or `%` on the same line as .Hash /
+                              CurrentHash): known before the tx runs and abortable by a caller (G164, G159) (§3.2)
   N3-TIME             info    block time used: ms, set by the primary within limits (§3.1)
   N3-PERMISSION-ANY   medium  manifest permission lets the contract call any method of any contract (§1.5)
   N3-STATIC-STATE     medium  C# static field assigned in a method: resets every call, so it keeps nothing (G21) (§1.6)
@@ -242,6 +244,12 @@ def check_source(path, text: str, lang: str):
                       "Runtime.GetRandom is known to the block's primary before the block is final and repeats for "
                       "identical calls in Neo.SmartContract.Testing (G126). Don't let it decide anything valuable alone "
                       "(commit-reveal), and keep gas equal for every outcome (G127).")
+    for mm in re.finditer(r"(?:\(BigInteger\)|\bnew\s+BigInteger\s*\()[^;\n]*(?:CurrentHash|\.Hash\b)|"
+                          r"(?:CurrentHash|\.Hash\b)[^;\n]*\s%\s", src):
+        yield Finding("N3-HASH-RANDOM", "medium", p, line_of(src, mm.start()),
+                      "a block or transaction hash used as a number: it's known before the transaction runs, and a "
+                      "calling contract can see the result and abort. For anything of value use Runtime.GetRandom() "
+                      "with commit-reveal (G164, G159) (§3.2).")
     for mm in re.finditer(r"Runtime\s*\.\s*Time\b|runtime\s*\.\s*GetTime\s*\(|runtime\s*\.\s*time\b|Runtime\s*\.\s*getTime\s*\(", src):
         yield Finding("N3-TIME", "info", p, line_of(src, mm.start()),
                       "block time (ms since epoch, set by the primary within limits): fine for deadlines of minutes, "

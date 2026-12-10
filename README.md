@@ -38,7 +38,7 @@ Some of the browser templates run live on NeoFS TestNet, so you can see them bef
 - Neo X guestbook (MetaMask or WalletConnect): <https://rest.t5.fs.neo.org/v1/objects/CJTQd2hrudXaFvjMny4Hjqyxs4ZtZfoMRT8euHh3E23s/by_attribute/FilePath/guestbook/index.html>
 - onesig session wallet on Neo X (MetaMask): <https://rest.t5.fs.neo.org/v1/objects/CJTQd2hrudXaFvjMny4Hjqyxs4ZtZfoMRT8euHh3E23s/by_attribute/FilePath/onesig/index.html>
 
-Connect a **test wallet account** with TestNet GAS only. The demos share their web address with every other site on the NeoFS gateway, so a wallet connection you approve there also applies to those sites (`knowledge/gotchas/neofs.md`, G177). Disconnect the site in your wallet afterwards.
+**Use an account that holds no funds on any network, not your normal account switched to TestNet.** The demos share their web address with every other site on the NeoFS gateway, so a wallet connection you approve there also applies to those sites, and an address and its approval aren't limited to one network: another page there can switch your wallet to MainNet and ask for a real transfer (`knowledge/gotchas/neofs.md`, G177). Disconnect the site in your wallet afterwards.
 
 ## Reporting a problem
 

@@ -8,7 +8,7 @@
 #   5 review.py on the built folder: the TestNet-demo exception applies (info, no high/medium finding)
 #
 #   NEOFS_SITE_CID=<demos container> NEOFS_SITE_CONFIG=<unlock.yml> NEOFS_SITE_ADDRESS=<N3 address> \
-#   NEOX_T4_USER=<a T4 address holding a little GAS, read only> [WC_PROJECT_ID_FILE=<file>] scripts/verify_neofs_demos.sh
+#   NEOX_T4_USER=<a T4 address holding at least 0.002 GAS, read only: the e2e simulates a tip from it> [WC_PROJECT_ID_FILE=<file>] scripts/verify_neofs_demos.sh
 # Needs the vendor bundles (see scripts/neofs_demos_build.py) and `npm install` in scripts/probes/neofs-demos and
 # templates/neox-dapp-guestbook/test. Costs: storage only.
 set -euo pipefail

@@ -15,7 +15,7 @@ const BASE = process.argv[2] ?? "https://rest.t5.fs.neo.org/v1/objects/CJTQd2hru
 const N3_RPC = "https://rpc.t5.n3.nspcc.ru:20331";
 const N3_MAGIC = 894710606;
 const PUBLIC_TEST = { address: "Nhfg3TbpwogLvDGVvAvqyThbsHgoSUKwtn" };   // NeoGo's published test account (reads only)
-const BANNER = "TestNet demo: connect a test wallet account only";
+const BANNER = "Use an account that holds no funds on any network, not your normal account switched to TestNet. This page shares its web address with other sites.";
 
 let failed = 0;
 const check = (c, m, extra = "") => { console.log(`  ${c ? "✅" : "❌"} ${m}${!c && extra ? ` — ${extra}` : ""}`); if (!c) failed++; };

@@ -30,11 +30,15 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 G177 = "https://github.com/deanragnarok/neo-field-guide/blob/main/knowledge/gotchas/neofs.md#g177"
 MARKER = '<meta name="neo-demo" content="testnet">'
+# The banner text the review rule WALLET-ON-SHARED-ORIGIN looks for (scripts/review_web.py DEMO_BANNER). An address
+# is the same on TestNet and MainNet and wallet approvals aren't scoped to a network, so "a test account on TestNet"
+# isn't enough: other pages on the gateway can reuse the approval, switch the wallet to MainNet and ask for a transfer.
+BANNER_TEXT = ("Use an account that holds no funds on any network, not your normal account switched to TestNet. "
+               "This page shares its web address with other sites.")
 BANNER = (
     '<div class="neo-demo-banner" role="note" style="background:#fff3cd;color:#5c4400;border:1px solid #e0c36c;'
     'padding:.6rem .9rem;margin:0 0 1rem;font:14px/1.4 system-ui,sans-serif">'
-    '<strong>TestNet demo: connect a test wallet account only.</strong> This gateway address is shared with other '
-    f'sites (<a href="{G177}">G177</a>).</div>'
+    f'<strong>TestNet demo.</strong> {BANNER_TEXT} <a href="{G177}">Why (G177)</a></div>'
 )
 N3_TESTNET_MAGIC = 894710606
 T4_CHAIN_ID = 12227332
@@ -89,9 +93,11 @@ def landing(demos) -> str:
   <ul>
 {items}
   </ul>
-  <p>Use a <strong>test wallet account</strong> with TestNet GAS only. These pages share their web address with every
-  other site on this NeoFS gateway, so a wallet connection you approve here also applies to those sites (G177).
-  Disconnect the site in your wallet when you're done.</p>
+  <p><strong>Use an account that holds no funds on any network, not your normal account switched to TestNet.</strong>
+  These pages share their web address with every other site on this NeoFS gateway, so a wallet connection you approve
+  here also applies to those sites. An account's address is the same on TestNet and MainNet, and the approval isn't
+  limited to one network: another page on the gateway can switch your wallet to MainNet and ask for a real transfer,
+  and the wallet shows this trusted address (G177). Disconnect the site in your wallet when you're done.</p>
 </body>
 </html>
 """

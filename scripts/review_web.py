@@ -35,8 +35,9 @@ Rules:
                              or a `…/by_attribute/FilePath/….html` URL; Markdown isn't counted): every container's pages share the gateway's
                              origin, so the user's wallet approval covers them all (G177) (§8.5). One documented
                              exception, reported as info: a TestNet demo whose every shipped HTML page carries
-                             <meta name="neo-demo" content="testnet"> and the visible banner "TestNet demo: connect a
-                             test wallet account only…", and whose config files have no MainNet setting (N3 magic
+                             <meta name="neo-demo" content="testnet"> and the visible banner "Use an account that holds
+                             no funds on any network, not your normal account switched to TestNet. This page shares its
+                             web address with other sites.", and whose config files have no MainNet setting (N3 magic
                              860833102, Neo X chain 47763, or "mainnet"); with a MainNet config it stays high
   RPC-SINGLE-NODE    low     a shipped N3 page config (config*.json) whose "rpc" is one URL, not a list: public TestNet
                              nodes drop out for minutes (G181) (§5.5)
@@ -505,7 +506,8 @@ WALLET_CONNECT = re.compile(r"\bNEOLine(?:N3)?\s*\.\s*Init\b|Neo\s*\.\s*DapiProv
                             r"@meshline/sdk|@meshline/storage-browser|storage-browser|Nep6AccountSigner\b|"
                             r"@cityofzion/onesig|\b(?:deriveSessionWallet|deriveFromSignature|useSessionWallet)\s*\(")
 DEMO_MARKER = re.compile(r"""<meta\s+name=["']neo-demo["']\s+content=["']testnet["']""", re.I)
-DEMO_BANNER = "TestNet demo: connect a test wallet account only"
+DEMO_BANNER = ("Use an account that holds no funds on any network, not your normal account switched to TestNet. "
+               "This page shares its web address with other sites.")
 MAINNET_CONFIG = re.compile(r"\"network\"\s*:\s*\"?860833102\b|\"chainId\"\s*:\s*\"?(?:47763|0xbaa3)\b|mainnet", re.I)
 GATEWAY_HOSTED = re.compile(r"neofs_site_deploy|/v1/objects/[^/\s\"'`]+/by_attribute/FilePath/[^\s\"'`)]*\.html?\b")
 
@@ -544,7 +546,8 @@ def check_shared_origin(files_text: dict, root):
             if m and demo and not mainnet:
                 yield Finding("WALLET-ON-SHARED-ORIGIN", "info", str(p), line_of(t, m.start()),
                               "TestNet demo exception: every page is marked (neo-demo meta + banner) and no config is "
-                              "MainNet. Fine for test accounts on TestNet; a real dApp needs its own domain (G177).")
+                              "MainNet. This covers the page's own config only: other pages on the gateway can still reuse the "
+                              "approval and switch the wallet to MainNet, hence the banner. A real dApp needs its own domain (G177).")
                 break
             if m and demo and mainnet:
                 mp, mm = mainnet

@@ -4,7 +4,7 @@ The Neo X counterpart of `templates/n3-dapp-nep17`. A small Solidity contract an
 
 The page works out the network from `web/config.json` and switches the wallet to it (adding the chain if needed). It reads through its own RPC list with fallback, simulates before it opens the wallet (so custom errors are decoded), sends with Neo X fees and confirms from the receipt and event. It lists entries from `eth_getLogs` in chunks.
 
-**Live demo (TestNet):** <https://rest.t5.fs.neo.org/v1/objects/CJTQd2hrudXaFvjMny4Hjqyxs4ZtZfoMRT8euHh3E23s/by_attribute/FilePath/guestbook/index.html> (Neo X T4 guestbook `0xe2cE9D16a741b01e6779C16641247eC117010fDb`; MetaMask or WalletConnect). Use a test wallet account only: the demo is served from the shared NeoFS gateway, where a wallet connection also applies to other sites ([G177](../../knowledge/gotchas/neofs.md#g177)). Checked 2026-12-09: this template's T4 e2e run against the deployed copy (`scripts/verify_neofs_demos.sh`).
+**Live demo (TestNet):** <https://rest.t5.fs.neo.org/v1/objects/CJTQd2hrudXaFvjMny4Hjqyxs4ZtZfoMRT8euHh3E23s/by_attribute/FilePath/guestbook/index.html> (Neo X T4 guestbook `0xe2cE9D16a741b01e6779C16641247eC117010fDb`; MetaMask or WalletConnect). Use an account that holds no funds on any network, not your normal account switched to TestNet. This page shares its web address with other sites. Another page on the shared NeoFS gateway can reuse your wallet connection, switch the wallet to MainNet and ask for a real transfer ([G177](../../knowledge/gotchas/neofs.md#g177)). Checked 2026-12-10: this template's T4 e2e run against the deployed copy (`scripts/verify_neofs_demos.sh`).
 
 | Check | Result |
 |---|---|

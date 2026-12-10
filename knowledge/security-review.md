@@ -197,7 +197,7 @@ Severity used here:
   - Rule `N3-TIME` (info).
 
 ### 3.2 Randomness
-- **Look for:** `Runtime.GetRandom()` deciding anything valuable on its own; outcomes whose gas differs.
+- **Look for:** `Runtime.GetRandom()` deciding anything valuable on its own; a block or tx hash (or a `Sha256` of one) used as a random number (G164); outcomes whose gas differs.
 - **Why:**
   - GetRandom is fixed by the block's primary and the tx. A calling contract can also `abort` when it doesn't like the roll.
   - `Neo.SmartContract.Testing` repeats it for identical calls (G126).
@@ -205,7 +205,7 @@ Severity used here:
 - **Test:**
   - Use commit-reveal for valuables. Commit to `hash(value ‖ salt ‖ sender)`, never `value + salt` added as numbers (the devpack 3.11.3 guide's example, G159; fixed on `master-n3`).
   - Unit tests over many nonces (G126); measure the gas spread (G127).
-  - Rule `N3-RANDOM`.
+  - Rules `N3-RANDOM`, `N3-HASH-RANDOM`.
 
 ### 3.3 Loops, iterators and limits
 - **Look for:**
@@ -472,7 +472,9 @@ The three Neo X templates pass the automated checks and have only owner powers t
 - **Why:** every container's pages on a gateway share one origin (G177). Wallets remember approvals per origin (MetaMask) or per hostname (NeoLine), and a WalletConnect session lives in the origin's storage. So once a user connects your dApp, **anyone's page on the same gateway** reads their account without a prompt and sends signing requests that the wallet shows as coming from your site (confirmed with WalletConnect: your dApp's name and a `VALID` Verify origin). Users can't tell the difference.
 - **Fix:** serve the dApp from your own domain: a reverse proxy in front of the gateway (`templates/neofs-static-site/proxy.mjs`) behind your TLS. The files can stay in NeoFS. A site without a wallet connection may stay on the gateway, with no secrets in browser storage.
 - **Test:** rule `WALLET-ON-SHARED-ORIGIN`. Open the deployed URL and check `location.origin` is your own domain.
-- **The one exception: TestNet demos.** A page meant only to show a template on TestNet with test accounts may stay on the gateway if **every** page carries `<meta name="neo-demo" content="testnet">` and a visible banner starting "TestNet demo: connect a test wallet account only" (linking G177), and **no config is MainNet** (N3 magic 860833102, Neo X chain 47763, or a mainnet RPC). The rule then reports info instead of high; with a MainNet config it stays high. `scripts/neofs_demos_build.py` adds both marks and refuses MainNet configs.
+- **The one exception: TestNet demos.** A page meant only to show a template on TestNet with test accounts may stay on the gateway if **every** page carries `<meta name="neo-demo" content="testnet">` and a visible banner with the text "Use an account that holds no funds on any network, not your normal account switched to TestNet. This page shares its web address with other sites." (linking G177), and **no config is MainNet** (N3 magic 860833102, Neo X chain 47763, or a mainnet RPC). The rule then reports info instead of high; with a MainNet config it stays high. `scripts/neofs_demos_build.py` adds both marks and refuses MainNet configs.
+  - **Why the banner says "no funds on any network":** an N3 or EVM address is the same on TestNet/T4 and MainNet, and wallet approvals (MetaMask per origin, NeoLine per hostname) aren't limited to one network. "A test account" isn't enough: a user who connects their everyday account with the wallet switched to TestNet is exposed.
+  - **What the exception doesn't cover:** the no-MainNet check is about this page's own config only. It gives no protection against other pages on the gateway, which can reuse the approval, switch the wallet to MainNet (`wallet_switchEthereumChain`, NeoLine's network switch) and ask for a real transfer under the trusted origin. The banner is the only defence, so it must say this plainly.
 
 ---
 
@@ -528,7 +530,7 @@ The three Neo X templates pass the automated checks and have only owner powers t
 | N3-TRANSFER-RESULT, N3-PULL-FROM-SELF | high | `review_n3.py` | §2.2 |
 | N3-LOCKED-FUNDS, N3-WRITE-AFTER-TRANSFER | medium | `review_n3.py` | §2.3 |
 | N3-ORACLE-CALLER / N3-ORACLE-WITNESS | high / medium | `review_n3.py` | §2.4 |
-| N3-TIME / N3-RANDOM | info / medium | `review_n3.py` | §3.1, §3.2 |
+| N3-TIME / N3-RANDOM / N3-HASH-RANDOM | info / medium / medium | `review_n3.py` | §3.1, §3.2 |
 | N3-REVERSED-HASH | high | `review_n3.py`, `review_sends.py` | §4.1 |
 | N3-STATIC-STATE | medium | `review_n3.py` | §4.2 |
 | SEND-WRONG-SOURCE, SEND-NO-ADDRESS-CHECK / SEND-NO-EVENT-CHECK | high / medium | `review_sends.py` (the address may also go through a file the tool wrote: `n3_contract.py address … > "$F"`, then `VAR="$(cat "$F")"`) | §4.1 |

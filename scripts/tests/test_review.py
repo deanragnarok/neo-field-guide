@@ -172,6 +172,13 @@ class N3Contracts(unittest.TestCase):
         r = rules(run(review_n3, {"T.cs": cs}))
         self.assertIn("N3-RANDOM", r)
         self.assertIn("N3-PERMISSION-ANY", r)
+        # a block or tx hash as entropy (G164)
+        for expr in ("(BigInteger)Ledger.CurrentHash % 6", "(BigInteger)CryptoLib.Sha256(Runtime.Transaction.Hash) % 6",
+                     "new BigInteger(Ledger.GetBlock(Ledger.CurrentIndex).Hash) % 6"):
+            src = CS_HEAD + f"public class T : SmartContract {{\n public static BigInteger Roll() => {expr};\n}}"
+            self.assertIn("N3-HASH-RANDOM", rules(run(review_n3, {"T.cs": src})), expr)
+        ok = CS_HEAD + "public class T : SmartContract {\n public static UInt256 Last() => Ledger.CurrentHash;\n}"
+        self.assertNotIn("N3-HASH-RANDOM", rules(run(review_n3, {"T.cs": ok})))
         man = '{"name":"X","abi":{"methods":[{"name":"verify"}]},"permissions":[{"contract":"*","methods":"*"}]}'
         r = rules(run(review_n3, {"X.manifest.json": man}))
         self.assertEqual(r, ["N3-PERMISSION-ANY", "N3-VERIFY"])
@@ -305,7 +312,7 @@ class Pages(unittest.TestCase):
                                                 "dapp/scripts/deploy.sh": deploy["deploy.sh"]})), ["WALLET-ON-SHARED-ORIGIN"])
         # the documented exception: marked TestNet demo pages (meta + banner), no MainNet config → info only
         meta = '<meta name="neo-demo" content="testnet">'
-        banner = '<div class="neo-demo-banner">TestNet demo: connect a test wallet account only. This gateway address is shared with other sites (G177).</div>'
+        banner = '<div class="neo-demo-banner"><strong>TestNet demo.</strong> Use an account that holds no funds on any network, not your normal account switched to TestNet. This page shares its web address with other sites. Why (G177)</div>'
         demo = {"web/index.html": f"<head>{meta}</head><body>{banner}<script type=module src=app.js></script></body>",
                 "web/app.js": page["web/app.js"], "web/config.json": '{"network": 894710606, "rpc": ["https://rpc.t5.n3.nspcc.ru:20331", "https://n3seed1.ngd.network:20332"]}', **deploy}
         self.assertEqual(run(review_web, demo), [("WALLET-ON-SHARED-ORIGIN", "info", "deploy.sh", 1)])
@@ -316,6 +323,9 @@ class Pages(unittest.TestCase):
         self.assertEqual(rules(run(review_web, {**demo, "web/index.html": f"<head>{meta}</head><body><p>no banner</p></body>"})), ["WALLET-ON-SHARED-ORIGIN"])
         self.assertEqual(run(review_web, {**demo, "web/index.html": f"<head></head><body>{banner}</body>"})[0][1], "high")
         self.assertEqual(run(review_web, {**demo, "web/other.html": "<body>unmarked page</body>"})[0][1], "high")
+        # …and the old "test wallet account only" banner isn't enough (addresses and approvals span networks)
+        old = '<div class="neo-demo-banner">TestNet demo: connect a test wallet account only. This gateway address is shared with other sites (G177).</div>'
+        self.assertEqual(run(review_web, {**demo, "web/index.html": f"<head>{meta}</head><body>{old}</body>"})[0][1], "high")
         # the wallet code only in tests doesn't count
         self.assertEqual(run(review_web, {"test/e2e.mjs": "window.ethereum = stub;\n", **deploy}), [])
 

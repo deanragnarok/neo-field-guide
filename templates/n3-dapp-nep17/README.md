@@ -2,7 +2,7 @@
 
 A complete small dApp: a C# NEP-17 token, and a static web page that connects a NEP-21 wallet (NeoLine, OneGate) or a WalletConnect wallet (Neon Wallet on a phone or desktop, by QR code), shows token info and the user's balance, sends transfers with `abortOnFail`, confirms them from the application log and lists transfers. The page works with **any** NEP-17 contract (set its hash in `web/config.json`); by default it points at **GAS on TestNet T5**.
 
-**Live demo (TestNet):** <https://rest.t5.fs.neo.org/v1/objects/CJTQd2hrudXaFvjMny4Hjqyxs4ZtZfoMRT8euHh3E23s/by_attribute/FilePath/nep17/index.html> (DEMO token on N3 TestNet, history from `rpc.t5.n3.nspcc.ru`; NEP-21 wallet or WalletConnect). Use a test wallet account only: the demo is served from the shared NeoFS gateway, where a wallet connection also applies to other sites ([G177](../../knowledge/gotchas/neofs.md#g177)). Checked 2026-12-09 in headless Chromium with a stand-in wallet (`scripts/verify_neofs_demos.sh`).
+**Live demo (TestNet):** <https://rest.t5.fs.neo.org/v1/objects/CJTQd2hrudXaFvjMny4Hjqyxs4ZtZfoMRT8euHh3E23s/by_attribute/FilePath/nep17/index.html> (DEMO token on N3 TestNet, history from `rpc.t5.n3.nspcc.ru`; NEP-21 wallet or WalletConnect). Use an account that holds no funds on any network, not your normal account switched to TestNet. This page shares its web address with other sites. Another page on the shared NeoFS gateway can reuse your wallet connection, switch the wallet to MainNet and ask for a real transfer ([G177](../../knowledge/gotchas/neofs.md#g177)). Checked 2026-12-10 in headless Chromium with a stand-in wallet (`scripts/verify_neofs_demos.sh`).
 
 | Check | Result |
 |---|---|
