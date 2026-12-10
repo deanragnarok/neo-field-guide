@@ -227,6 +227,63 @@ class N3Contracts(unittest.TestCase):
         no_reason = {"t.mjs": 'x = "0x91582378500ef63f8ce4761514f03e77844b3f3c"; // review-ok: N3-REVERSED-HASH\n'}
         self.assertEqual(rules(run(review_sends, no_reason)), ["N3-REVERSED-HASH"])   # a reason is required
 
+    def test_transfer_throws_g187(self):
+        # The pattern MainNet contract id 5 has (and scripts/probes/nep17-conform/UnsafeNep17): nccs 3.11.3 accepts it.
+        cs = CS_HEAD + """
+            public class T : SmartContract {
+                public static bool Transfer(UInt160 from, UInt160 to, BigInteger amount, object data) {
+                    if (amount < 0) throw new Exception("negative");
+                    if (!Runtime.CheckWitness(from)) throw new Exception("No authorization.");
+                    return true;
+                }
+            }"""
+        self.assertIn("N3-TRANSFER-THROWS", rules(run(review_n3, {"T.cs": cs})))
+        cs_ok = cs.replace('throw new Exception("No authorization.")', "return false")
+        self.assertNotIn("N3-TRANSFER-THROWS", rules(run(review_n3, {"T.cs": cs_ok})))   # negative amount may throw
+        cs_assert = cs.replace('if (!Runtime.CheckWitness(from)) throw new Exception("No authorization.");',
+                               "ExecutionEngine.Assert(Runtime.CheckWitness(from));")
+        self.assertIn("N3-TRANSFER-THROWS", rules(run(review_n3, {"T.cs": cs_assert})))
+        cs_bal = cs_ok.replace("return true;", 'if (BalanceOf(from) < amount) throw new Exception("low");\n return true;')
+        self.assertIn("N3-TRANSFER-THROWS", rules(run(review_n3, {"T.cs": cs_bal})))
+        py = ("from boa3.sc.compiletime import public\nfrom boa3.sc import runtime\n"
+              "@public\ndef transfer(from_address: UInt160, to_address: UInt160, amount: int, data: Any) -> bool:\n"
+              "    assert amount >= 0\n    assert runtime.check_witness(from_address)\n    return True\n")
+        self.assertIn("N3-TRANSFER-THROWS", rules(run(review_n3, {"t.py": py})))
+        go = ('package t\nimport "github.com/nspcc-dev/neo-go/pkg/interop/runtime"\n'
+              "func Transfer(from, to interop.Hash160, amount int, data any) bool {\n"
+              '\tif !runtime.CheckWitness(from) {\n\t\tpanic("no witness")\n\t}\n\treturn true\n}\n')
+        self.assertIn("N3-TRANSFER-THROWS", rules(run(review_n3, {"t.go": go})))
+        go_ok = go.replace('panic("no witness")', "return false")
+        self.assertNotIn("N3-TRANSFER-THROWS", rules(run(review_n3, {"t.go": go_ok})))
+        # A contract calling a token's transfer is not the token's own transfer (2 params, not flagged)
+        caller = CS_HEAD + """
+            public class T : SmartContract {
+                public static void Pay(UInt160 to, BigInteger a) {
+                    if (!Runtime.CheckWitness(to)) throw new Exception("auth");
+                }
+            }"""
+        self.assertNotIn("N3-TRANSFER-THROWS", rules(run(review_n3, {"T.cs": caller})))
+        # The templates' Python token returns false (templates/n3-python-nep17/mytoken.py)
+        tpl = (REPO / "templates/n3-python-nep17/mytoken.py").read_text()
+        self.assertNotIn("N3-TRANSFER-THROWS", rules(run(review_n3, {"mytoken.py": tpl})))
+
+    def test_nep_manifest_g187(self):
+        import json
+        def man(safe=True, std=("NEP-17",), ev=("Hash160", "Hash160", "Integer")):
+            ms = [{"name": n, "parameters": [{"name": "a", "type": "Hash160"}] * k, "returntype": "Integer", "safe": safe, "offset": 0}
+                  for n, k in (("symbol", 0), ("decimals", 0), ("totalSupply", 0), ("balanceOf", 1))]
+            ms.append({"name": "transfer", "parameters": [{"name": "a", "type": "Any"}] * 4, "returntype": "Boolean", "safe": False, "offset": 0})
+            return json.dumps({"name": "T", "supportedstandards": list(std), "permissions": [], "abi": {"methods": ms,
+                               "events": [{"name": "Transfer", "parameters": [{"name": "x", "type": t} for t in ev]}]}})
+        self.assertEqual(run(review_n3, {"T.manifest.json": man()}), [])
+        self.assertEqual(rules(run(review_n3, {"T.manifest.json": man(safe=False)})), ["N3-NEP-SAFE"])
+        self.assertEqual(rules(run(review_n3, {"T.manifest.json": man(std=())})), ["N3-NEP-UNDECLARED"])
+        self.assertEqual(rules(run(review_n3, {"T.manifest.json": man(ev=("Any", "Any", "Integer"))})), ["N3-NEP-EVENT"])
+        # The DemoToken build passes (build output isn't tracked: only when it has been built here)
+        demo = REPO / "templates/n3-dapp-nep17/contract/DemoToken/bin/sc/DemoToken.manifest.json"
+        if demo.exists():
+            self.assertEqual(rules(run(review_n3, {"DemoToken.manifest.json": demo.read_text()})), [])
+
 
 class Pages(unittest.TestCase):
     def test_iterator_session_only_g186(self):

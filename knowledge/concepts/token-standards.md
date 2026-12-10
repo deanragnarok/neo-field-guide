@@ -26,6 +26,8 @@
 4. On success: fire `Transfer`, return `true`. This includes `amount == 0` and `from == to`.
 5. If `to` is a deployed contract, call **`to.onNEP17Payment(from, amount, data)` after** firing the event. The receiver can `ABORT` to reject. If it doesn't implement the method, the call fails and **the whole transfer reverts**.
 
+No compiler checks rules 2–4 (nccs checks only the manifest, and only when the standard is declared; G187). Check a hand-written token with `scripts/review_n3.py` and, once deployed, `scripts/probes/nep17-conform/nep17_probe.py` (read-only test runs).
+
 > In N3, `Runtime.CheckWitness(hash)` returns `true` when `hash == CallingScriptHash` (core `CheckWitnessInternal`). So a single `CheckWitness(from)` covers both "caller is the contract" and "account signed". The devpack's `Nep17Token.Transfer` relies on this.
 
 ### ⚠️ `false` is not a failure the chain sees

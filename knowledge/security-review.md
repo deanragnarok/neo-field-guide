@@ -115,6 +115,15 @@ Severity used here:
 - **Why:** if the narrow scope doesn't work, developers "fix" it with `Global`.
 - **Test:** the page's own signer list works on a local chain (G42).
 
+### 1.7 Token standard conformance (NEP-17, NEP-11)
+- **Look for:**
+  - A hand-written `transfer` that throws (`throw`, `assert`, `ExecutionEngine.Assert`, `panic`) when the sender's witness is missing or the balance is too low.
+  - Read methods (`symbol`, `decimals`, `totalSupply`, `balanceOf`, `ownerOf`, `tokensOf`, `tokens`, `properties`) not marked safe; `Transfer` event types other than `Hash160, Hash160, Integer` (+ `ByteArray` tokenId for NEP-11); the standard missing from `supportedstandards`.
+- **Why:** NEP-17 says a transfer that isn't processed MUST return false. A contract that calls the token and branches on the result FAULTs instead. An unsafe getter needs a manifest permission in every caller. nccs checks the manifest only when the standard is declared, and no compiler checks behaviour (G187).
+- **Test:**
+  - Rules `N3-TRANSFER-THROWS`, `N3-NEP-SAFE`, `N3-NEP-EVENT`, `N3-NEP-UNDECLARED` (pass the built `.manifest.json` too).
+  - On the deployed token (TestNet or local chain): `python3 scripts/probes/nep17-conform/nep17_probe.py <rpc> <token> <holder address>` (read-only test runs; exit 1 = a MUST failed).
+
 ---
 
 ## 2. Money in and out (N3)
@@ -526,6 +535,7 @@ The three Neo X templates pass the automated checks and have only owner powers t
 | N3-OWNER-BURN | medium | `review_n3.py` | §1.3 |
 | N3-UPDATE-AUTH / N3-UPDATE-TRUST | high / info | `review_n3.py` | §1.4 |
 | N3-PERMISSION-ANY | medium | `review_n3.py` | §1.5 |
+| N3-TRANSFER-THROWS, N3-NEP-SAFE, N3-NEP-EVENT / N3-NEP-UNDECLARED | medium / low | `review_n3.py` (pass the built `.manifest.json` for the NEP-* rules) | §1.7 |
 | N3-PAYMENT-CALLER | high | `review_n3.py` | §2.1 |
 | N3-TRANSFER-RESULT, N3-PULL-FROM-SELF | high | `review_n3.py` | §2.2 |
 | N3-LOCKED-FUNDS, N3-WRITE-AFTER-TRANSFER | medium | `review_n3.py` | §2.3 |

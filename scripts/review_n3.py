@@ -27,6 +27,12 @@ Exit code 1 if there is an unsilenced high or medium finding. Rules:
   N3-WRITE-AFTER-TRANSFER medium  storage written after an outgoing transfer in the same method: the receiver can
                               re-enter (onNEP17Payment) before the write (§2.2)
   N3-REVERSED-HASH    high    a well-known contract hash written in the other byte order (G12, G71, G141) (§4.1)
+  N3-TRANSFER-THROWS  medium  a token's own `transfer` throws/asserts on a missing witness or low balance: NEP-17
+                              says return false, and callers that branch on the result FAULT instead (G187) (§1.7)
+  N3-NEP-SAFE         medium  manifest: a NEP-17/NEP-11 read method (symbol, balanceOf, ownerOf…) is not `safe` (G187) (§1.7)
+  N3-NEP-EVENT        medium  manifest: the Transfer event's parameter types differ from the standard (G187) (§1.7)
+  N3-NEP-UNDECLARED   low     manifest: has the NEP-17/NEP-11 methods but doesn't list the standard in
+                              supportedstandards, so wallets and explorers don't treat it as a token (G187) (§1.7)
   BRIDGE-MSG-CALLER   medium  a message-bridge target (mentions the ExecutionManager or its executing nonce) with no
                               line comparing the calling script hash to the ExecutionManager (G113) (§6.4)
 """
@@ -61,6 +67,15 @@ LANG = {".cs": "cs", ".go": "go", ".py": "py", ".java": "java"}
 CALLER_CHECK = re.compile(r"CallingScriptHash|GetCallingScriptHash|calling_script_hash|getCallingScriptHash", re.I)
 WITNESS = re.compile(r"CheckWitness|check_witness|checkWitness", re.I)
 ABORTS = re.compile(r"^\s*(?:throw\b|panic\(|abort\(\)|Helper\.abort\(|ExecutionEngine\.Abort\(|raise\b)", re.M)
+_ABORT = r"(?:throw\b|panic\s*\(|raise\b|Helper\s*\.\s*abort\s*\(|ExecutionEngine\s*\.\s*Abort\s*\(|abort\s*\()"
+_COND = (r"(?:[\w.]*(?:CheckWitness|check_witness|checkWitness)\s*\([^)]*\)"
+         r"|[\w.()]*[Bb]alance\w*(?:\([^)]*\))?\s*<\s*\w*[Aa]mount\b|\w*[Aa]mount\s*>\s*[\w.()]*[Bb]alance\w*(?:\([^)]*\))?)")
+TRANSFER_THROWS = re.compile(
+    r"\bif\s*\(?\s*(?:!\s*|not\s+)?" + _COND + r"[^\n{:]*\)?\s*[:{]?\s*\n?\s*" + _ABORT
+    + r"|(?:\bassert\s+|(?:ExecutionEngine\s*\.\s*)?\bAssert\s*\(\s*)[^\n;]*(?:CheckWitness|check_witness|checkWitness|[Bb]alance)")
+NEP_READS = {"NEP-17": ("symbol", "decimals", "totalSupply", "balanceOf"),
+             "NEP-11": ("symbol", "decimals", "totalSupply", "balanceOf", "tokensOf", "ownerOf", "tokens", "properties")}
+NEP_TRANSFER_EVENT = {"NEP-17": ["Hash160", "Hash160", "Integer"], "NEP-11": ["Hash160", "Hash160", "Integer", "ByteArray"]}
 
 
 @dataclasses.dataclass
@@ -209,6 +224,13 @@ def check_source(path, text: str, lang: str):
                 yield Finding("N3-OWNER-BURN", "medium", p, m.line,
                               f"`{m.name}({acct}, …)` lets the owner burn any holder's tokens. Require the holder's witness, "
                               "or state this power plainly to holders.")
+        if m.abi == "transfer" and len([x for x in m.params.split(",") if x.strip()]) >= 3:
+            hit = TRANSFER_THROWS.search(body)
+            if hit:
+                yield Finding("N3-TRANSFER-THROWS", "medium", p, m.line + body[:hit.start()].count("\n"),
+                              f"`{m.name}` throws when the sender's witness is missing or the balance is too low. NEP-17 "
+                              "says return false (NEP-11: should); a contract that calls it and branches on the result "
+                              "FAULTs instead. Return false; throw only for invalid arguments (G187).")
 
     for m in ms:
         for t in re.finditer(r"\.\s*[Tt]ransfer\s*\(\s*(\w+)\s*,|['\"]transfer['\"]\s*,\s*(?:(?:CallFlags|contract)\.\w+\s*,\s*)?\[?\s*(\w+)\s*,", m.body):
@@ -322,10 +344,50 @@ def check_manifest(path, text: str):
         if perm.get("contract") == "*" and perm.get("methods") == "*":
             yield Finding("N3-PERMISSION-ANY", "medium", p, line_of(text, text.find('"permissions"')) if '"permissions"' in text else 1,
                           "manifest permission {contract: *, methods: *}: list what the contract needs to call.")
+    yield from check_nep(p, text, man)
     for meth in man.get("abi", {}).get("methods", []):
         if meth.get("name") == "verify":
             yield Finding("N3-VERIFY", "medium", p, line_of(text, text.find('"verify"')),
                           "the ABI has `verify`: someone can be a witness for this contract. Check who (source review).")
+
+
+def nep_shape(abi: dict):
+    """NEP-17 or NEP-11 if the ABI has that standard's transfer and balanceOf, else None."""
+    ms = {(m.get("name"), len(m.get("parameters", []))) for m in abi.get("methods", [])}
+    if ("transfer", 4) in ms and ("balanceOf", 1) in ms and ("ownerOf", 1) not in ms:
+        return "NEP-17"
+    if ("transfer", 3) in ms and ("ownerOf", 1) in ms or ("transfer", 5) in ms and ("ownerOf", 1) in ms:
+        return "NEP-11"
+    return None
+
+
+def check_nep(p: str, text: str, man: dict):
+    abi = man.get("abi", {})
+    std = nep_shape(abi)
+    if not std:
+        return
+    at = lambda s: line_of(text, text.find(s)) if s in text else 1
+    declared = [str(x).upper().replace("NEP17", "NEP-17").replace("NEP11", "NEP-11") for x in man.get("supportedstandards", [])]
+    if std not in declared:
+        yield Finding("N3-NEP-UNDECLARED", "low", p, at('"supportedstandards"'),
+                      f"the ABI is a {std} token but `supportedstandards` doesn't list \"{std}\": wallets, explorers and "
+                      "the compiler's own standard check skip it. Declare it (C# [SupportedStandards], NeoGo "
+                      "`supportedstandards:`, boa `supported_standards`, neow3j @SupportedStandard).")
+    for m in abi.get("methods", []):
+        if m.get("name") in NEP_READS[std] and not m.get("safe"):
+            yield Finding("N3-NEP-SAFE", "medium", p, at('"' + m["name"] + '"'),
+                          f"{std} `{m['name']}` is not marked safe: every contract that reads it needs a manifest "
+                          "permission for it, and wallets treat it as state-changing. Mark it [Safe] / safe=True (G187).")
+    for e in abi.get("events", []):
+        if e.get("name") == "Transfer":
+            types = [x.get("type") for x in e.get("parameters", [])]
+            want = NEP_TRANSFER_EVENT[std]
+            if std == "NEP-11" and types == want[:3] + ["ByteString"]:
+                continue
+            if types != want:
+                yield Finding("N3-NEP-EVENT", "medium", p, at('"Transfer"'),
+                              f"{std} Transfer event parameters are {types}, the standard says {want}: indexers and "
+                              "wallets that check the types skip these events (G187).")
 
 
 def check_yaml(path, text: str):
