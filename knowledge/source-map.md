@@ -111,6 +111,7 @@ Default branch on the core repos is `master-n3`, not `master`.
 | [nspcc-dev/neofs-sdk-go](https://github.com/nspcc-dev/neofs-sdk-go) | v1.0.0-rc.25 (checked 2026-12-05) | 2026-12 |
 | [nspcc-dev/neofs-api](https://github.com/nspcc-dev/neofs-api) | v2.29.0 (checked 2026-12-05) | 2026-12-01 |
 | [nspcc-dev/neofs-rest-gw](https://github.com/nspcc-dev/neofs-rest-gw) | v0.22.0 (2026-12-10; checked 2026-12-11): requests validated against the OpenAPI spec (#456), eACL body `containerId` optional/deprecated (#459), 400 instead of 500/504 for short uploads (#445); needs neofs-node 0.59.0; still no NNS container-name lookup (G177/C-16). The KB's site runs used v0.21.0; `rest.t5.fs.neo.org` still serves `by_attribute/FilePath/<sub/path>` with raw `/` on 2026-12-11 (version not exposed) | 2026-12-10 |
+| [nspcc-dev/neofs-s3-gw](https://github.com/nspcc-dev/neofs-s3-gw) | v0.49.0 (2026-12-08; checked 2026-12-12, release notes only, not run): credentials can live in the `accessbox.neofs` contract (`s3-authmate issue-secret --contract-access-box`); security fixes: SSE-S3/SSE-KMS answered 422 instead of storing unencrypted (#1431), signed payload hash and `x-amz-*` headers checked (#1432), bucket-policy `Deny` that saved without denying (#1413), ±15 min clock window (#1409) | 2026-12-08 |
 
 ## 6b. Neo N3: Meshline (encrypted messaging on N3 identities)
 Background and run results: `knowledge/concepts/meshline.md`.

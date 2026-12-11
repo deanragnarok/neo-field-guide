@@ -140,6 +140,8 @@ try {
   const signsBefore = alice.wallet.signs;
   const s = await connectAndSetup(alice);
   await alice.page.selectOption("#peer", bob.accountId);
+  // The page fills the contact list and then the history asynchronously after "ready" (IndexedDB reads): wait for it.
+  await alice.page.waitForFunction(() => document.querySelectorAll("#messages li").length >= 2, null, { timeout: 20000 }).catch(() => {});
   const n = await alice.page.locator("#messages li").count();
   check(s.state === "ok" && n >= 2, `alice after reload: chat ready again, ${n} messages in history, wallet signed ${alice.wallet.signs - signsBefore}× more`);
 
