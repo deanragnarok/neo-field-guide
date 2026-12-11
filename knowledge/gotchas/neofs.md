@@ -104,3 +104,15 @@ Each entry: **Gotcha** (symptom and cause) → **Fix** → **Confirmed** (how an
 - `--undeploy` of the second site removed only its objects (`b/index.html` → 404).
 
 `--adopt-legacy` on two containers with untagged objects kept their hand-uploaded pages in place. Partial build, 2026-12-09: a deploy after a failed build step (a missing vendor bundle) replaced the live pages with the half-built folder; `scripts/verify_neofs_demos.sh` stops before deploying when its build fails.
+
+<a id="g188"></a>
+### G188 · NeoFS S3 gateway / old versions
+**Gotcha:** **An S3 gateway (`neofs-s3-gw`) before v0.49.0 can leave you with "encrypted" files stored in plain text and bucket policies that don't deny anything.** Per the v0.49.0 release notes (2026-12-08): SSE-S3 and SSE-KMS uploads were stored **unencrypted** (v0.49.0 refuses them with 422; #1431); a bucket-policy `Deny` for `s3:*` or an unsupported action was saved without denying anything, and a `Deny` after an `Allow` for the same operation was stored as `Allow` (#1413); a statement with another `Effect` dropped the existing eACL records (#1413); signed payload hashes and unsigned `x-amz-*` headers weren't checked (#1432). Upgrading the gateway fixes new requests only: what an old gateway stored stays as it was.
+
+**Fix:**
+- Run v0.49.0 or later. On a public or hosted S3 gateway you can't choose the version: ask or check it before relying on SSE or bucket policies.
+- Files uploaded with SSE-S3/SSE-KMS through an older gateway are plain objects in NeoFS, readable by anyone with read access to the container. Encrypt them yourself (client-side) and upload again, then delete the old objects where the container allows it (objects are immutable, G178).
+- Re-read every bucket policy saved through an older gateway and apply it again; test each `Deny` with a request that should be refused.
+- For anything secret, encrypt on the client before upload; don't rely on gateway-side encryption.
+
+**Confirmed:** from the `nspcc-dev/neofs-s3-gw` v0.49.0 release notes only (read 2026-12-12; #1413, #1431, #1432); **not run here** (the KB's NeoFS runs use the REST gateway and `neofs-cli`, not S3).

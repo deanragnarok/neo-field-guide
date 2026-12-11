@@ -22,7 +22,7 @@ Each entry: **Gotcha** (symptom and cause) → **Fix** → **Confirmed** (how an
 | [`gotchas/python.md`](gotchas/python.md) | neo3-boa contracts, their tests, neo-mamba clients | G47, G48, G49, G50, G82, G83 |
 | [`gotchas/oracles.md`](gotchas/oracles.md) | oracle requests, callbacks, running an oracle node | G54, G55, G72, G74, G77, G96, G132, G139, G140 |
 | [`gotchas/notary.md`](gotchas/notary.md) | Notary deposits, notary requests | G84, G85 |
-| [`gotchas/neofs.md`](gotchas/neofs.md) | NeoFS containers, objects, the REST gateway, fees, static sites | G108, G109, G110, G144, G147, G148, G176, G177, G178, G179, G180 |
+| [`gotchas/neofs.md`](gotchas/neofs.md) | NeoFS containers, objects, the REST and S3 gateways, fees, static sites | G108, G109, G110, G144, G147, G148, G176, G177, G178, G179, G180, G188 |
 | [`gotchas/dapp-wallets.md`](gotchas/dapp-wallets.md) | a web page or app that talks to an N3 wallet (NEP-21 or WalletConnect), NNS names | G8, G38, G39, G40, G41, G101, G102, G106, G123, G129, G135, G136, G137, G145, G146, G182 |
 | [`gotchas/neox.md`](gotchas/neox.md) | any Neo X (EVM) contract, script or client; session wallets, x402 payments, agent registration tools | G14, G16, G35, G36, G37, G59, G60, G75, G76, G79, G97, G99, G103, G104, G119, G124, G125, G138, G161, G167, G168, G169, G170, G171, G173, G174, G175, G184 |
 | [`gotchas/bridge.md`](gotchas/bridge.md) | bridge deposits, withdrawals, claims, the token/message bridges, the local bridge devnet | G43, G44, G45, G46, G57, G73, G107, G113, G114, G115, G116, G117, G134 |

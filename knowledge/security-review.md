@@ -452,7 +452,7 @@ The three Neo X templates pass the automated checks and have only owner powers t
   - A cleanup that deletes objects by "not this deploy" (`SiteDeploy NE <id>`) or with no site filter at all: it deletes every other site and hand-uploaded file in the container (G180). The filter must include `SiteName` = this site.
 - **Why:** an eACL that denies only PUT lets **anyone delete objects** (G108). An unscoped cleanup deletes other sites' files (G180); a stale object keeps serving the old, possibly vulnerable page (G178).
 - **Test:** an upload and a delete from another wallet are refused (403); `scripts/verify_neofs.sh`. For a site: deploy twice with `scripts/neofs_site_deploy.sh --site <name>` and check that `--list` shows only the new deploy's objects for that site and other sites untouched (`scripts/verify_neofs_site.sh`).
-- **Also check:** fees are charged per alphabet node (G147).
+- **Also check:** fees are charged per alphabet node (G147). With the S3 gateway: its version is v0.49.0 or later, secrets are encrypted on the client, and files or bucket policies stored through an older gateway were re-uploaded / re-applied (G188: SSE uploads were stored unencrypted, some `Deny` policies denied nothing).
 
 ### 8.2 Oracle data sources
 - **Look for:**
