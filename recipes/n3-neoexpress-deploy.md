@@ -66,6 +66,8 @@ Test-invoke reads with `--results`. These cost nothing and aren't persisted:
 neoxp contract run MyToken symbol --results -i chain.neo-express
 neoxp contract run MyToken balanceOf @alice --results -i chain.neo-express
 ```
+**Addresses as arguments:** `@alice` (a Neo-Express wallet), `@N…` (an address) or `#0x…`/`#MyToken` (a contract hash or name). A plain `0x…` argument is passed as bytes in the written order, which is the byte-reversed account: a transfer to it succeeds and the tokens are lost (G190).
+
 Writes use the signing account given with `-a`. `contract run` sends even when its test run FAULTs and still exits 0 (G172): run each write with `--results` first (free, shows `VM State`), or check `neoxp show transaction <hash>` → `vmstate` after sending.
 ```bash
 neoxp contract run MyToken mint @alice 100000000000 -a alice -i chain.neo-express

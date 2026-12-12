@@ -33,6 +33,9 @@ Exit code 1 if there is an unsilenced high or medium finding. Rules:
   N3-NEP-EVENT        medium  manifest: the Transfer event's parameter types differ from the standard (G187) (§1.7)
   N3-NEP-UNDECLARED   low     manifest: has the NEP-17/NEP-11 methods but doesn't list the standard in
                               supportedstandards, so wallets and explorers don't treat it as a token (G187) (§1.7)
+  N3-BATCH-PAYOUT     medium  a token transfer inside a loop (push payout to many receivers): one receiver contract
+                              whose onNEP17Payment throws, asserts, aborts or burns the GAS FAULTs the whole batch,
+                              and try/catch can't stop it for GAS/NEO (G189) (§2.3)
   BRIDGE-MSG-CALLER   medium  a message-bridge target (mentions the ExecutionManager or its executing nonce) with no
                               line comparing the calling script hash to the ExecutionManager (G113) (§6.4)
 """
@@ -162,6 +165,50 @@ TRANSFER_CALL = re.compile(
 TRANSFER_USED = re.compile(r"Assert|assert|\bif\b|\breturn\b|!\s*[\w(.]|=(?!=)|require|&&|\|\||\bcheck\w*\(", re.I)
 
 
+
+def loop_bodies(src: str, lang: str):
+    """(start index, loop text) for each for/foreach/while loop; comments already stripped."""
+    if lang == "py":
+        lines = src.split("\n")
+        offs = [0]
+        for ln in lines:
+            offs.append(offs[-1] + len(ln) + 1)
+        for i, ln in enumerate(lines):
+            m = re.match(r"^(\s*)(?:for|while)\b.*:\s*$", ln)
+            if not m:
+                continue
+            ind, j = len(m.group(1)), i + 1
+            while j < len(lines) and (not lines[j].strip() or len(lines[j]) - len(lines[j].lstrip()) > ind):
+                j += 1
+            yield offs[i], "\n".join(lines[i:j])
+        return
+    for m in re.finditer(r"\b(?:foreach|for|while)\b", src):
+        i = m.end()
+        if lang == "go":
+            ob = src.find("{", i)
+            if ob < 0 or "\n" in src[i:ob]:   # a Go for header sits on one line
+                continue
+            yield m.start(), src[m.start():match_brace(src, ob)]
+            continue
+        k = i
+        while k < len(src) and src[k] in " \t\n":
+            k += 1
+        if k >= len(src) or src[k] != "(":
+            continue
+        depth = 0
+        while k < len(src):
+            depth += {"(": 1, ")": -1}.get(src[k], 0)
+            k += 1
+            if depth == 0:
+                break
+        while k < len(src) and src[k] in " \t\n":
+            k += 1
+        if k < len(src) and src[k] == "{":
+            yield m.start(), src[m.start():match_brace(src, k)]
+        elif k < len(src) and src[k] != ";":
+            yield m.start(), src[m.start():(src.find(";", k) + 1) or len(src)]
+
+
 def check_source(path, text: str, lang: str):
     src = strip_comments(text, lang)
     ms = methods(src, lang)
@@ -272,6 +319,14 @@ def check_source(path, text: str, lang: str):
                       "a block or transaction hash used as a number: it's known before the transaction runs, and a "
                       "calling contract can see the result and abort. For anything of value use Runtime.GetRandom() "
                       "with commit-reveal (G164, G159) (§3.2).")
+    for lp, lbody in loop_bodies(src, lang):
+        t = TRANSFER_CALL.search(lbody)
+        if t:
+            yield Finding("N3-BATCH-PAYOUT", "medium", p, line_of(src, lp + t.start()),
+                          "token transfer inside a loop (a push payout to many receivers). One receiver contract whose "
+                          "onNEP17Payment throws, asserts, aborts or burns the GAS FAULTs the whole batch, and try/catch "
+                          "can't stop it for GAS/NEO (G189). Let each user withdraw their own share (pull); keep a batch "
+                          "only when every receiver is a fixed, trusted address (then `review-ok: N3-BATCH-PAYOUT <why>`).")
     for mm in re.finditer(r"Runtime\s*\.\s*Time\b|runtime\s*\.\s*GetTime\s*\(|runtime\s*\.\s*time\b|Runtime\s*\.\s*getTime\s*\(", src):
         yield Finding("N3-TIME", "info", p, line_of(src, mm.start()),
                       "block time (ms since epoch, set by the primary within limits): fine for deadlines of minutes, "

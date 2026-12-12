@@ -151,19 +151,22 @@ Severity used here:
   - Rules `N3-TRANSFER-RESULT`, `N3-PULL-FROM-SELF`.
 
 ### 2.3 Reentrancy, pull payments, funds that can't leave
-- **Automated:** `N3-WRITE-AFTER-TRANSFER` (medium) flags a method that writes storage (`Storage.Put`/`Delete`, a `StorageMap` `Put`/indexer) after an outgoing transfer. The receiver's `onNEP17Payment` runs inside that transfer and can call back in before the write: in a test build, a member contract turned 10 GAS into 39.8 GAS this way. Write first, then transfer. It doesn't follow helper methods: still read for writes in a called helper.
+- **Automated:** `N3-BATCH-PAYOUT` (medium) flags a token transfer inside a loop: a push payout to many receivers (G189). `N3-WRITE-AFTER-TRANSFER` (medium) flags a method that writes storage (`Storage.Put`/`Delete`, a `StorageMap` `Put`/indexer) after an outgoing transfer. The receiver's `onNEP17Payment` runs inside that transfer and can call back in before the write: in a test build, a member contract turned 10 GAS into 39.8 GAS this way. Write first, then transfer. It doesn't follow helper methods: still read for writes in a called helper.
 - **Look for:**
   - Storage written *after* an external call. A token transfer to a contract calls its `onNEP17Payment`, which can call back in.
   - Refunds paid inside another user's action (push).
+  - Several receivers paid in one transaction (a loop over holders, winners or a list in storage). Any receiver that is a contract can stop the whole batch from its `onNEP17Payment`.
   - A contract that accepts tokens and has no way to send them on.
 - **Why:**
   - Classic reentrancy (SWC-107, OWASP SC08). On N3 a callback can re-enter before your state update.
+  - A batch payout FAULTs if one receiver's `onNEP17Payment` throws, asserts, aborts or burns the GAS, and for GAS/NEO a `try`/`catch` around each transfer doesn't catch it (the node turns an exception in a native contract's callback into an uncatchable one). Run on Neo-Express and NeoGo with `scripts/verify_batch_payout.sh` (G189). The N3↔Neo X bridge avoids this by making payments to contracts claimable (G43).
   - Pushing a refund lets one recipient block everyone: `templates/n3-go-gas-auction` credits outbid bidders and lets them `withdraw()` (pull), clearing the credit before the transfer.
   - Locked funds: a contract that accepts GAS needs a way to send it on. `templates/n3-java-starter` has an owner `withdraw` with a checked transfer for this.
   - The devpack has `[NoReentrant]` (one storage lock for all marked methods) and `[NoReentrantMethod]` (one per method). They're documented in `docs/framework/ReentrantAttack.md`; the 3.11.3 security pages don't link it (linked on `master-n3`, G159).
 - **Test:**
   - A test contract that re-enters from `onNEP17Payment` and expects a FAULT or unchanged balances.
   - The withdraw path tested end to end (`ownerWithdrawsGasPaidIn`, the auction's `verify_go_auction.sh`).
+  - A payout with a receiver contract whose `onNEP17Payment` throws: the other users must still get paid (`scripts/probes/batch-payout`: `HostileReceiver` with modes for throw, assert, abort, out of GAS).
   - Rule `N3-LOCKED-FUNDS`.
 
 ### 2.4 Oracle callbacks
@@ -538,7 +541,7 @@ The three Neo X templates pass the automated checks and have only owner powers t
 | N3-TRANSFER-THROWS, N3-NEP-SAFE, N3-NEP-EVENT / N3-NEP-UNDECLARED | medium / low | `review_n3.py` (pass the built `.manifest.json` for the NEP-* rules) | §1.7 |
 | N3-PAYMENT-CALLER | high | `review_n3.py` | §2.1 |
 | N3-TRANSFER-RESULT, N3-PULL-FROM-SELF | high | `review_n3.py` | §2.2 |
-| N3-LOCKED-FUNDS, N3-WRITE-AFTER-TRANSFER | medium | `review_n3.py` | §2.3 |
+| N3-LOCKED-FUNDS, N3-WRITE-AFTER-TRANSFER, N3-BATCH-PAYOUT | medium | `review_n3.py` | §2.3 |
 | N3-ORACLE-CALLER / N3-ORACLE-WITNESS | high / medium | `review_n3.py` | §2.4 |
 | N3-TIME / N3-RANDOM / N3-HASH-RANDOM | info / medium / medium | `review_n3.py` | §3.1, §3.2 |
 | N3-REVERSED-HASH | high | `review_n3.py`, `review_sends.py` | §4.1 |

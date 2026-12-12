@@ -174,7 +174,7 @@ public class MyContract : SmartContract
 - `typeof`: no reflection. Don't rely on `System.Type`.
 - **Lambdas capturing a `foreach` variable see the last iteration's value** (captured locals are shared). The analyzer warns `NC4063`.
 - No floating point. Use `BigInteger` with fixed decimals.
-- Exceptions: `throw` faults the transaction unless caught inside the same execution. `UncatchableException` can't be caught.
+- Exceptions: `throw` faults the transaction unless caught inside the same execution. `UncatchableException` can't be caught, and neither can `ExecutionEngine.Assert`/`Abort` (G187) or an exception inside a callback that a native contract makes: a receiver's `onNEP17Payment` that throws during `GAS.Transfer`/`NEO.Transfer` FAULTs the caller even inside `try`/`catch` (G189).
 
 ---
 

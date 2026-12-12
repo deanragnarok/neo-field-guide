@@ -1,7 +1,7 @@
 {
   "name": "neo-field-guide",
-  "version": "2026.12.11",
-  "exported": "2026-12-11",
-  "source": "eb5f256",
+  "version": "2026.12.12",
+  "exported": "2026-12-12",
+  "source": "c61b258",
   "update": "npx skills update"
 }

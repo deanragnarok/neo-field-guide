@@ -267,6 +267,38 @@ class N3Contracts(unittest.TestCase):
         tpl = (REPO / "templates/n3-python-nep17/mytoken.py").read_text()
         self.assertNotIn("N3-TRANSFER-THROWS", rules(run(review_n3, {"mytoken.py": tpl})))
 
+    def test_batch_payout_g189(self):
+        # scripts/probes/batch-payout: one receiver whose onNEP17Payment throws/asserts FAULTs a batch, even in try/catch.
+        cs = CS_HEAD + """
+            public class B : SmartContract {
+                public static void PayAll(UInt160[] to, BigInteger amount) {
+                    foreach (UInt160 t in to)
+                    {
+                        try { GAS.Transfer(Runtime.ExecutingScriptHash, t, amount, null); } catch { }
+                    }
+                }
+                public static bool Withdraw(UInt160 user) {
+                    if (!Runtime.CheckWitness(user)) return false;
+                    return GAS.Transfer(Runtime.ExecutingScriptHash, user, 1, null);
+                }
+            }"""
+        found = run(review_n3, {"B.cs": cs})
+        self.assertEqual(1, rules(found).count("N3-BATCH-PAYOUT"))   # the loop, not the pull withdraw
+        one_line = cs.replace("foreach (UInt160 t in to)\n                    {\n                        try { GAS.Transfer(Runtime.ExecutingScriptHash, t, amount, null); } catch { }\n                    }",
+                              "for (int i = 0; i < to.Length; i++) GAS.Transfer(Runtime.ExecutingScriptHash, to[i], amount, null);")
+        self.assertNotEqual(one_line, cs)
+        self.assertIn("N3-BATCH-PAYOUT", rules(run(review_n3, {"B.cs": one_line})))
+        no_transfer = cs.replace("try { GAS.Transfer(Runtime.ExecutingScriptHash, t, amount, null); } catch { }", "Credit(t, amount);")
+        self.assertNotIn("N3-BATCH-PAYOUT", rules(run(review_n3, {"B.cs": no_transfer})))
+        go = ('package b\nimport "github.com/nspcc-dev/neo-go/pkg/interop/native/gas"\n'
+              "func PayAll(to []interop.Hash160, amount int) {\n\tfor _, t := range to {\n"
+              "\t\tgas.Transfer(runtime.GetExecutingScriptHash(), t, amount, nil)\n\t}\n}\n")
+        self.assertIn("N3-BATCH-PAYOUT", rules(run(review_n3, {"b.go": go})))
+        py = ("from boa3.sc.compiletime import public\nfrom boa3.sc.contracts import GasToken\n"
+              "@public\ndef pay_all(to: list, amount: int):\n    for t in to:\n"
+              "        GasToken.transfer(runtime.executing_script_hash, t, amount, None)\n    return\n")
+        self.assertIn("N3-BATCH-PAYOUT", rules(run(review_n3, {"b.py": py})))
+
     def test_nep_manifest_g187(self):
         import json
         def man(safe=True, std=("NEP-17",), ev=("Hash160", "Hash160", "Integer")):

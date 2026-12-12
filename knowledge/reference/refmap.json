@@ -1,5 +1,5 @@
 {
- "checked": "2026-12-09",
+ "checked": "2026-12-12",
  "examples": [
   {
    "call": "GasToken.symbol()",
@@ -24,11 +24,11 @@
   {
    "call": "GasToken.totalSupply()",
    "results": {
-    "mainnet-csharp": "HALT Integer 9266788398233516",
-    "mainnet-neogo": "HALT Integer 9266788398233516",
-    "privnet-neogo": "HALT Integer 5200001900000000",
-    "testnet-csharp": "HALT Integer 7632750623304835",
-    "testnet-neogo": "HALT Integer 7632750623304835"
+    "mainnet-csharp": "HALT Integer 9269311863433057",
+    "mainnet-neogo": "HALT Integer 9269311863433057",
+    "privnet-neogo": "HALT Integer 5200002700000000",
+    "testnet-csharp": "HALT Integer 7633562562669235",
+    "testnet-neogo": "HALT Integer 7633562562669235"
    }
   },
   {
@@ -104,11 +104,11 @@
   {
    "call": "LedgerContract.currentIndex()",
    "results": {
-    "mainnet-csharp": "HALT Integer 15578934",
-    "mainnet-neogo": "HALT Integer 15578934",
-    "privnet-neogo": "HALT Integer 40",
-    "testnet-csharp": "HALT Integer 21719982",
-    "testnet-neogo": "HALT Integer 21719982"
+    "mainnet-csharp": "HALT Integer 15660612",
+    "mainnet-neogo": "HALT Integer 15660612",
+    "privnet-neogo": "HALT Integer 57",
+    "testnet-csharp": "HALT Integer 21801246",
+    "testnet-neogo": "HALT Integer 21801245"
    }
   },
   {
@@ -1748,8 +1748,8 @@
     "submitnotaryrequest": "present",
     "submitoracleresponse": "present",
     "subscribe": "missing",
-    "terminatesession": "disabled",
-    "traverseiterator": "disabled",
+    "terminatesession": "present",
+    "traverseiterator": "present",
     "unsubscribe": "missing",
     "validateaddress": "present",
     "verifymsg": "missing",
