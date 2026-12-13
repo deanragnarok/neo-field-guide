@@ -15,15 +15,19 @@
 # Needs: .NET SDK 10+ (DOTNET_ROLL_FORWARD=Major on 11, G24), neo-go ≥ 0.124.0 on PATH, python3, network.
 # Usage: bash scripts/verify_testnet_deploy.sh            (stops before a deploy)
 #        DEPLOY=1 bash scripts/verify_testnet_deploy.sh   (allows the deploy, ≈ 10 GAS)
-#   N3_RPC (default https://rpc.t5.n3.nspcc.ru:20331, NeoGo), N3_RPC_CS (default http://seed1t5.neo.org:20332, C#),
+#   N3_RPC: comma-separated NeoGo node list (default NSPCC rpc.t5, then COZ testnet1/testnet2), N3_RPC_CS: C# node list
+#   (default seed1t5–seed3t5). The first node that answers with the TestNet magic is used; a reachable node with any other
+#   magic stops the script. Reads fail over to the next node in the list (public TestNet nodes refuse connections for
+#   minutes, G181); sends stay on the chosen node and are never repeated: a send whose outcome can't be read is reported
+#   as unknown (exit 4), check its tx hash later instead of re-running.
 #   N3_WALLET_CONFIG (default ~/.neo-go/wallets/n3-account.yml), N3_ACCOUNT (default the n3-account address).
 set -uo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 TPL="$REPO/templates/n3-dapp-nep17"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/neo-testnet-deploy.XXXXXX")"
 export PATH="$PATH:$HOME/go/bin" DOTNET_ROLL_FORWARD=Major DOTNET_CLI_TELEMETRY_OPTOUT=1
-R="${N3_RPC:-https://rpc.t5.n3.nspcc.ru:20331}"
-RCS="${N3_RPC_CS:-http://seed1t5.neo.org:20332}"
+RLIST="${N3_RPC:-https://rpc.t5.n3.nspcc.ru:20331,https://testnet1.neo.coz.io:443,https://testnet2.neo.coz.io:443}"
+RCSLIST="${N3_RPC_CS:-http://seed1t5.neo.org:20332,http://seed2t5.neo.org:20332,http://seed3t5.neo.org:20332}"
 WC="${N3_WALLET_CONFIG:-$HOME/.neo-go/wallets/n3-account.yml}"
 OWN="${N3_ACCOUNT:?set N3_ACCOUNT to your TestNet deployer address (and N3_WALLET_CONFIG)}"
 TO=Nhfg3TbpwogLvDGVvAvqyThbsHgoSUKwtn      # NeoGo's public test-wallet address: a second account that isn't ours
@@ -35,21 +39,33 @@ pass() { printf "  ✅ %s\n" "$1"; }
 fail() { printf "  ❌ %s\n" "$1"; FAILED=1; }
 die()  { printf "  ❌ %s\n" "$1"; echo "work folder: $WORK"; exit 1; }
 P() { python3 -I "$REPO/scripts/probes/n3-testnet/n3rpc.py" "$@"; }
+# pick <comma list>: print the first node answering with the TestNet magic; stop on a node of another network.
+pick() { local u m; for u in ${1//,/ }; do m="$(P "$u" magic)" || continue
+  [ "$m" = "$TESTNET" ] || { echo "WRONG $u $m"; return 1; }; echo "$u"; return 0; done; echo "NONE"; return 1; }
+# PR <n3rpc args…>: a read on the chosen node, then on the other nodes of the list if it can't be reached (G181).
+PR() { local u out; for u in "$R" ${RLIST//,/ }; do out="$(P "$u" "$@")" && { echo "$out"; return 0; }
+  case "$out" in "ERROR <urlopen"*|"ERROR timed out"*|"ERROR HTTP Error 5"*|"ERROR Remote end"*) continue ;; *) echo "$out"; return 1 ;; esac
+  done; echo "$out"; return 1; }
 gas() { python3 -c "print('%.8f' % ($1/1e8))"; }
 # send <log> <cmd> <subcmd> <args…>: run a signing neo-go command, print the tx hash (first 64-hex line of the log).
 # neo-go's CLI stops reading flags at the first positional argument, so the flags go right after the subcommand.
 send() { local log="$1" c1="$2" c2="$3"; shift 3; neo-go "$c1" "$c2" -r "$R" --wallet-config "$WC" --force --await "$@" >"$log" 2>&1; grep -Eo '^[0-9a-f]{64}' "$log" | head -1; }
+# unknown <log> <what>: a send printed a tx hash but no VM state (node gone during --await): the tx may still be included.
+unknown() { local tx; tx="$(grep -Eo '^[0-9a-f]{64}' "$1" | head -1)"; [ -n "$tx" ] && ! grep -q 'VMState:' "$1" || return 1
+  printf "  ❓ %s: tx 0x%s sent, outcome unknown (no VM state from %s). Don't re-run: check it on another node\n" "$2" "$tx" "$R"
+  printf "     (python3 scripts/n3_contract.py check-event … or getapplicationlog) once a few blocks have passed (G181).\n"
+  echo "work folder: $WORK"; exit 4; }
 cd "$WORK" || exit 1
 
 echo "== 0. Tools + network guard"
 command -v neo-go >/dev/null || die "neo-go not found"
 [ -f "$WC" ] || die "wallet config $WC not found (set N3_WALLET_CONFIG; recipes/n3-testnet-deploy.md §1)"
-MAGIC="$(P "$R" magic)"; [ "$MAGIC" = "$TESTNET" ] || die "$R has network magic '$MAGIC', not TestNet $TESTNET: refusing to sign anything"
+R="$(pick "$RLIST")" || die "N3_RPC: ${R#WRONG } (want TestNet $TESTNET; NONE = no node reachable): refusing to sign anything"
+RCS="$(pick "$RCSLIST")" || die "N3_RPC_CS: ${RCS#WRONG } (want TestNet $TESTNET; NONE = no node reachable)"
 UA="$(P "$R" useragent)"; UACS="$(P "$RCS" useragent)"; H0="$(P "$R" height)"
-[ "$(P "$RCS" magic)" = "$TESTNET" ] || fail "$RCS is not TestNet"
 pass "dotnet $(dotnet --version) | neo-go $(go version -m "$(command -v neo-go)" 2>/dev/null | awk '$1=="mod"{print $3}') | $R $UA, $RCS $UACS | TestNet height $H0"
-GAS0="$(P "$R" balance "$GAS" "$OWN")"
-pass "signer $OWN ($(P "$R" hash160 "$OWN")), $(gas "$GAS0") GAS"
+GAS0="$(PR balance "$GAS" "$OWN")"
+pass "signer $OWN ($(PR hash160 "$OWN")), $(gas "$GAS0") GAS"
 
 echo "== 1. Build + unit tests"
 cp -R "$TPL" "$WORK/tpl"; rm -rf "$WORK/tpl/test" "$WORK"/tpl/contract/*/bin "$WORK"/tpl/contract/*/obj
@@ -68,9 +84,9 @@ echo "== 2. Deploy (only if missing)"
 H="0x$(neo-go contract calc-hash -s "$OWN" --in "$NEF" -m "$MAN" | awk '/Contract hash/{print $3}')"
 [ ${#H} -eq 42 ] || die "calc-hash"
 NEFSUM="$(python3 -c 'import sys;print(int.from_bytes(open(sys.argv[1],"rb").read()[-4:],"little"))' "$NEF")"
-ST="$(P "$R" state "$H")"
+ST="$(PR state "$H")"
 if [ "$ST" = "absent" ]; then
-  D="$(P "$R" testdeploy "$NEF" "$MAN" "$OWN")"
+  D="$(PR testdeploy "$NEF" "$MAN" "$OWN")"
   [ "${D%% *}" = "HALT" ] || die "deploy test run: $D (nothing sent)"
   pass "deploy test run HALT, gasconsumed $(gas "$(echo "$D" | cut -d' ' -f2)") GAS (same on $UACS: $(P "$RCS" testdeploy "$NEF" "$MAN" "$OWN" | cut -d' ' -f1-2))"
   if [ "${DEPLOY:-0}" != 1 ]; then
@@ -80,9 +96,9 @@ if [ "$ST" = "absent" ]; then
     exit 3
   fi
   TXD="$(send "$WORK/deploy.log" contract deploy -a "$OWN" -i "$NEF" -m "$MAN")"
-  grep -q 'VMState:[[:space:]]*HALT' "$WORK/deploy.log" || { tail -8 "$WORK/deploy.log"; die "deploy"; }
+  unknown "$WORK/deploy.log" deploy; grep -q 'VMState:[[:space:]]*HALT' "$WORK/deploy.log" || { tail -8 "$WORK/deploy.log"; die "deploy"; }
   grep -q "Contract: ${H#0x}" "$WORK/deploy.log" || fail "deploy printed another hash than calc-hash"
-  pass "deployed $H, tx 0x$TXD (sysfee + netfee, block: $(P "$R" tx "$TXD"))"
+  pass "deployed $H, tx 0x$TXD (sysfee + netfee, block: $(PR tx "$TXD"))"
   echo "DEPLOY_TX=0x$TXD" >>"$WORK/result.env"
 else
   [ "$(echo "$ST" | cut -d' ' -f2)" = "$NEFSUM" ] && pass "already deployed: $H (id, checksum, name: $ST); not redeploying" \
@@ -91,14 +107,14 @@ fi
 echo "CONTRACT=$H" >>"$WORK/result.env"
 
 echo "== 3. Free test runs (nothing sent)"
-S="$(P "$R" test "$H" symbol -)"; DEC="$(P "$R" test "$H" decimals -)"; OW="$(P "$R" test "$H" getOwner -)"
+S="$(PR test "$H" symbol -)"; DEC="$(PR test "$H" decimals -)"; OW="$(PR test "$H" getOwner -)"
 echo "$S" | grep -q '"value":"REVNTw=="' && echo "$DEC" | grep -q '"value":"8"' && pass "symbol DEMO, decimals 8" || fail "reads: $S / $DEC"
 OWNB64="$(python3 -c 'import sys,base64;print(base64.b64encode(bytes.fromhex(sys.argv[1][2:])[::-1]).decode())' "$(P "$R" hash160 "$OWN")")"
 echo "$OW" | grep -q "\"value\":\"$OWNB64\"" && pass "getOwner = deployer (stack bytes $OWNB64, G12/G71)" || fail "getOwner: $OW"
-M="$(P "$R" test "$H" mint "$TO" "h:$TO" i:100)"
+M="$(PR test "$H" mint "$TO" "h:$TO" i:100)"
 echo "$M" | grep -q '^FAULT .*No Authorization' && pass "mint signed by another account: FAULT 'No Authorization!' (test run only)" || fail "non-owner mint: $M"
-BAL="$(P "$R" balance "$H" "$OWN")"
-OV="$(P "$R" test "$H" transfer "$OWN" "h:$OWN" "h:$TO" "i:$((BAL + 1))" n)"
+BAL="$(PR balance "$H" "$OWN")"
+OV="$(PR test "$H" transfer "$OWN" "h:$OWN" "h:$TO" "i:$((BAL + 1))" n)"
 echo "$OV" | grep -q '^HALT .*"type":"Boolean","value":false' && pass "transfer of balance+1: HALT with false (G30; a wallet's abortOnFail would stop it)" || fail "over-balance: $OV"
 
 echo "== 4. Real calls (each test-run first)"
@@ -106,21 +122,21 @@ echo "== 4. Real calls (each test-run first)"
 step() {
   local name="$1" want="$2" method="$3"; shift 3
   local targs=() gargs=(); while [ "$1" != "--" ]; do targs+=("$1"); shift; done; shift; gargs=("$@")
-  local t; t="$(P "$R" test "$H" "$method" "$OWN" "${targs[@]}")"
+  local t; t="$(PR test "$H" "$method" "$OWN" "${targs[@]}")"
   echo "$t" | grep -Eq "^HALT [0-9]+ $want" || { fail "$name: test run $t (not sent)"; return 1; }
   local tx; tx="$(send "$WORK/$method-$name.log" contract invokefunction -a "$OWN" "${H#0x}" "$method" "${gargs[@]}" -- "$OWN:CalledByEntry")"
-  grep -q 'VMState:[[:space:]]*HALT' "$WORK/$method-$name.log" || { tail -6 "$WORK/$method-$name.log"; fail "$name: sent, not HALT"; return 1; }
-  local log; log="$(P "$R" applog "$tx")"
+  unknown "$WORK/$method-$name.log" "$name"; grep -q 'VMState:[[:space:]]*HALT' "$WORK/$method-$name.log" || { tail -6 "$WORK/$method-$name.log"; fail "$name: sent, not HALT"; return 1; }
+  local log; log="$(PR applog "$tx")"
   case "$method" in transfer) echo "$log" | grep -q '"value":true' || { fail "$name: transfer returned $log"; return 1; } ;; esac
   echo "$log" | grep -q "\[\"$H\",\"Transfer\"\]" || { fail "$name: no Transfer event ($log)"; return 1; }
-  pass "$name: tx 0x$tx, HALT$( [ "$method" = transfer ] && echo ', returned true'), Transfer event (sysfee + netfee, block: $(P "$R" tx "$tx"))"
+  pass "$name: tx 0x$tx, HALT$( [ "$method" = transfer ] && echo ', returned true'), Transfer event (sysfee + netfee, block: $(PR tx "$tx"))"
   echo "TX_$name=0x$tx" >>"$WORK/result.env"; LAST_TX="$tx"
 }
-B0="$BAL"; BT0="$(P "$R" balance "$H" "$TO")"; BD0="$(P "$R" balance "$H" "$RECIPIENT2")"
+B0="$BAL"; BT0="$(PR balance "$H" "$TO")"; BD0="$(PR balance "$H" "$RECIPIENT2")"
 step mint '\[\{"type":"Any"\}\]' mint "h:$OWN" i:100000000000 -- "$OWN" 100000000000
 step transfer '\[\{"type":"Boolean","value":true\}\]' transfer "h:$OWN" "h:$TO" i:150000000 n -- "$OWN" "$TO" 150000000 nil
 step to_recipient2 '\[\{"type":"Boolean","value":true\}\]' transfer "h:$OWN" "h:$RECIPIENT2" i:1000000000 n -- "$OWN" "$RECIPIENT2" 1000000000 nil
-B1="$(P "$R" balance "$H" "$OWN")"; BT1="$(P "$R" balance "$H" "$TO")"; BD1="$(P "$R" balance "$H" "$RECIPIENT2")"
+B1="$(PR balance "$H" "$OWN")"; BT1="$(PR balance "$H" "$TO")"; BD1="$(PR balance "$H" "$RECIPIENT2")"
 [ $((B1 - B0)) -eq $((100000000000 - 150000000 - 1000000000)) ] && [ $((BT1 - BT0)) -eq 150000000 ] && [ $((BD1 - BD0)) -eq 1000000000 ] \
   && pass "balances: owner +988.5, $TO +1.5, recipient 2 +10 DEMO (now $(gas "$B1") / $(gas "$BT1") / $(gas "$BD1"))" \
   || fail "balances: owner ${B0}→${B1}, to ${BT0}→${BT1}, recipient 2 ${BD0}→${BD1}"
@@ -129,14 +145,14 @@ echo "== 5. Same txs on a C# node ($RCS)"
 for kv in $(cat "$WORK/result.env"); do
   case "$kv" in CONTRACT=*) continue ;; esac
   tx="${kv#*=}"; P "$RCS" waittx "$tx" 60 >/dev/null || { fail "${kv%%=*} not on $RCS after 60 s"; continue; }
-  a="$(P "$R" applog "$tx")"; b="$(P "$RCS" applog "$tx")"
+  a="$(PR applog "$tx")"; b="$(P "$RCS" applog "$tx")"
   [ "$a" = "$b" ] && pass "${kv%%=*}: same vmstate, gas, stack and events on both nodes ($(echo "$a" | cut -d' ' -f1-2))" || fail "${kv%%=*}: NeoGo '$a' vs C# '$b'"
 done
-CS="$(P "$RCS" state "$H")"; [ "$CS" = "$(P "$R" state "$H")" ] && pass "getcontractstate matches ($CS)" || fail "contract state differs: $CS"
+CS="$(P "$RCS" state "$H")"; [ "$CS" = "$(PR state "$H")" ] && pass "getcontractstate matches ($CS)" || fail "contract state differs: $CS"
 
 echo "== 6. Cost"
-GAS1="$(P "$R" balance "$GAS" "$OWN")"
-pass "n3-account GAS $(gas "$GAS0") → $(gas "$GAS1") (spent $(gas $((GAS0 - GAS1)))); TestNet height $(P "$R" height)"
+GAS1="$(PR balance "$GAS" "$OWN")"
+pass "n3-account GAS $(gas "$GAS0") → $(gas "$GAS1") (spent $(gas $((GAS0 - GAS1)))); TestNet height $(PR height)"
 sed 's/^/  /' "$WORK/result.env"
 rm -rf "$WORK/tpl"
 [ "$FAILED" = 0 ] && echo "TESTNET DEPLOY: ALL PASSED" || { echo "TESTNET DEPLOY: SOME CHECKS FAILED (logs in $WORK)"; exit 1; }

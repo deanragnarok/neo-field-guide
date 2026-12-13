@@ -27,9 +27,15 @@ Rules:
                                  after it: it sends FAULTing txs (G83: a re-deploy cost 10.05 GAS)
   NEOXP-RUN-UNCHECKED    low     `neoxp contract run` that sends (no `--results`/`-r`) in a file that never checks a
                                  vmstate (`show transaction`, `vmstate`): it exits 0 on FAULT (G172)
+  NEOXP-HEX-ARG          medium  a plain `0x` + 40 hex argument to `neoxp contract run` or in a `*.neo-invoke.json`
+                                 `args` list: passed as bytes in written order, the byte-reversed account, so a
+                                 transfer to it is lost; use `#0x…`/`#Name`/`@wallet` (G190). Also (low) a short
+                                 `0x` argument of ≤ 8 bytes to `contract run` (arrives as an integer, reversed) and a
+                                 typed `ByteArray` `0x…` value with an odd byte count (read as base64), Neo-Express 3.11.3
 """
 from __future__ import annotations
 
+import json
 import re
 
 from review_lib import Finding, iter_files, line_of, main_for, read
@@ -276,7 +282,76 @@ def check_forge(path, text: str):
                           "error (G184). Put `--constructor-args` last, or use `--constructor-args-path <file>`.")
 
 
+NEOXP_VALUE_OPTS = {"-a", "--account", "-i", "--input", "-w", "--witness-scope", "-d", "--data", "-g", "--gas",
+                    "-p", "--password", "-s", "--signer"}
+HEX = re.compile(r"0[xX][0-9a-fA-F]+")
+
+
+def hex_arg_findings(p, line, value, typed=False, run=False):
+    """NEOXP-HEX-ARG findings for one argument value (G190)."""
+    if not isinstance(value, str) or not HEX.fullmatch(value):
+        return
+    n = len(value) - 2
+    if typed:
+        if n % 2 == 0 and (n // 2) % 2:
+            yield Finding("NEOXP-HEX-ARG", "low", p, line,
+                          f"Typed `ByteArray` `{value[:14]}…` has an odd byte count: Neo-Express 3.11.3 reads it as "
+                          "base64 and passes other bytes (G190). Use the plain string form `\"0x…\"` in `args`.")
+        return
+    if n == 40:
+        yield Finding("NEOXP-HEX-ARG", "medium", p, line,
+                      f"`{value[:10]}…` (20 bytes) is passed as bytes in written order, which is the byte-reversed "
+                      "account: a transfer to it HALTs and the tokens are lost (G190). Write `#0x…` for a hash, "
+                      "`#Name` for a contract or `@wallet`.")
+    elif run and n <= 16:
+        yield Finding("NEOXP-HEX-ARG", "low", p, line,
+                      f"`neoxp contract run` passes `{value}` (≤ 8 bytes) as an integer in Neo-Express 3.11.3, so the "
+                      "contract gets the bytes reversed (G190). Pass short bytes from an invoke file as a plain `\"0x…\"`.")
+
+
+def check_neoxp_args(path, text: str):
+    p = str(path)
+    if p.endswith(".neo-invoke.json"):
+        try:
+            data = json.loads(text)
+        except ValueError:
+            return
+        for call in data if isinstance(data, list) else [data]:
+            if not isinstance(call, dict):
+                continue
+            for a in call.get("args") or []:
+                v, typed = a, False
+                if isinstance(a, dict):
+                    if a.get("type") != "ByteArray":
+                        continue
+                    v, typed = a.get("value"), True
+                if isinstance(v, str):
+                    i = next((m.start() for m in re.finditer(re.escape(json.dumps(v)), text)
+                              if '"contract"' not in text[text.rfind("\n", 0, m.start()) + 1:m.start()]), 0)
+                    yield from hex_arg_findings(p, line_of(text, i), v, typed=typed)
+        return
+    md = p.endswith(".md")
+    rx = re.compile(r"(?m)^[ \t>]*(?:\$\s*)?(?:dotnet\s+)?neoxp\s+contract\s+run\b" if md else
+                    r"(?:\bneoxp\b|\bNEOXP\b)[^\n]*?\bcontract\s+run\b")
+    for start, head, cmd in shell_commands(text, rx):
+        words = re.split(r"\s+", re.split(r"\s[|&;>]|\)", cmd.replace("\\\n", " "))[0].strip())
+        words = words[words.index("run") + 1:] if "run" in words else []
+        pos, skip = [], False
+        for w in words:
+            if skip:
+                skip = False
+            elif w.startswith("-"):
+                skip = w in NEOXP_VALUE_OPTS
+            else:
+                pos.append(w.strip("\"'"))
+        for v in pos[2:]:   # pos[0] is the contract, read as a hash correctly; pos[1] the method
+            yield from hex_arg_findings(p, line_of(text, start), v, run=True)
+
+
 def check(paths):
+    for f in iter_files(paths, {".json"}):
+        if f.name.endswith(".neo-invoke.json"):
+            yield from check_neoxp_args(f, read(f))
     for f in iter_files(paths, EXTS):
         text = read(f)
         yield from check_file(f, text)
@@ -284,6 +359,7 @@ def check(paths):
         yield from check_forge(f, text)
         yield from check_unknown(f, text)
         yield from check_untested(f, text)
+        yield from check_neoxp_args(f, text)
 
 
 if __name__ == "__main__":

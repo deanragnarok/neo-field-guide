@@ -242,8 +242,13 @@ def iterate(url, contract, method, args=(), mode="auto", page=100):
     try:
         return iterate_session(url, contract, method, args, page)
     except RpcError as e:
-        if "session" not in str(e):
+        # The method itself FAULTed: the in-VM read would FAULT the same way, so report it as is.
+        if str(e).startswith(f"{method} FAULT"):
             raise
+        # Anything else from the session path (no session, sessions switched off partway through:
+        # traverseiterator -601 "Sessions disabled", the G70 replay guard, an expired session) ->
+        # start again with the in-VM read. Nothing from the session pages is kept, so no partial list.
+        sys.stderr.write(f"iterate: session read failed ({e}); falling back to the in-VM read\n")
         return iterate_vm(url, contract, method, args)
 
 
@@ -265,7 +270,58 @@ def selftest():
         t = i + int.from_bytes(s[i + 1:i + 2], "little", signed=True)
         assert call_end <= t < len(s), (i, t)
     assert s.endswith(bytes([OP["DROP"], OP["DROP"]])) and s.count(nxt) == 2
+    _selftest_auto_fallback()
     print("selftest OK")
+
+
+def _selftest_auto_fallback():
+    """auto mode falls back to the VM read for any session-path failure (G186), not for a FAULT."""
+    import io
+    g, saved_rpc, saved_vm, saved_err = globals(), rpc, iterate_vm, sys.stderr
+    ok = {"state": "HALT", "session": "s1", "stack": [{"type": "InteropInterface", "id": "i1"}]}
+
+    def stub(make_traverse):
+        state = {}
+        def fake(url, method, params):
+            if method == "invokefunction":
+                state["t"] = make_traverse()  # a fresh iterator per read
+                return ok
+            if method == "traverseiterator":
+                return state["t"]()
+            return True  # terminatesession
+        return fake
+
+    def disabled_midway():
+        pages = iter([[1, 2]])
+        def t():
+            p = next(pages, None)
+            if p is None:
+                raise RpcError("traverseiterator: {'code': -601, 'message': 'Sessions disabled'}")
+            return p
+        return t
+    cases = {
+        "sessions off partway": stub(disabled_midway),
+        "G70 replay guard": stub(lambda: (lambda: [1, 2])),
+    }
+    try:
+        sys.stderr = io.StringIO()
+        g["iterate_vm"] = lambda *a: ["vm"]
+        for name, fake in cases.items():
+            g["rpc"] = fake
+            assert iterate("u", "0x00", "m", [], "auto", page=2) == ["vm"], name
+            try:
+                iterate("u", "0x00", "m", [], "session", page=2)
+                raise AssertionError(name + ": session mode must raise")
+            except RpcError:
+                pass
+        g["rpc"] = lambda url, method, params: {"state": "FAULT", "exception": "boom"}
+        try:
+            iterate("u", "0x00", "m", [], "auto")
+            raise AssertionError("a FAULT must not fall back")
+        except RpcError as e:
+            assert "FAULT" in str(e)
+    finally:
+        g["rpc"], g["iterate_vm"], sys.stderr = saved_rpc, saved_vm, saved_err
 
 
 def main(argv):

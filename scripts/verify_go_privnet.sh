@@ -12,14 +12,16 @@
 #   CheckWitness(request sender) inside the callback per request witness scope (G74). Needs internet.
 # Signing uses NeoGo's public privnet test wallet (wallet1_solo.json, password "one", shipped in the
 # neo-go module). No keys are created, read or printed.
-# Needs: Go + neo-go CLI on PATH (recipes/n3-go-contract-setup.md), python3, free ports 20333/30333.
+# Needs: Go + neo-go CLI on PATH (recipes/n3-go-contract-setup.md), python3, free ports 20333/30333/20901
+#   (override with RPC_PORT, P2P_PORT, PROM_PORT when another node holds them).
 # Usage: bash scripts/verify_go_privnet.sh [plain mpt exp mptexp oracle]   (default: all five)
 set -uo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/neo-go-privnet.XXXXXX")"
 export PATH="$PATH:$HOME/go/bin"
 if [ $# -eq 0 ]; then VARIANTS=(plain mpt exp mptexp oracle); else VARIANTS=("$@"); fi
-R=http://127.0.0.1:30333
+RPC_PORT=${RPC_PORT:-30333}; P2P_PORT=${P2P_PORT:-20333}; PROM_PORT=${PROM_PORT:-20901}
+R=http://127.0.0.1:$RPC_PORT
 OWN=Nhfg3TbpwogLvDGVvAvqyThbsHgoSUKwtn   # single-sig account in wallet1_solo.json (deployer/owner)
 COM=NfgHwwTi3wHAS8aFAN243C5vGbkYDpqLHP   # 1-of-1 committee multisig in the same wallet (holds NEO/GAS)
 ITEMS=250; PAGE=50
@@ -39,7 +41,7 @@ MOD="$(go env GOMODCACHE 2>/dev/null || echo "$HOME/go/pkg/mod")/github.com/nspc
 [ -d "$MOD" ] || MOD="$(ls -d "$(go env GOMODCACHE)"/github.com/nspcc-dev/neo-go@v* 2>/dev/null | tail -1)"
 [ -f "$MOD/config/protocol.privnet.docker.single.yml" ] || { echo "  ❌ neo-go module source not in GOMODCACHE (go install github.com/nspcc-dev/neo-go/cli@vX first)"; exit 1; }
 echo "    neo-go module: $(basename "$MOD")"
-if curl -s -m 1 "$R" >/dev/null 2>&1; then echo "  ❌ port 30333 already in use"; exit 1; fi
+if curl -s -m 1 "$R" >/dev/null 2>&1; then echo "  ❌ port $RPC_PORT already in use (set RPC_PORT/P2P_PORT/PROM_PORT)"; exit 1; fi
 cp "$MOD/.docker/wallets/wallet1_solo.json" "$MOD/.docker/wallets/wallet1.json" "$WORK/" && chmod u+w "$WORK"/*.json
 printf 'Path: "%s/wallet1_solo.json"\nPassword: "one"\n' "$WORK" > "$WORK/wc.yml"
 
@@ -53,7 +55,7 @@ cp -R "$REPO/scripts/probes/go-oracle" "$WORK/oracle"
 mkcfg() {  # name, extra RPC settings ("Key: value" pairs separated by ';'), added after SessionEnabled
   sed -e "s#/chains/single#$WORK/chain-$1#" -e "s#/wallet1_solo.json#$WORK/wallet1_solo.json#" -e "s#/wallet1.json#$WORK/wallet1.json#" \
       -e 's#node_single:#127.0.0.1:#g' -e 's#Type: "leveldb"#Type: "inmemory"#' \
-      -e 's#- ":30333"#- "127.0.0.1:30333"#' -e 's#- ":20333" #- "127.0.0.1:20333" #' -e 's#- ":20001"#- "127.0.0.1:20901"#' \
+      -e "s#- \":30333\"#- \"127.0.0.1:$RPC_PORT\"#" -e "s#- \":20333\" #- \"127.0.0.1:$P2P_PORT\" #" -e "s#- \":20001\"#- \"127.0.0.1:$PROM_PORT\"#" \
       "$MOD/config/protocol.privnet.docker.single.yml" \
   | awk -v extra="$2" '{print} /^    SessionEnabled: true/ {n=split(extra,a,";"); for(i=1;i<=n;i++) print "    " a[i]}' > "$WORK/cfg-$1.yml"
 }

@@ -7,6 +7,7 @@ Each rule has a flawed snippet it must catch and a fixed one it must pass, mostl
 knowledge/security-review.md. The last test is the gate: every template under templates/ has no unsilenced
 high or medium finding.
 """
+import json
 import pathlib, sys, tempfile, textwrap, unittest
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -664,6 +665,27 @@ class Sends(unittest.TestCase):
         self.assertEqual(run(review_sends, {"run.sh": 'neoxp contract run MyToken mint @alice 100 -a alice --results -i c\n'}), [])
         checked = neoxp["run.sh"] + 'neoxp show transaction "$TX" | jq -r ".\\"application-log\\".executions[0].vmstate"\n'
         self.assertEqual(run(review_sends, {"run.sh": checked}), [])
+
+    def test_neoxp_hex_args_g190(self):
+        h = "0x" + "c3" * 19 + "41"
+        run_bad = {"pay.sh": f'neoxp contract run GAS transfer @alice {h} 100000000 null -a alice -i c --results\n'}
+        self.assertEqual(run(review_sends, run_bad), [("NEOXP-HEX-ARG", "medium", "pay.sh", 1)])
+        run_ok = {"pay.sh": f'neoxp contract run GAS transfer @alice "#{h}" 100000000 null -a alice -i c --results\n'
+                            f'neoxp contract run {h} balanceOf @alice -r -i c\n'}   # the contract position is a hash
+        self.assertEqual(run(review_sends, run_ok), [])
+        short = {"t.sh": "neoxp contract run MyNft ownerOf 0x01 -r -i c\n"}  # review-ok: NEOXP-HEX-ARG the test input
+        self.assertEqual(run(review_sends, short), [("NEOXP-HEX-ARG", "low", "t.sh", 1)])
+        tid = {"t.sh": "neoxp contract run MyNft ownerOf 0x" + "ab" * 32 + " -r -i c\n"}   # 32-byte tokenId: bytes on purpose
+        self.assertEqual(run(review_sends, tid), [])
+        inv = {"pay.neo-invoke.json": json.dumps([
+            {"contract": h, "operation": "transfer", "args": ["@alice", h, 1, None]},
+            {"contract": "StdLib", "operation": "base64Encode", "args": [{"type": "ByteArray", "value": "0x010203"}]},
+            {"contract": "StdLib", "operation": "base64Encode", "args": [{"type": "ByteArray", "value": "0x0102"}, "0x01", "#" + h]},
+        ], indent=1)}
+        self.assertEqual(sorted(run(review_sends, inv)),
+                         sorted([("NEOXP-HEX-ARG", "medium", "pay.neo-invoke.json", 7),
+                                 ("NEOXP-HEX-ARG", "low", "pay.neo-invoke.json", 18)]))
+        self.assertEqual(run(review_sends, {"other.json": json.dumps({"args": [h]})}), [])
 
     def test_forge_flag_after_constructor_args(self):
         # G184: forge 1.10.1 deployed T("x", "--json") from `--constructor-args x --json`.

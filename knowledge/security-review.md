@@ -26,7 +26,7 @@ Every check below has three parts. **Look for** says what to find in the code. *
 4. **Write the findings down.** For each one, give the file:line, what happens (a concrete attack or loss), the severity, and the fix. **Every fix gets a test that fails on the old code**, so it can't come back.
 5. **Prove it on a chain.**
    - Run on a local chain first, then on TestNet / T4.
-   - Check each write's vmstate, not the tool's exit code: `neoxp contract run` sends a FAULTing transaction and exits 0 (G172). Test-run with `--results` first; the same goes for `neo-go … --force` (G112) and neo-mamba `facade.invoke` (G83).
+   - Check each write's vmstate, not the tool's exit code: `neoxp contract run` sends a FAULTing transaction and exits 0 (G172). Test-run with `--results` first; the same goes for `neo-go … --force` (G112) and neo-mamba `facade.invoke` (G83). On Neo-Express, pass hashes as `#0x…`/`#Name`/`@wallet`, never a plain `0x…` (G190, rule `NEOXP-HEX-ARG`).
    - On N3, a deploy plus calls can be dry-run free on MainNet itself with one `invokescript` (`recipes/n3-testnet-deploy.md` §4).
    - MainNet only with the user's explicit go-ahead.
 6. **Tell the user what you could not check:** off-chain servers, keys they hold, upstream contracts. Also list the owner powers that remain (§1.3) in plain words, for the people who will use the dApp.
@@ -159,7 +159,7 @@ Severity used here:
   - A contract that accepts tokens and has no way to send them on.
 - **Why:**
   - Classic reentrancy (SWC-107, OWASP SC08). On N3 a callback can re-enter before your state update.
-  - A batch payout FAULTs if one receiver's `onNEP17Payment` throws, asserts, aborts or burns the GAS, and for GAS/NEO a `try`/`catch` around each transfer doesn't catch it (the node turns an exception in a native contract's callback into an uncatchable one). Run on Neo-Express and NeoGo with `scripts/verify_batch_payout.sh` (G189). The N3↔Neo X bridge avoids this by making payments to contracts claimable (G43).
+  - A batch payout FAULTs if one receiver's `onNEP17Payment` throws, asserts, aborts or burns the GAS, and for GAS/NEO a `try`/`catch` around each transfer doesn't catch it (the node turns an exception in a native contract's callback into an uncatchable one). Run on Neo-Express and NeoGo with `scripts/verify_batch_payout.sh` (G189). The same goes for off-chain payout scripts and agents that put many transfers in one transaction (`multitransfer`, a multicall script): pay contract recipients one per transaction. The N3↔Neo X bridge avoids this by making payments to contracts claimable (G43).
   - Pushing a refund lets one recipient block everyone: `templates/n3-go-gas-auction` credits outbid bidders and lets them `withdraw()` (pull), clearing the credit before the transfer.
   - Locked funds: a contract that accepts GAS needs a way to send it on. `templates/n3-java-starter` has an owner `withdraw` with a checked transfer for this.
   - The devpack has `[NoReentrant]` (one storage lock for all marked methods) and `[NoReentrantMethod]` (one per method). They're documented in `docs/framework/ReentrantAttack.md`; the 3.11.3 security pages don't link it (linked on `master-n3`, G159).
@@ -455,7 +455,7 @@ The three Neo X templates pass the automated checks and have only owner powers t
   - A cleanup that deletes objects by "not this deploy" (`SiteDeploy NE <id>`) or with no site filter at all: it deletes every other site and hand-uploaded file in the container (G180). The filter must include `SiteName` = this site.
 - **Why:** an eACL that denies only PUT lets **anyone delete objects** (G108). An unscoped cleanup deletes other sites' files (G180); a stale object keeps serving the old, possibly vulnerable page (G178).
 - **Test:** an upload and a delete from another wallet are refused (403); `scripts/verify_neofs.sh`. For a site: deploy twice with `scripts/neofs_site_deploy.sh --site <name>` and check that `--list` shows only the new deploy's objects for that site and other sites untouched (`scripts/verify_neofs_site.sh`).
-- **Also check:** fees are charged per alphabet node (G147). With the S3 gateway: its version is v0.49.0 or later, secrets are encrypted on the client, and files or bucket policies stored through an older gateway were re-uploaded / re-applied (G188: SSE uploads were stored unencrypted, some `Deny` policies denied nothing).
+- **Also check:** fees are charged per alphabet node (G147). With the S3 gateway: its version is v0.49.0 or later, secrets are encrypted on the client, and files or bucket policies stored through an older gateway were re-uploaded / re-applied (G188: SSE uploads were stored unencrypted, some `Deny` policies denied nothing). If secrets went up through an old gateway with SSE, treat them as leaked and rotate them. Read the container eACL (`neofs-cli container get-eacl`, or REST `GET /v1/containers/<cid>/eacl`) and check the deny records it relies on (G108) are still there, because an old gateway's policy update could drop them; test a PUT and DELETE from another wallet. When re-applying an old policy, an `Allow` for `s3:*` now grants every operation.
 
 ### 8.2 Oracle data sources
 - **Look for:**
@@ -557,6 +557,7 @@ The three Neo X templates pass the automated checks and have only owner powers t
 | AGENT-PLACEHOLDER-ENDPOINT | medium | `review_web.py` (`YOUR_PUBLIC_HOST` and example domains, G173) | §6.7 |
 | WALLET-ON-SHARED-ORIGIN | high (info for marked TestNet demos) | `review_web.py` (wallet connections, and pages that keep keys in the origin: Meshline, onesig) | §8.5 |
 | SEND-NOT-ATOMIC | medium | `review_sends.py` (a `nep17 transfer` to a contract followed by `contract invokefunction`, G183) | §4.1 |
+| NEOXP-HEX-ARG | medium (low for short or odd-length bytes) | `review_sends.py` (a plain `0x` + 40 hex argument to `neoxp contract run` or in a `*.neo-invoke.json`: the byte-reversed account; short `0x` run arguments arrive as integers; typed odd-length `ByteArray` read as base64, G190) | §0 step 5 |
 | SEND-FORCE-UNTESTED, MAMBA-INVOKE-UNTESTED / NEOXP-RUN-UNCHECKED | medium / low | `review_sends.py` (a send that skips or ignores a FAULTing test run: G112, G146, G83, G172) | §0 step 5 |
 | RESEND-ON-UNKNOWN / CHECK-EVENT-NO-BACKUPS | medium / low | `review_sends.py` (a new send after check-event didn't confirm; check-event with one node only, G181) | §5.5 |
 | UNKNOWN-AS-FAILED / RPC-SINGLE-NODE | medium / low | `review_web.py` (a page or game that calls a missing app log or receipt "failed"; a config with one RPC URL, G181) | §5.5 |

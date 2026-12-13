@@ -5,7 +5,8 @@ Read **every item of an iterator** returned by an N3 contract method over JSON-R
 **Status:** ✅ (macOS, Python 3.13.1):
 - Neo-Express 3.11.3 (2026-12-09), NEP-11 `templates/n3-csharp-nep11`: `tokensOf(bob)` with 3 NFTs, `--page 2`, session and VM modes both return the 3 ids (`scripts/verify_csharp_nep11.sh`, last step).
 - Public TestNet and MainNet, 2026-12-10, ContractManagement `getContractHashes` (TestNet 7,696 items, MainNet 758): `vm` and `auto` mode on all eight nodes in the table below return the full list, identical to a session read from the C# seed of the same network. Session mode works on the three nodes that still have sessions.
-- Local NeoGo 0.124.0 privnet, 2026-12-10 (`scripts/verify_go_privnet.sh`): 250 storage items, `--page 50`, all three modes, with plain sessions, `SessionBackedByMPT`, `SessionExpansionEnabled` and both.
+- Local NeoGo 0.124.0 privnet, 2026-12-14 (`scripts/verify_go_privnet.sh`): 250 storage items, `--page 50`, all three modes, with plain sessions, `SessionBackedByMPT`, `SessionExpansionEnabled` and both.
+- `--selftest` (offline) includes `auto` mode with stubbed RPC answers: sessions switched off partway through (`traverseiterator` -601) and a replayed first page both fall back to `vm`; a FAULT does not. Live 2026-12-14: `getContractHashes` in `auto` mode returned 7,698 items from `testnet1.neo.coz.io` (sessions) and `testnet2.neo.coz.io` (fallback).
 
 ## Use
 ```bash
@@ -24,7 +25,7 @@ Args: `hash160:0x…` (big-endian, as displayed), `int:`, `str:`, `bytes:<base64
 |---|---|---|
 | `session` | `invokefunction` → stack[0] `InteropInterface` with `id`, result has `session` → `traverseiterator(session, id, page)` until a short page → `terminatesession` (always, in `finally`) | Node has `SessionEnabled: true`, and paging advances (G70) |
 | `vm` | `invokescript` with a script that calls the method, steps over the items already read and copies the next ≤ 500 into an Array inside the VM; one call per window until a short one (the window halves if it hits the VM's 2,048 stack items, G186) | Any node, any length. Each window re-runs the method, so its cost grows with the list; for tens of thousands of items use an indexer |
-| `auto` (default) | `session`, and falls back to `vm` if the node has no sessions, truncates the inline expansion, or returns the first page again | Any node |
+| `auto` (default) | `session`, and starts again with `vm` if anything on the session path fails: no sessions, a truncated inline expansion, sessions switched off partway through the read (`traverseiterator` error), or the first page returned again. Nothing from the failed session read is kept. A FAULT of the method itself is reported, not retried | Any node |
 
 Every request gets a new JSON-RPC `id`. Some public endpoints cache responses by request body for ~2 s, so a fixed id makes every `traverseiterator` page look like the first one (G70).
 
