@@ -11,7 +11,10 @@
 # prints or copies the wallet or the unlock file; it only checks they exist. TestNet only: it stops on any
 # other network magic. Re-runs don't redeploy (same deployer + NEF + name = same hash); they cost ≈ 0.1 GAS.
 # A deploy (≥ 10 GAS) is never sent on its own: when the contract is missing (first run, or the template changed),
-# the script prints the estimated cost and stops (exit 3) unless DEPLOY=1 is set.
+# the script prints the estimated cost and stops (exit 3) unless DEPLOY=1 is set. Before deploying, every reachable node in
+# both lists must report the contract missing (a lagging node can't trigger a second deploy), and a deploy tx is recorded
+# in ~/.local/state/neo-dev-kb/ until its outcome is known: while one is pending, the script refuses to deploy again
+# (a duplicate deploy FAULTs but its ≥ 10 GAS system fee is still charged).
 # Needs: .NET SDK 10+ (DOTNET_ROLL_FORWARD=Major on 11, G24), neo-go ≥ 0.124.0 on PATH, python3, network.
 # Usage: bash scripts/verify_testnet_deploy.sh            (stops before a deploy)
 #        DEPLOY=1 bash scripts/verify_testnet_deploy.sh   (allows the deploy, ≈ 10 GAS)
@@ -84,8 +87,19 @@ echo "== 2. Deploy (only if missing)"
 H="0x$(neo-go contract calc-hash -s "$OWN" --in "$NEF" -m "$MAN" | awk '/Contract hash/{print $3}')"
 [ ${#H} -eq 42 ] || die "calc-hash"
 NEFSUM="$(python3 -c 'import sys;print(int.from_bytes(open(sys.argv[1],"rb").read()[-4:],"little"))' "$NEF")"
+PENDING="${XDG_STATE_HOME:-$HOME/.local/state}/neo-dev-kb/testnet-deploy-pending-${H#0x}"
+if [ -f "$PENDING" ]; then   # an earlier deploy's outcome wasn't known: settle it before anything else
+  PTX="$(cat "$PENDING")"; PL=""
+  for u in ${RLIST//,/ } ${RCSLIST//,/ }; do PL="$(P "$u" applog "$PTX")" && break; PL=""; done
+  [ -n "$PL" ] || die "earlier deploy tx $PTX ($PENDING) has no result on any node yet: not deploying again. Check it later; delete the file only once it has expired (ValidUntilBlock passed) without being included"
+  pass "earlier deploy tx $PTX settled: ${PL%% *}"; rm -f "$PENDING"
+fi
 ST="$(PR state "$H")"
 if [ "$ST" = "absent" ]; then
+  for u in ${RLIST//,/ } ${RCSLIST//,/ }; do   # every reachable node must agree it's missing
+    s2="$(P "$u" state "$H")" || continue
+    [ "$s2" = absent ] || die "$u already has $H ($s2) while $R says absent: a node is behind; not deploying. Re-run in a minute"
+  done
   D="$(PR testdeploy "$NEF" "$MAN" "$OWN")"
   [ "${D%% *}" = "HALT" ] || die "deploy test run: $D (nothing sent)"
   pass "deploy test run HALT, gasconsumed $(gas "$(echo "$D" | cut -d' ' -f2)") GAS (same on $UACS: $(P "$RCS" testdeploy "$NEF" "$MAN" "$OWN" | cut -d' ' -f1-2))"
@@ -95,8 +109,11 @@ if [ "$ST" = "absent" ]; then
     echo "     Nothing was sent. To deploy, re-run with DEPLOY=1."
     exit 3
   fi
+  mkdir -p "$(dirname "$PENDING")"
   TXD="$(send "$WORK/deploy.log" contract deploy -a "$OWN" -i "$NEF" -m "$MAN")"
+  [ -n "$TXD" ] && echo "0x$TXD" >"$PENDING"   # removed below once the outcome is known
   unknown "$WORK/deploy.log" deploy; grep -q 'VMState:[[:space:]]*HALT' "$WORK/deploy.log" || { tail -8 "$WORK/deploy.log"; die "deploy"; }
+  rm -f "$PENDING"
   grep -q "Contract: ${H#0x}" "$WORK/deploy.log" || fail "deploy printed another hash than calc-hash"
   pass "deployed $H, tx 0x$TXD (sysfee + netfee, block: $(PR tx "$TXD"))"
   echo "DEPLOY_TX=0x$TXD" >>"$WORK/result.env"
