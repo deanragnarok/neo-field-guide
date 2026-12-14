@@ -24,6 +24,8 @@ neo3-boa compile contract.py --debug                 # writes contract.nef, cont
 CLI options: `-db/--debug` (debug info for NeoDebug), `-o/--output-path`, `--project-path`, `-e/--env`, `--no-failfast`, `--exclude-warnings type_casting method_warning …`.
 The NEF header records the compiler: `NEF3neo3-boa by COZ-1.5.0`.
 
+**Coming, not released: a contract compiler inside neo-mamba** (from source, not run-verified; read 2026-12-14 at `CityOfZion/neo-mamba` `master` `440bf6a`). Since 2026-05 neo-mamba's `master` has its own Python contract compiler (`neo3/compiler`, contract API under `neo3.sc`, command in `cli/cmd_compile.py` that writes `<name>.nef` and `<name>.manifest.json`; about 30 compiler commits, the latest 2026-12-07). The repo has a migration guide, `docs/migrate_boa_mamba.md`: imports move from `boa3.sc.*` to `neo3.sc.*`, events become an `@event("Name")` decorator, manifest metadata becomes a `ContractManifest(...)` call, and boa's `to_int`/`to_bytes`/`to_str`/`to_bool` give way to plain `int()`/`bytes()`/`str()`/`bool()`. **It isn't in any release:** PyPI's neo-mamba 3.3.0 (tag 2025-12-23) has no `neo3/compiler`, and `pyproject.toml` on `master` still says 3.3.0. Until it ships, write contracts with neo3-boa 1.5.0 as this file describes. When a neo-mamba release includes it, check this section against the released docs before using it.
+
 ## 2. Contract anatomy (neo3-boa 1.x API)
 
 ```python

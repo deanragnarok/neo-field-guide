@@ -687,6 +687,13 @@ class Sends(unittest.TestCase):
                                  ("NEOXP-HEX-ARG", "low", "pay.neo-invoke.json", 18)]))
         self.assertEqual(run(review_sends, {"other.json": json.dumps({"args": [h]})}), [])
 
+    def test_worknet_huyao_g191(self):
+        bad = {"fork.sh": "dotnet tool install Neo.WorkNet -g\nneo-worknet create --gas 0 TestNet ./t.neo-worknet\n"}  # review-ok: WORKNET-HUYAO the test input
+        self.assertEqual(run(review_sends, bad), [("WORKNET-HUYAO", "low", "fork.sh", 1)])
+        md = {"r.md": "Run `neo-worknet run --input t.neo-worknet` and then call it.\n"}  # review-ok: WORKNET-HUYAO the test input
+        self.assertEqual(rules(run(review_sends, md)), ["WORKNET-HUYAO"])
+        self.assertEqual(run(review_sends, {"r.md": "Neo-WorkNet forks TestNet state (G191).\n"}), [])
+
     def test_forge_flag_after_constructor_args(self):
         # G184: forge 1.10.1 deployed T("x", "--json") from `--constructor-args x --json`.
         bad = "forge create src/T.sol:T --rpc-url $R --account deployer --broadcast --constructor-args x --json\n"  # review-ok: FORGE-ARGS-NOT-LAST the test input
@@ -733,6 +740,21 @@ class Solidity(unittest.TestCase):
                 }
             }"""
         self.assertEqual(run(review_neox, {"src/V.sol": good}), [])
+
+    def test_block_period_g37(self):
+        bad = """pragma solidity ^0.8.31;
+            contract R {
+                uint256 public endBlock;
+                function start() external { endBlock = block.number + 40320; }
+                function over() external view returns (bool) { return block.number >= endBlock; }
+            }"""
+        self.assertEqual(rules(run(review_neox, {"src/R.sol": bad})), ["SOL-BLOCK-PERIOD"])
+        good = bad.replace("block.number + 40320", "block.timestamp + 7 days").replace("block.number >= endBlock", "block.timestamp >= endBlock")
+        self.assertEqual(rules(run(review_neox, {"src/R.sol": good})), ["SOL-TIMESTAMP"])
+        hashed = """pragma solidity ^0.8.31;
+            contract H { function h() external view returns (bytes32) { return blockhash(block.number - 1); } }"""
+        self.assertNotIn("SOL-BLOCK-PERIOD", rules(run(review_neox, {"src/H.sol": hashed})))
+        self.assertEqual(run(review_neox, {"src/N.sol": "pragma solidity ^0.8.31;\ncontract N { uint256 public b = block.number; }"}), [])
 
     def test_evm_version_and_pragma(self):
         self.assertEqual(rules(run(review_neox, {"foundry.toml": "[profile.default]\nevm_version = 'amsterdam'\n"})), ["SOL-EVM-VERSION"])

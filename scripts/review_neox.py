@@ -16,6 +16,8 @@ version. Rules (SWC ids where there is one):
   SOL-OLD-PRAGMA         high    pragma allows < 0.8.0 (no overflow checks)
   SOL-EVM-VERSION        high    evm_version newer than Neo X runs (Osaka is the newest, G6)
   SOL-TIMESTAMP          info    block.timestamp: dBFT primary sets it; fine for minutes, not seconds (SWC-116)
+  SOL-BLOCK-PERIOD       low     a period counted in block.number: Neo X block time varies (≈ 8.9 s MainNet, ≈ 4.9 s
+                                 T4, 5 s configured; G37), so N blocks is not a fixed duration
   SOL-OWNER-POWERS       info    owner-only functions: list them for users (what can the owner change or take?)
   BRIDGE-MSG-CALLER      medium  a message-bridge target (mentions the ExecutionManager, executingNonce or
                                  getEvmMessage) with no line comparing msg.sender to the ExecutionManager (G113)
@@ -88,6 +90,15 @@ def check_sol(path, text: str):
                               f"`{name}` writes `{a.group(1)}` after an external call: a re-entering callee sees the old value. "
                               "Update state first (checks-effects-interactions) or use ReentrancyGuard.")
                 break
+    for m in re.finditer(r"block\.number\s*(?:[-+]\s*\w|[<>]=?)|(?:[<>]=?|[-+])\s*block\.number\b", src):
+        line_start = src.rfind("\n", 0, m.start()) + 1
+        line = src[line_start:src.find("\n", m.end()) if src.find("\n", m.end()) != -1 else len(src)]
+        if re.search(r"blockhash\s*\(|keccak256", line):
+            continue
+        yield Finding("SOL-BLOCK-PERIOD", "low", p, line_of(src, m.start()),
+                      "a period counted in block.number: Neo X blocks average ≈ 8.9 s on MainNet and ≈ 4.9 s on T4 "
+                      "(5 s configured, G37), so N blocks isn't a fixed time. Use block.timestamp for deadlines and periods.")
+        break
     for m in re.finditer(r"block\.timestamp", src):
         yield Finding("SOL-TIMESTAMP", "info", p, line_of(src, m.start()),
                       "block.timestamp: set by the dBFT primary (Neo X blocks ≈ 9 s on MainNet, G37); fine for minutes.")

@@ -27,7 +27,7 @@ Every check below has three parts. **Look for** says what to find in the code. *
 5. **Prove it on a chain.**
    - Run on a local chain first, then on TestNet / T4.
    - Check each write's vmstate, not the tool's exit code: `neoxp contract run` sends a FAULTing transaction and exits 0 (G172). Test-run with `--results` first; the same goes for `neo-go … --force` (G112) and neo-mamba `facade.invoke` (G83). On Neo-Express, pass hashes as `#0x…`/`#Name`/`@wallet`, never a plain `0x…` (G190, rule `NEOXP-HEX-ARG`).
-   - On N3, a deploy plus calls can be dry-run free on MainNet itself with one `invokescript` (`recipes/n3-testnet-deploy.md` §4).
+   - On N3, a deploy plus calls can be dry-run free on MainNet itself with one `invokescript` (`recipes/n3-testnet-deploy.md` §4). Don't use a Neo-WorkNet fork for this: NuGet's 3.10.1 runs pre-Huyao rules and no version can mint a block on a branch past Huyao (G191, rule `WORKNET-HUYAO`).
    - MainNet only with the user's explicit go-ahead.
 6. **Tell the user what you could not check:** off-chain servers, keys they hold, upstream contracts. Also list the owner powers that remain (§1.3) in plain words, for the people who will use the dApp.
 
@@ -430,7 +430,7 @@ Run `python3 scripts/review_neox.py <project>` first. Then check:
 | 7.1 Access control | every state-changing function has `onlyOwner`/roles or is meant to be public; no `tx.origin` auth | SWC-105/106/115, OWASP SC01 | forge test with `vm.prank(other)` + `expectRevert` (`Guestbook.t.sol`) |
 | 7.2 Reentrancy | state written after `.call{value:}` or a token callback (`_safeMint` → `onERC721Received`) | SWC-107, OWASP SC08; `GasPunks.mint` updates `totalSupply` before `_safeMint` | a re-entering mock receiver |
 | 7.3 Payouts | `.transfer`/`.send` (2300 gas: smart-contract wallets fail); low-level call result unchecked; push payouts in loops | SWC-104, SWC-113 | pay a contract wallet in a test; pull pattern (`withdraw`) |
-| 7.4 Randomness and time | `block.timestamp`/`prevrandao`/`blockhash` as entropy; tight time windows | SWC-120, SWC-116; the dBFT primary proposes the block (Neo X blocks ≈ 9 s on MainNet, G37) | commit-reveal or VRF; time edges with `vm.warp` |
+| 7.4 Randomness and time | `block.timestamp`/`prevrandao`/`blockhash` as entropy; tight time windows; periods counted in `block.number`; a period end that nobody is able or expected to trigger | SWC-120, SWC-116; the dBFT primary proposes the block and stamps it with its own clock (≥ parent, never ahead; Neo X blocks ≈ 9 s on MainNet, G37); `SOL-BLOCK-PERIOD` | commit-reveal or VRF; time edges with `vm.warp` (at, 1 s before, 1 s after); `settle` callable by anyone after the deadline |
 | 7.5 Signatures | raw `ecrecover`, no chain ID / contract / nonce in the signed data, high-s accepted | SWC-117/121, EIP-712; chain IDs 47763 / 12227332 | replay the same signature twice and on another chain ID |
 | 7.6 Upgrades and delegatecall | proxies with storage collisions, unprotected initializers, `delegatecall` to user input, `selfdestruct` as a kill switch (EIP-6780) | SWC-112, ERC-1967/7201, OWASP SC10 | initializer callable once; implementation `_disableInitializers()` |
 | 7.7 Owner powers | `setBaseURI`, `setMinTip`, `withdraw`, `mint`; `renounceOwnership` locking funds | same as §1.3 | list them to users; multisig owner |
@@ -558,6 +558,7 @@ The three Neo X templates pass the automated checks and have only owner powers t
 | WALLET-ON-SHARED-ORIGIN | high (info for marked TestNet demos) | `review_web.py` (wallet connections, and pages that keep keys in the origin: Meshline, onesig) | §8.5 |
 | SEND-NOT-ATOMIC | medium | `review_sends.py` (a `nep17 transfer` to a contract followed by `contract invokefunction`, G183) | §4.1 |
 | NEOXP-HEX-ARG | medium (low for short or odd-length bytes) | `review_sends.py` (a plain `0x` + 40 hex argument to `neoxp contract run` or in a `*.neo-invoke.json`: the byte-reversed account; short `0x` run arguments arrive as integers; typed odd-length `ByteArray` read as base64, G190) | §0 step 5 |
+| WORKNET-HUYAO | low | `review_sends.py` (a `neo-worknet` command or `Neo.WorkNet` install: pre-Huyao rules on NuGet's 3.10.1, no blocks past Huyao on any version, G191) | §0 step 5 |
 | SEND-FORCE-UNTESTED, MAMBA-INVOKE-UNTESTED / NEOXP-RUN-UNCHECKED | medium / low | `review_sends.py` (a send that skips or ignores a FAULTing test run: G112, G146, G83, G172) | §0 step 5 |
 | RESEND-ON-UNKNOWN / CHECK-EVENT-NO-BACKUPS | medium / low | `review_sends.py` (a new send after check-event didn't confirm; check-event with one node only, G181) | §5.5 |
 | UNKNOWN-AS-FAILED / RPC-SINGLE-NODE | medium / low | `review_web.py` (a page or game that calls a missing app log or receipt "failed"; a config with one RPC URL, G181) | §5.5 |
@@ -569,7 +570,7 @@ The three Neo X templates pass the automated checks and have only owner powers t
 | BRIDGE-TO-BYTE-ORDER | high | `review_web.py` (bridge `_to` from base58 bytes or the big-endian line, G73) | §6.4 |
 | BRIDGE-MSG-CALLER | medium | `review_neox.py`, `review_n3.py` (a message-bridge target with no ExecutionManager caller check, G113) | §6.4 |
 | NEOFS-NO-CONTENT-TYPE / NEOFS-CLEANUP-UNSCOPED / NEOFS-OPEN-DELETE | low / medium / medium | `review_web.py` (G176, G180/G178, G108) | §8.1 |
-| SOL-* (12 rules) | high … info | `review_neox.py` | §7 |
+| SOL-* (13 rules) | high … info | `review_neox.py` | §7 |
 | FORGE-ARGS-NOT-LAST | high | `review_sends.py` (a flag after `--constructor-args` in a `forge create` command becomes a constructor argument, G184) | §7 |
 
 Tests: `python3 scripts/tests/test_review.py`. It has a flawed and a fixed snippet for each rule, and a gate that fails if any template has an unsilenced high or medium finding.

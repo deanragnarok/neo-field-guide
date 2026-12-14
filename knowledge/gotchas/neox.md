@@ -42,9 +42,11 @@ Each entry: **Gotcha** (symptom and cause) → **Fix** → **Confirmed** (how an
 ### G37 · Neo X
 **Gotcha:** Observed MainNet block interval ≈ **9 s**, not the configured 5 s (`dbft.period`). TestNet ≈ 4.9 s.
 
-**Fix:** Never derive time from block counts. Use `block.timestamp`. Finality is still one block.
+**Fix:** Never derive time from block counts. Use `block.timestamp` for deadlines, cooldowns and periods (rule `SOL-BLOCK-PERIOD` flags `block.number` arithmetic or comparisons). Finality is still one block.
+- **How the timestamp is set** (from source, not run-verified): the dBFT primary writes its own clock in whole seconds when it proposes the block (`header.Time = time.Now().Unix()`). Nodes reject a block whose timestamp is below its parent's (an **equal** timestamp is allowed, unlike Ethereum's strictly increasing rule) or ahead of their own clock (`ErrFutureBlock`). So a primary can't push time forward, but a lagging or dishonest primary can stamp a block up to the gap since the parent **behind** real time. Give deadlines a margin of a block or two, and don't build anything that pays out on a single-second race.
+- **Periods need a trigger.** Nothing runs on-chain when a period ends: make `settle`/`finish` callable by anyone after the deadline (or settle the old period lazily on the next action), and say in the README who is expected to call it.
 
-**Confirmed:** Two live readings 335 s apart, 2026-11-17 (small sample). **Over a full week:** 68,045 MainNet blocks between 2026-11-30 and 2026-12-07 00:00 UTC = **8.89 s** average (boundary blocks 8,452,508 / 8,520,553, timestamps read with `cast block -f timestamp`); N3 MainNet the same week 190,101 blocks = 3.18 s.
+**Confirmed:** Two live readings 335 s apart, 2026-11-17 (small sample). **Over a full week:** 68,045 MainNet blocks between 2026-11-30 and 2026-12-07 00:00 UTC = **8.89 s** average (boundary blocks 8,452,508 / 8,520,553, timestamps read with `cast block -f timestamp`); N3 MainNet the same week 190,101 blocks = 3.18 s. Timestamp rules read 2026-12-14 in `bane-labs/go-ethereum` `consensus/dbft/dbft.go` at v0.7.0 (`0e43a82`) and `bane-main` `3255f57` (same code): `Prepare` sets `header.Time`, `verifyHeader` checks `parent.Time > header.Time` and `header.Time > now`; backups refuse proposals older than the last block's timestamp.
 
 <a id="g59"></a>
 ### G59 · Foundry

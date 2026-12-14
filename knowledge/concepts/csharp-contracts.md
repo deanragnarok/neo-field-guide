@@ -16,7 +16,7 @@
 | Compiler | `Neo.Compiler.CSharp`, command **`nccs`** (dotnet tool) | C# to `.nef` + `.manifest.json` (+ debug info) |
 | Templates | `Neo.SmartContract.Template` | `dotnet new` templates |
 | Unit testing | `Neo.SmartContract.Testing` | In-process chain, no node needed |
-| Local chain | `Neo.Express` (`neoxp`), plus `Neo.Trace`, `Neo.WorkNet` | `dotnet tool install Neo.Express -g`. **macOS needs RocksDB:** `brew install rocksdb` |
+| Local chain | `Neo.Express` (`neoxp`), plus `Neo.Trace`, `Neo.WorkNet`, `Neo.Debug` (`neodebug`) | `dotnet tool install Neo.Express -g` (Neo.WorkNet on NuGet is 3.10.1 and Neo.Debug isn't there: G191). **macOS needs RocksDB:** `brew install rocksdb` |
 
 **Current version on NuGet: 3.11.3** (framework, compiler, analyzer, testing, template; NuGet and GitHub release 2026-12-02, built on Neo 3.11). The 3.11.3 template writes 3.11.3 everywhere and its tests pass as shipped. Contracts built with it deploy and run on **Neo-Express 3.11.3** (Neo 3.11.3, Huyao on), and `totalSupply` returns an Integer (G67); checked 2026-12-09 with every Neo-Express `verify_*.sh`. In an existing project made with an older template, check that every `Neo.*` package and `nccs` have the same version (G25, G61).
 **Keep every Neo package on the same version** (templates use a single `NeoVersion` symbol). Mixing framework, compiler and testing versions is a common source of weird failures.
@@ -242,7 +242,7 @@ neoxp checkpoint create before-test
 - **Run `neoxp policy sync MainNet` after creating a chain** so local fees match reality (G18; verified: ExecutionFeeFactor 30 → 1, FeePerByte 1000 → 20, StorageFeeFactor 100000 → 1000). Default local block time is 15 s; `run -s 1` gives 1 s blocks. To set one value by hand use the **old-style factor**: `neoxp policy set ExecutionFeeFactor 1 genesis` (neoxp multiplies by 10,000; 3.11.3 refuses 10000 with `requires a value between 1 and 100`, G65).
 - **Time travel:** `neoxp fastfwd 1 -t 30.00:00:00` adds a block 30 days later; after it, blocks are 1 ms apart until the wall clock catches up, and `getnep17transfers` needs an explicit end time to show post-jump transfers (G128).
 - Set `chain.AutoMine: true` to confirm transactions immediately on single-node chains (ignored on 4/7-node chains).
-- Neo-WorkNet forks MainNet/TestNet state locally to test against real deployed contracts.
+- Neo-WorkNet forks MainNet/TestNet state locally, but **not for networks past Huyao** (TestNet now, MainNet from ≈ 2026-12-24): NuGet's 3.10.1 runs pre-Huyao rules and no version can mint a block there (G191). Test calls against real state with `invokefunction` on the network itself.
 - **Hardforks:** the default chain enables **all** forks at height 0, including Huyao (live on TestNet; MainNet at block 15,990,000 ≈ 2026-12-24), so local gas is lower than MainNet's until then. Set `protocol.Hardforks.HF_Huyao` in the chain file's `settings` to match MainNet (G9). Forks after Huyao can't be set there (`neoxp run` refuses); activate them with `Policy.activateHardfork` (G69).
 
 ## 8. Security checklist (condensed from `docs/security/`)

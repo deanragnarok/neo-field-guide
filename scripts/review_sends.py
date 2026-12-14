@@ -32,6 +32,9 @@ Rules:
                                  transfer to it is lost; use `#0x…`/`#Name`/`@wallet` (G190). Also (low) a short
                                  `0x` argument of ≤ 8 bytes to `contract run` (arrives as an integer, reversed) and a
                                  typed `ByteArray` `0x…` value with an odd byte count (read as base64), Neo-Express 3.11.3
+  WORKNET-HUYAO          low     a `neo-worknet` command or a `Neo.WorkNet` install: NuGet has only 3.10.1 (pre-Huyao
+                                 rules and gas, wrong for TestNet now and MainNet from block 15,990,000), and no
+                                 version can mint a block on a branch past Huyao, so nothing can be sent on it (G191)
 """
 from __future__ import annotations
 
@@ -348,6 +351,21 @@ def check_neoxp_args(path, text: str):
             yield from hex_arg_findings(p, line_of(text, start), v, run=True)
 
 
+WORKNET = re.compile(r"\bneo-worknet\s+(?:create|run|fastfwd|prefetch|reset)\b|"
+                     r"dotnet\s+tool\s+(?:install|update)\b[^\n]*\bNeo\.WorkNet\b", re.I)
+
+
+def check_worknet(path, text: str):
+    """G191: Neo-WorkNet branches of TestNet/MainNet past Huyao."""
+    for start, head, cmd in shell_commands(text, WORKNET):
+        yield Finding("WORKNET-HUYAO", "low", str(path), line_of(text, start),
+                      "Neo-WorkNet on NuGet is 3.10.1: a branch runs pre-Huyao rules and gas (wrong for TestNet now and "
+                      "MainNet from block 15,990,000), and no WorkNet version can mint a block on a branch past Huyao "
+                      "(`NativePostPersist failed`), so transactions can't be tested on it. Test-run against the live "
+                      "network (`invokefunction`/`invokescript`, free) or on a local chain with the contract deployed (G191).")
+        return
+
+
 def check(paths):
     for f in iter_files(paths, {".json"}):
         if f.name.endswith(".neo-invoke.json"):
@@ -360,6 +378,7 @@ def check(paths):
         yield from check_unknown(f, text)
         yield from check_untested(f, text)
         yield from check_neoxp_args(f, text)
+        yield from check_worknet(f, text)
 
 
 if __name__ == "__main__":

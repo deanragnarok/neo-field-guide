@@ -61,6 +61,7 @@ Neo X-specific block-based forks (dBFT internals): `NeoXDKG` (MainNet #3,623,040
 ## 4. Finality and consensus
 - **dBFT: 7 consensus nodes, one-block finality.** No reorgs, so a tx in a block is final. You don't need to wait N confirmations.
 - No uncles (`eth_getUncle*` return null/0) and `eth_hashrate` is 0.
+- **Block timestamp** (from source, `bane-labs/go-ethereum` v0.7.0 `consensus/dbft/dbft.go`, read 2026-12-14, not run-verified): the primary's clock in seconds when it proposes; nodes accept it if it is ≥ the parent's (equal is allowed) and not ahead of their own clock. Use it for periods, with a block or two of margin (G37).
 - Consensus nodes are elected by **GAS holders** voting in the Governance contract. The top 7 by votes each **epoch = 60,480 blocks**. Standby validators fill in when there aren't enough candidates.
 - Candidate registration deposit: **1,000 GAS MainNet / 20,000 GAS TestNet**, with a **50% charge** on exit. Minimum vote: 1 GAS. One candidate per voter (`transferVote` to switch).
 
@@ -174,6 +175,7 @@ const walletClient = createWalletClient({ account, chain: neoxT4, transport: cus
 - [ ] Native token is **GAS**, 18 decimals. `msg.value` is GAS.
 - [ ] Fees: tip ≥ 20 gwei, max fee ≥ 40 gwei.
 - [ ] Finality: one block. Remove confirmation-count waits if you like.
+- [ ] Time: block intervals vary (≈ 8.9 s MainNet, ≈ 4.9 s T4, 5 s configured; G37). Convert any `block.number` period ("40,320 blocks = a week" on a 15 s chain) to `block.timestamp`.
 - [ ] Canonical Multicall3, Permit2, CreateX, CREATE2 deployer and EntryPoints v0.7/v0.9 are all deployed (§8, verified).
 - [ ] `block.coinbase` is the GovReward contract, not a validator.
 - [ ] EVM up to Osaka. Don't compile for Amsterdam.
