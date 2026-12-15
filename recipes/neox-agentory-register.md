@@ -71,7 +71,7 @@ For a T4 agent the managed object is on **NeoFS MainNet** (`rest.fs.neo.org`); t
 Then open `https://staging.agentory.xyz/agents/neox-t4/<agentId>`, or search staging by name. It was listed within minutes, with `active: false` and no services too.
 
 ## 7. Sweep the key, keep the file
-Send what's left back to the funder from a script that reads the key file (never print it), with a legacy transaction so nothing is left: `value = balance − 21000 × gasPrice`, `gasPrice` = current + 20 gwei. Keep `.agent-key` if you'll update the agent later: it owns the agent's NFT.
+Send what's left back to the funder from a script that reads the key file (never print it), with a legacy transaction so nothing is left: `value = balance − 21000 × gasPrice`, `gasPrice` = current + 20 gwei. An EIP-1559 send of `balance − 21000 × maxFeePerGas` would leave about 0.00042 GAS on the key that can never be sent (G192). Keep `.agent-key` if you'll update the agent later: it owns the agent's NFT.
 
 ## 8. The generated A2A server (G174)
 ```sh

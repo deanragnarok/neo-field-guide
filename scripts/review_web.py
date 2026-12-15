@@ -16,6 +16,9 @@ Rules:
   NEOX-NO-CHAINID    medium  a Neo X page sends transactions but never checks the chain ID (§6.1)
   NEOX-FEES          medium  a Neo X sender sets no tip, or `forge script --broadcast` without
                              --priority-gas-price (G7, G66) (§6.2)
+  EVM-SWEEP-DUST     low     a send meant to empty an EVM account with value = balance − gas × maxFeePerGas: an
+                             EIP-1559 tx pays less than its cap, so the difference stays behind as dust too small to
+                             send; use a legacy-type tx with an exact gasPrice (G192) (§6.5)
   SESSION-WALLET-UNCHECKED medium  onesig `deriveSessionWallet`/`deriveFromSignature` with no determinism check
                              (`assertDeterministic` or the `useSessionWallet` hook), or `verifyOnFirstDerive: false`
                              (G167) (§6.5)
@@ -190,6 +193,20 @@ def check_neox(path, rel: str, text: str, project_text: str):
                 yield Finding("NEOX-FEES", "medium", str(path), line_of(text, m.start()),
                               "`forge script --broadcast` without --priority-gas-price 20gwei --with-gas-price 40gwei: "
                               "Foundry picks a 1 wei tip on Neo X and the send is refused (G66).")
+
+
+SWEEP_1559 = re.compile(r"\bvalue[\"']?\s*[:=]\s*[^,}\n]*?-\s*[^,}\n]*?\b(?:maxFeePerGas|max_fee_per_gas)\b")
+
+
+def check_evm_sweep(path, text: str):
+    if path.suffix not in (".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".html", ".py"):
+        return
+    for m in SWEEP_1559.finditer(text):
+        yield Finding("EVM-SWEEP-DUST", "low", str(path), line_of(text, m.start()),
+                      "empties an account with value = balance − gas × maxFeePerGas: an EIP-1559 transaction pays less "
+                      "than its cap, so gas × (cap − price paid) stays behind (0.00042 GAS on T4), less than any "
+                      "transfer's fee. Send it as a legacy-type transaction (type: \"legacy\", gasPrice = next "
+                      "block's base fee + tip, value = balance − gas × gasPrice): the session wallet ends at 0 (G192).")
 
 
 CODE = (".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".html", ".vue", ".svelte")
@@ -585,6 +602,7 @@ def check(paths):
             if f.suffix in (".js", ".mjs", ".ts", ".tsx", ".jsx", ".html"):
                 yield from check_abort_on_fail(f, text)
             yield from check_neox(f, rel, text, project_text)
+            yield from check_evm_sweep(f, text)
             yield from check_agent_wallets(f, rel, text, project_text)
             yield from check_rpc_single(f, rel, text)
             yield from check_unknown_failed(f, rel, text)

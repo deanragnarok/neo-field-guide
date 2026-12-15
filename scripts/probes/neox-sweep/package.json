@@ -1,0 +1,6 @@
+{
+  "name": "neox-sweep-probe",
+  "private": true,
+  "type": "module",
+  "dependencies": { "viem": "2.58.10" }
+}

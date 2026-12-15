@@ -4,7 +4,10 @@
 //   • the network is in the app string ("… T4"), so a T4 session wallet is never the owner's MainNet one (G167);
 //   • first time on a device: assertDeterministic (two signatures) refuses smart-contract / non-RFC-6979 wallets;
 //   • only the ADDRESS is cached (to check later derivations); the key lives in memory until the tab closes;
-//   • payments from the session wallet are capped (MAX_PAY) and use Neo X fees (tip ≥ 20 gwei, G7).
+//   • payments from the session wallet are capped (MAX_PAY) and use Neo X fees (tip ≥ 20 gwei, G7);
+//   • "Return what's left" empties the session wallet back to the owner with a legacy-type transaction: its fee is
+//     exactly gas × gasPrice, so balance − fee leaves 0. An EIP-1559 send of balance − gas × maxFeePerGas leaves
+//     gas × (maxFeePerGas − price paid) behind, too little to ever send (G192).
 // Config by query string (defaults: Neo X T4): ?rpc=<url>&chainId=<id>&app=<name>
 import {
   deriveSessionWallet, assertDeterministic, NonDeterministicWalletError,
@@ -30,7 +33,13 @@ async function fees() {
   const [block, tip] = await Promise.all([pub.getBlock(), pub.request({ method: "eth_maxPriorityFeePerGas" }).then(BigInt)]);
   const maxPriorityFeePerGas = tip > MIN_TIP ? tip : MIN_TIP;
   const base = block.baseFeePerGas > MIN_TIP ? block.baseFeePerGas : MIN_TIP;
-  return { maxPriorityFeePerGas, maxFeePerGas: 2n * base + maxPriorityFeePerGas };
+  return { maxPriorityFeePerGas, maxFeePerGas: 2n * base + maxPriorityFeePerGas, base };
+}
+// One legacy gas price for a send that must empty the wallet: next block's highest possible base fee (+12.5 %)
+// plus the tip. The whole price is charged, so the fee is known before sending.
+async function sweepPrice() {
+  const f = await fees();
+  return f.base + f.base / 8n + f.maxPriorityFeePerGas;
 }
 function explain(e) {
   if (e instanceof NonDeterministicWalletError || e?.name === "NonDeterministicWalletError")
@@ -41,7 +50,7 @@ function explain(e) {
 async function showBalance() {
   $("session").textContent = session ? session.address : "–";
   $("balance").textContent = session ? `(${formatEther(await pub.getBalance({ address: session.address }))} GAS)` : "";
-  for (const id of ["fund", "pay", "forget"]) $(id).disabled = !session;
+  for (const id of ["fund", "pay", "sweep", "forget"]) $(id).disabled = !session;
 }
 
 $("connect").onclick = async () => {
@@ -75,7 +84,8 @@ $("fund").onclick = async () => {
   try {
     const wallet = createWalletClient({ account: owner, chain, transport: custom(provider) });
     status("Confirm the transfer in your wallet…");
-    const hash = await wallet.sendTransaction({ to: session.address, value: FUND, ...(await fees()) });
+    const { base, ...f } = await fees();
+    const hash = await wallet.sendTransaction({ to: session.address, value: FUND, ...f });
     await pub.waitForTransactionReceipt({ hash });
     await showBalance(); status(`Funded: ${hash}`);
   } catch (e) { status(explain(e), true); }
@@ -87,8 +97,28 @@ $("pay").onclick = async () => {
     if (!isAddress(to)) return status("Enter an address to pay.", true);
     if (amount <= 0n || amount > MAX_PAY) return status(`Pay between 0 and ${formatEther(MAX_PAY)} GAS from the session wallet.`, true);
     const wallet = createWalletClient({ account: session.account, chain, transport: http(RPC) });   // no popup
-    const hash = await wallet.sendTransaction({ to, value: amount, ...(await fees()) });
+    const { base, ...f } = await fees();
+    const hash = await wallet.sendTransaction({ to, value: amount, ...f });
     const rc = await pub.waitForTransactionReceipt({ hash });
     await showBalance(); status(rc.status === "success" ? `Paid: ${hash}` : `Failed: ${hash}`, rc.status !== "success");
+  } catch (e) { status(explain(e), true); }
+};
+
+$("sweep").onclick = async () => {
+  try {
+    const balance = await pub.getBalance({ address: session.address });
+    if (balance === 0n) return status("Nothing to return: the session wallet is empty.");
+    const [gas, gasPrice] = await Promise.all([
+      pub.estimateGas({ account: session.address, to: owner, value: 0n }),   // 21000 to a plain account
+      sweepPrice(),
+    ]);
+    const fee = gas * gasPrice;
+    if (balance <= fee) return status(`Nothing to return: ${formatEther(balance)} GAS is less than the ${formatEther(fee)} GAS fee.`);
+    const wallet = createWalletClient({ account: session.account, chain, transport: http(RPC) });   // no popup
+    status(`Returning ${formatEther(balance - fee)} GAS to ${owner} (fee ${formatEther(fee)} GAS)…`);
+    const hash = await wallet.sendTransaction({ to: owner, value: balance - fee, gas, gasPrice, type: "legacy" });
+    const rc = await pub.waitForTransactionReceipt({ hash });
+    await showBalance();
+    status(rc.status === "success" ? `Returned ${formatEther(balance - fee)} GAS: ${hash}` : `Failed: ${hash}`, rc.status !== "success");
   } catch (e) { status(explain(e), true); }
 };

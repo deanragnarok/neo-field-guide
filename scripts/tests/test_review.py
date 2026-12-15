@@ -327,6 +327,16 @@ class Pages(unittest.TestCase):
         self.assertEqual(run(review_web, {"test/e2e.mjs": sess}), [])
         self.assertEqual(run(review_web, {"web/app.js": "// traverseiterator is not used here\n"}), [])
 
+    def test_evm_sweep_dust_g192(self):
+        bad = "await w.sendTransaction({ to: owner, value: bal - 21000n * f.maxFeePerGas, maxFeePerGas: f.maxFeePerGas });\n"
+        self.assertEqual([x[0] for x in run(review_web, {"web/app.js": bad})], ["EVM-SWEEP-DUST"])
+        py = "tx = {'to': owner, 'value': bal - 21000 * max_fee_per_gas, 'maxFeePerGas': max_fee_per_gas}\n"
+        self.assertEqual(rules(run(review_web, {"sweep.py": py})), ["EVM-SWEEP-DUST"])
+        good = "await w.sendTransaction({ to: owner, value: bal - 21000n * gasPrice, gas: 21000n, gasPrice, type: \"legacy\" });\n"
+        self.assertEqual(run(review_web, {"web/app.js": good}), [])
+        pay = "await w.sendTransaction({ to, value: amount, maxFeePerGas: f.maxFeePerGas });\n"
+        self.assertEqual(run(review_web, {"web/app.js": pay}), [])
+
     def test_key_in_page(self):
         wif = "KxDgvEKzgSBPPfuVfw67oPQBSjidEiqTHURKSDL1R7yGaGYAeYnr"   # NeoGo's published test key (wallet1)
         r = run(review_web, {"web/app.js": f'const k = "{wif}";', "test/e2e.mjs": f'const k = "{wif}";'})
@@ -781,6 +791,48 @@ class Solidity(unittest.TestCase):
         self.assertIn("BRIDGE-MSG-CALLER", rules(run(review_n3, {"T.cs": n3})))
         n3_ok = n3.replace("{ Storage.Put", "{ ExecutionEngine.Assert(Runtime.CallingScriptHash == ExecutionManager); Storage.Put")
         self.assertNotIn("BRIDGE-MSG-CALLER", rules(run(review_n3, {"T.cs": n3_ok})))
+
+
+class SkippedFolders(unittest.TestCase):
+    """review.py skipped every folder named `lib` without a word, so wallet code in web/lib/ got no review."""
+    WIF = "KxDgvEKzgSBPPfuVfw67oPQBSjidEiqTHURKSDL1R7yGaGYAeYnr"   # NeoGo's published test key (wallet1)
+
+    def setUp(self):
+        import review_lib
+        self.lib = review_lib
+        review_lib.SKIPPED.clear()
+
+    def test_project_lib_is_reviewed(self):
+        for rel in ("src/lib/wallet.js", "web/lib/wallet.js", "lib/wallet.js"):
+            self.assertIn(("KEY-IN-PAGE", "high", rel, 1), run(review_web, {rel: f'const k = "{self.WIF}";'}), rel)
+
+    def test_foundry_lib_still_skipped(self):
+        bad = "pragma solidity ^0.8.24;\ncontract C { function f() external { selfdestruct(payable(msg.sender)); } }\n"
+        files = {"foundry.toml": "[profile.default]\n", "src/C.sol": "pragma solidity ^0.8.24;\ncontract C {}\n",
+                 "lib/forge-std/src/Test.sol": bad, "lib/forge-std/foundry.toml": "",
+                 "lib/forge-std/x.js": f'const k = "{self.WIF}";'}
+        self.assertEqual([f for f in run(review_web, files) if f[2].startswith("lib/")], [])
+        self.assertEqual([f for f in run(review_neox, files) if f[2].startswith("lib/")], [])
+        # lib/ of submodules with no foundry.toml beside it (contracts/ is the Foundry project one level down).
+        sub = {"contracts/lib/forge-std/.git": "gitdir: x\n", "contracts/lib/forge-std/x.js": f'const k = "{self.WIF}";'}
+        self.assertEqual(run(review_web, sub), [])
+
+    def test_not_reviewed_list(self):
+        import io
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            for rel in ("web/app.js", "dist/bundle.js", "dist/chunk.js", "node_modules/viem/index.js", "build/README.md",
+                        "foundry.toml", "lib/forge-std/src/Test.sol"):
+                (root / rel).parent.mkdir(parents=True, exist_ok=True)
+                (root / rel).write_text("")
+            out = io.StringIO()
+            self.lib.report(list(review.check([str(root)])), out=out)
+            text = out.getvalue()
+        self.assertIn("Not reviewed", text)
+        self.assertRegex(text, r"dist: 2 source files")
+        self.assertRegex(text, r"node_modules: 1 source file \(npm dependencies\)")
+        self.assertRegex(text, r"lib: 1 source file \(Foundry dependencies\)")
+        self.assertNotIn("build:", text)     # no source files in it: nothing to say
 
 
 class Templates(unittest.TestCase):

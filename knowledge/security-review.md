@@ -17,6 +17,8 @@ Every check below has three parts. **Look for** says what to find in the code. *
    - `review_sends.py`: payments to N3 contracts.
 
    Exit code 1 means there is a high or medium finding. A finding that is right on purpose gets a `review-ok: <RULE> <reason>` comment on its line; the reason is required. These checks find the flaws this knowledge base has actually hit, quickly. They don't prove a contract safe.
+
+   **Read the "Not reviewed" list.** The checkers skip dependency, build and hidden folders (`node_modules`, `vendor`, `bin`, `obj`, `out`, `build`, `dist`, `cache`, `broadcast`, `runs`, `fixtures`, `.venv`, dot-folders) and a `lib/` folder only when it is Foundry's dependencies (a `foundry.toml` beside it, or every subfolder is a git checkout or Foundry project). A `lib/` of your own (`web/lib/`, `src/lib/`) is reviewed. Each skipped folder that holds source files is listed with its file count. If one of them is code that ships (a hand-written `vendor/` file, a `build/` folder that is the deployed site), review it too by passing it as a path: `python3 scripts/review.py <project> <project>/build/site`. Findings inside minified third-party bundles are usually false matches; check before acting.
 2. **C# only: compiler pass.** Run `dotnet tool run nccs <project>.csproj --security-analysis`. It prints `[SECURITY]` lines to stdout and doesn't change the exit code.
    - **Expect noise.** It reports read-only natives (Ledger, CryptoLib) before a storage write as reentrancy; only pure StdLib calls are exempt. `GAS`/`NEO` transfer and `ContractManagement` reports are real.
    - **Ignore its `CheckWitness` advice for callbacks.** nccs 3.11.3 tells correctly guarded `onNEP17Payment`/`onNEP11Payment`/`onOracleResponse` to add `CheckWitness`, which is wrong (G74). Builds from `master-n3` (PR #2452, 2026-12-08; PR #2460, 2026-12-09) check those three, and an oracle callback under any constant name passed to `Oracle.Request`, for a caller check instead (G158). Not in a release yet.
@@ -392,10 +394,12 @@ Severity used here:
   - The signature or the derived key sent anywhere (a server, logs, analytics). The signature *is* the key (onesig SPEC §6).
   - `useSessionWallet` without a `storage` option: the hook keeps the private key in `localStorage` (G175). Prefer `storage: null` or an address-only cache.
   - More than pocket change in the session wallet, and no spend ceiling enforced in the code that pays (no wallet popup asks the user).
+  - No way to return the session wallet's balance to the owner, or a "return what's left" sent as EIP-1559 with `value = balance − gas × maxFeePerGas`: it leaves `gas × (cap − price paid)` stranded (G192). Same for agent wallets and throwaway deploy keys.
   - The onesig message shown anywhere but the app itself, or a clone of another app's message.
 - **Why:** anyone who gets the owner to sign that exact message, on any site, can derive and drain the session wallet; a non-deterministic signer silently gets a different wallet next time and strands the funds; there is no on-chain revocation.
 - **Test:**
-  - Rules `SESSION-WALLET-UNCHECKED`, `SESSION-KEY-STORED`.
+  - Rules `SESSION-WALLET-UNCHECKED`, `SESSION-KEY-STORED`, `EVM-SWEEP-DUST`.
+  - After "return what's left", the session wallet's balance is exactly 0 (`page/test/e2e.mjs`).
   - A unit test with a random-nonce signer must end in `NonDeterministicWalletError` (`scripts/probes/onesig/onesig-run.mjs` and `page/test/e2e.mjs` show how to make one).
   - In a page: after setup, `localStorage` holds no 64-hex-digit value (`page/test/e2e.mjs`).
   - Re-derive on a second device or a cleared cache and compare addresses before funding.
@@ -553,6 +557,7 @@ The three Neo X templates pass the automated checks and have only owner powers t
 | NEOX-NO-CHAINID, NEOX-FEES | medium | `review_web.py` | §6.1, §6.2 |
 | SESSION-WALLET-UNCHECKED | medium | `review_web.py` | §6.5 |
 | SESSION-KEY-STORED | medium | `review_web.py` | §6.5 |
+| EVM-SWEEP-DUST | low | `review_web.py` (emptying an account with an EIP-1559 send of `balance − gas × maxFeePerGas`, G192) | §6.5 |
 | X402-NO-CAP | medium | `review_web.py` | §6.6 |
 | AGENT-PLACEHOLDER-ENDPOINT | medium | `review_web.py` (`YOUR_PUBLIC_HOST` and example domains, G173) | §6.7 |
 | WALLET-ON-SHARED-ORIGIN | high (info for marked TestNet demos) | `review_web.py` (wallet connections, and pages that keep keys in the origin: Meshline, onesig) | §8.5 |
@@ -575,6 +580,6 @@ The three Neo X templates pass the automated checks and have only owner powers t
 
 Tests: `python3 scripts/tests/test_review.py`. It has a flawed and a fixed snippet for each rule, and a gate that fails if any template has an unsilenced high or medium finding.
 
-Every template passes `python3 scripts/review.py templates` (no unsilenced high or medium finding), checked 2026-12-09.
+Every template passes `python3 scripts/review.py templates` (no unsilenced high or medium finding), checked 2026-12-16.
 
 Deliberate cases are marked `review-ok`: a G66 refusal test, test inputs that use the reversed NeoFS hash on purpose, and the ERC-8004 template's `agent.example` stand-in, used only on a local Anvil fork. The test probes under `scripts/probes/` are throwaway contracts and are not reviewed as templates.

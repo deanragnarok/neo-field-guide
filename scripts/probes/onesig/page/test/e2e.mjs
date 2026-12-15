@@ -1,6 +1,7 @@
 // End-to-end test of ../index.html in headless Chromium on Anvil, with a stand-in EIP-1193 wallet (no extension).
 // The wallet forwards personal_sign and eth_sendTransaction to Anvil, which signs for its own dev accounts (no keys
 // here); it can be told to cancel (4001) or to sign with a random nonce like a smart-contract wallet.
+// "Return what's left" must leave the session wallet at exactly 0.
 //   npm run vendor && node e2e.mjs [anvil port, default 18646]
 import http from "node:http";
 import fs from "node:fs/promises";
@@ -109,6 +110,23 @@ try {
   check(payTx.from.toLowerCase() === expected.address.toLowerCase() && payTx.maxPriorityFeePerGas >= 20_000_000_000n, "sent from the session wallet with tip ≥ 20 gwei");
   await page.fill("#amount", "0.5"); await page.click("#pay"); await waitStatus(/between/);
   check(true, "a payment above the 0.01 GAS cap is refused by the page");
+
+  console.log("== return what's left: a legacy send empties the session wallet to 0 (G192)");
+  const left = await pub.getBalance({ address: expected.address });
+  const ownerBefore = await pub.getBalance({ address: OWNER });
+  const sendsBeforeSweep = W.sends.length;
+  await page.click("#sweep"); await waitStatus(/Returned|Failed|rror|Nothing/);
+  const sweepHash = (await statusText()).match(/0x[0-9a-f]{64}/)?.[0];
+  check(/Returned/.test(await statusText()) && W.sends.length === sendsBeforeSweep, "returned with no wallet popup", sweepHash);
+  const sweepTx = await pub.getTransaction({ hash: sweepHash });
+  const sweepRc = await pub.getTransactionReceipt({ hash: sweepHash });
+  check(sweepTx.type === "legacy" && sweepTx.to.toLowerCase() === OWNER.toLowerCase(), "a legacy-type transaction to the owner", sweepTx.type);
+  check((await pub.getBalance({ address: expected.address })) === 0n, "session wallet balance is exactly 0 afterwards");
+  check((await pub.getBalance({ address: OWNER })) - ownerBefore === left - sweepRc.gasUsed * sweepRc.effectiveGasPrice,
+        "the owner got the balance minus the fee", `${left} − ${sweepRc.gasUsed} × ${sweepRc.effectiveGasPrice}`);
+  check(sweepTx.gasPrice >= 40_000_000_000n, "gas price ≥ 40 gwei (Neo X legacy minimum, G7)", `${sweepTx.gasPrice}`);
+  await page.click("#sweep"); await waitStatus(/Nothing to return/);
+  check(true, "an empty session wallet: 'Nothing to return', no transaction");
 
   console.log("== cancel, then a non-deterministic wallet");
   await page.click("#forget"); W.mode = "cancel";

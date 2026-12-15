@@ -145,13 +145,14 @@ if (process.env.T4 === "1") {
   // re-derive from scratch on a "new device": same wallet, same balance
   const fresh = await deriveSessionWallet({ ...params, signMessage: ownerSign });
   check("T4: a fresh derivation finds the same funded wallet", fresh.address === sw.address);
-  // sweep back to the owner (legacy gas price so nothing is left but nothing overpays)
+  // sweep back to the owner as a legacy tx: it pays exactly gas × gasPrice, so nothing is left (G192)
   const bal = await pub.getBalance({ address: sw.address });
   const gasPrice = (await pub.getGasPrice()) + 20_000_000_000n;
   const sweep = await w.sendTransaction({ to: owner, value: bal - 21000n * gasPrice, gas: 21000n, gasPrice, type: "legacy" });
   await pub.waitForTransactionReceipt({ hash: sweep });
   const left = await pub.getBalance({ address: sw.address });
   console.log(`T4 sweep back to owner: ${sweep}; left in session wallet: ${formatEther(left)} GAS`);
+  check("T4: the legacy sweep leaves the session wallet at exactly 0 (G192)", left === 0n, `${formatEther(left)} GAS`);
   const ownerEnd = await pub.getBalance({ address: owner });
   console.log(`T4 owner net: ${formatEther(ownerEnd - ownerStart)} GAS (payment ${PAY} to payee + gas)`);
 }

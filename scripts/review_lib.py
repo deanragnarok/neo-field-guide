@@ -12,14 +12,24 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import os
 import pathlib
 import re
 import sys
 
 SEVERITIES = ("high", "medium", "low", "info")
-SKIP_DIRS = {".git", "node_modules", "lib", "bin", "obj", "out", "build", "cache", "dist", "vendor",
+SKIP_DIRS = {".git", "node_modules", "bin", "obj", "out", "build", "cache", "dist", "vendor",
              ".gradle", "__pycache__", ".venv", "venv", "broadcast", "runs", "fixtures"}
+# Files counted for the "not reviewed" list: a skipped folder holding any of these is named in the report.
+SOURCE_EXTS = {".cs", ".go", ".py", ".java", ".sol", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".html",
+               ".vue", ".svelte", ".sh"}
+SKIP_LABELS = {"node_modules": "npm dependencies", "vendor": "vendored dependencies", "bin": ".NET/Java build output",
+               "obj": ".NET build output", "__pycache__": "Python cache", ".venv": "Python environment",
+               "venv": "Python environment", "broadcast": "Foundry broadcast logs", "runs": "run output",
+               "fixtures": "test fixtures"}
 GUIDE = "knowledge/security-review.md"
+# Skipped folders that hold source files, {path: (reason, file count)}; report() prints them.
+SKIPPED: dict = {}
 
 
 @dataclasses.dataclass
@@ -36,22 +46,70 @@ class Finding:
         return f"{self.path}:{self.line}: {self.severity.upper()} {self.rule}: {self.message}{sup}"
 
 
+def is_foundry_lib(d: pathlib.Path) -> bool:
+    """A `lib` folder is Foundry's dependencies when a foundry.toml sits beside it, or its subfolders are git
+    checkouts (submodules) or Foundry projects themselves. Any other `lib` (web/lib, src/lib) is project code."""
+    if (d.parent / "foundry.toml").is_file():
+        return True
+    subs = [s for s in d.iterdir() if s.is_dir()] if d.is_dir() else []
+    return bool(subs) and all((s / ".git").exists() or (s / "foundry.toml").is_file() for s in subs)
+
+
+def skip_reason(d: pathlib.Path, skip_dirs=SKIP_DIRS):
+    """Why a folder isn't reviewed, or None if it is."""
+    name = d.name
+    if name == "lib":
+        return "Foundry dependencies" if is_foundry_lib(d) else None
+    if name in skip_dirs:
+        return SKIP_LABELS.get(name, "build output")
+    if name.startswith(".") and name != ".config":
+        return "hidden folder"
+    return None
+
+
+def count_sources(d: pathlib.Path) -> int:
+    n = 0
+    for _dp, _dn, fns in os.walk(d):
+        n += sum(1 for f in fns if os.path.splitext(f)[1] in SOURCE_EXTS)
+    return n
+
+
 def iter_files(roots, exts, skip_dirs=SKIP_DIRS):
-    """Files under the given paths with one of the extensions, skipping dependency and build folders."""
+    """Files under the given paths with one of the extensions, skipping dependency and build folders.
+    Every skipped folder that holds source files is recorded in SKIPPED, so the report names it."""
     for root in roots:
         root = pathlib.Path(root)
         if root.is_file():
             if root.suffix in exts or root.name in exts:
                 yield root
             continue
-        for p in sorted(root.rglob("*")):
-            if not p.is_file():
-                continue
-            rel = p.relative_to(root).parts[:-1]
-            if any(part in skip_dirs or part.startswith(".") and part not in (".config",) for part in rel):
-                continue
-            if p.suffix in exts or p.name in exts:
-                yield p
+        for dirpath, dirnames, filenames in os.walk(root):
+            dp = pathlib.Path(dirpath)
+            keep = []
+            for dn in sorted(dirnames):
+                sub = dp / dn
+                why = skip_reason(sub, skip_dirs)
+                if why is None:
+                    keep.append(dn)
+                elif dn != ".git" and str(sub) not in SKIPPED:
+                    n = count_sources(sub)
+                    if n:
+                        SKIPPED[str(sub)] = (why, n)
+            dirnames[:] = keep
+            for fn in sorted(filenames):
+                p = dp / fn
+                if p.suffix in exts or fn in exts:
+                    yield p
+
+
+def skipped_text() -> str:
+    """The "not reviewed" list: every skipped folder holding source files, with its file count."""
+    if not SKIPPED:
+        return ""
+    lines = ["Not reviewed (skipped folders that hold source files; pass one as a path to review it):"]
+    for path, (why, n) in sorted(SKIPPED.items()):
+        lines.append(f"  {path}: {n} source file{'s' if n != 1 else ''} ({why})")
+    return "\n".join(lines) + "\n"
 
 
 def read(path) -> str:
@@ -147,11 +205,13 @@ def report(findings, as_json=False, show_all=False, out=sys.stdout) -> int:
     if as_json:
         json.dump([dataclasses.asdict(f) for f in shown], out, indent=1)
         out.write("\n")
+        sys.stderr.write(skipped_text())
     else:
         for f in shown:
             out.write(f.text() + "\n")
         live = [f for f in findings if not f.suppressed]
         counts = {s: sum(1 for f in live if f.severity == s) for s in SEVERITIES}
+        out.write(skipped_text())
         out.write(f"{len(live)} findings ({', '.join(f'{v} {k}' for k, v in counts.items())}); "
                   f"{len(findings) - len(live)} silenced with review-ok. Guide: {GUIDE}\n")
     return 1 if any(f.severity in ("high", "medium") and not f.suppressed for f in findings) else 0

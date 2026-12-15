@@ -7,7 +7,8 @@
 #   funds the session wallet from the owner on T4, pays PAY GAS to PAYEE, re-derives, and sweeps the rest back.
 #   scripts/probes/onesig/page/: a static page (any EIP-1193 wallet) driven in headless Chromium on Anvil with a
 #   stand-in wallet: two signatures the first time, one after, address-only cache, fund, capped payment with no
-#   popup, cancel, a random-nonce wallet refused.
+#   popup, "Return what's left" (legacy send, session wallet ends at exactly 0: G192), cancel, a random-nonce
+#   wallet refused.
 #
 #   OWNER=<keystore> PAYEE=<keystore or 0x…> [T4=1 FUND=0.02 PAY=0.005] bash scripts/verify_onesig_t4.sh
 #
