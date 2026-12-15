@@ -766,6 +766,22 @@ class Solidity(unittest.TestCase):
         self.assertNotIn("SOL-BLOCK-PERIOD", rules(run(review_neox, {"src/H.sol": hashed})))
         self.assertEqual(run(review_neox, {"src/N.sol": "pragma solidity ^0.8.31;\ncontract N { uint256 public b = block.number; }"}), [])
 
+    def test_zero_elapsed_g37(self):
+        bad = """pragma solidity ^0.8.31;
+            contract Z {
+                uint256 public last; uint256 public rate;
+                function poke(uint256 amt) external {
+                    uint256 elapsed = block.timestamp - last;
+                    rate = amt / elapsed;
+                    last = block.timestamp;
+                }
+            }"""
+        self.assertIn("SOL-ZERO-ELAPSED", rules(run(review_neox, {"src/Z.sol": bad})))
+        direct = bad.replace("amt / elapsed", "amt / (block.timestamp - last)")
+        self.assertIn("SOL-ZERO-ELAPSED", rules(run(review_neox, {"src/Z.sol": direct})))
+        good = bad.replace("rate = amt / elapsed;", "if (elapsed == 0) return; rate = amt / elapsed;")
+        self.assertNotIn("SOL-ZERO-ELAPSED", rules(run(review_neox, {"src/Z.sol": good})))
+
     def test_evm_version_and_pragma(self):
         self.assertEqual(rules(run(review_neox, {"foundry.toml": "[profile.default]\nevm_version = 'amsterdam'\n"})), ["SOL-EVM-VERSION"])
         self.assertEqual(run(review_neox, {"foundry.toml": "[profile.default]\nevm_version = 'osaka'\n"}), [])

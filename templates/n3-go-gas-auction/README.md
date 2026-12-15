@@ -33,6 +33,8 @@ Expected: a 1310-byte NEF; `TestStart`, `TestFakePaymentRefused`, `TestBiddingRe
 
 **Time in neotest (G122):** every neotest block is stamped 1 ms after the previous one, so an auction never ends on its own in a test. `advance()` in `tests/auction_test.go` adds an empty block with a later timestamp (`NewUnsignedBlock`, bump `Timestamp`, `SignBlock`, `Chain.AddBlock`). `runtime.GetTime()` in a transaction is the timestamp of the block that contains it.
 
+**Time on a real chain (G193):** that timestamp is the consensus primary's clock: it can lag real time by the gap since the previous block and run up to 8 block times (24 s) ahead. So the end is fuzzy by seconds: a bid sent just after the end by the clock can still land, and `finish` can succeed a little early. A page, keeper or agent that calls `finish` (or acts on the result) waits for a block stamped at or past `endTime` (`getblockheader` → `time`), not for its own clock.
+
 ## Run on a local chain
 ```bash
 bash scripts/verify_go_auction.sh

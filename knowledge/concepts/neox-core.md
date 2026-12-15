@@ -61,7 +61,7 @@ Neo X-specific block-based forks (dBFT internals): `NeoXDKG` (MainNet #3,623,040
 ## 4. Finality and consensus
 - **dBFT: 7 consensus nodes, one-block finality.** No reorgs, so a tx in a block is final. You don't need to wait N confirmations.
 - No uncles (`eth_getUncle*` return null/0) and `eth_hashrate` is 0.
-- **Block timestamp** (from source, `bane-labs/go-ethereum` v0.7.0 `consensus/dbft/dbft.go`, read 2026-12-14, not run-verified): the primary's clock in seconds when it proposes; nodes accept it if it is ≥ the parent's (equal is allowed) and not ahead of their own clock. Use it for periods, with a block or two of margin (G37).
+- **Block timestamp** (from source, `bane-labs/go-ethereum` v0.7.0 `consensus/dbft/dbft.go`, read 2026-12-14, not run-verified): the primary's clock in seconds when it proposes; nodes accept it if it is ≥ the parent's (equal is allowed) and not ahead of their own clock. Use it for periods; off-chain code acts on a block stamped at or past a deadline, never on wall clock, and handles two blocks with the same timestamp (G37; N3: G193).
 - Consensus nodes are elected by **GAS holders** voting in the Governance contract. The top 7 by votes each **epoch = 60,480 blocks**. Standby validators fill in when there aren't enough candidates.
 - Candidate registration deposit: **1,000 GAS MainNet / 20,000 GAS TestNet**, with a **50% charge** on exit. Minimum vote: 1 GAS. One candidate per voter (`transferVote` to switch).
 

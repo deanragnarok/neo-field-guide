@@ -1,0 +1,18 @@
+[package]
+name = "neorust-probe"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+neo3 = "=7.1.1"
+tokio = { version = "1", features = ["full"] }
+serde_json = "1"
+
+[[bin]]
+name = "neorust-probe"
+path = "src/main.rs"
+
+[[bin]]
+name = "cache"
+path = "src/cache_probe.rs"

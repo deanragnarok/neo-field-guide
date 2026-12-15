@@ -34,7 +34,7 @@ Every request gets a new JSON-RPC `id`. Some public endpoints cache responses by
 |---|---|---|
 | Neo-Express 3.11.3 (local) | `session` + iterator `id` | pages correctly |
 | `seed1t5.neo.org:20332` (TestNet), `seed1.neo.org:10332` (MainNet) (neo-cli 3.11.3 / 3.10.2) | `session` + iterator `id` | pages correctly |
-| `mainnet1.neo.coz.io`, `testnet1.neo.coz.io` (NeoGo 0.124.0; `testnet1` had sessions off 2026-12-10, on again 2026-12-13) | `session` + iterator `id` | pages correctly **only with a fresh request `id` per call**; an identical request within ~2 s gets the cached first page (G70) |
+| `mainnet1.neo.coz.io`, `testnet1.neo.coz.io` (NeoGo 0.124.0; `testnet1`: sessions off 2026-12-10, on 2026-12-13, off again 2026-12-16) | `session` + iterator `id` | pages correctly **only with a fresh request `id` per call**; an identical request within ~2 s gets the cached first page (G70) |
 | `testnet2.neo.coz.io`, `mainnet2.neo.coz.io`, `rpc.t5.n3.nspcc.ru:20331`, `rpc10.n3.nspcc.ru:10331` (NeoGo 0.124.0) | no session; first 100 items inline under `"iterator"`, `"truncated": true` when there are more | `-601 Sessions disabled` |
 | NeoGo privnet with `SessionExpansionEnabled: true` (local) | first 100 items inline under `"iterator"` **plus** `session` + `id` for the rest | pages correctly |
 

@@ -12,9 +12,9 @@ Each entry: **Gotcha** (symptom and cause) → **Fix** → **Confirmed** (how an
 ## Area files
 | File | Read when the task involves | Gotchas |
 |---|---|---|
-| [`gotchas/n3-protocol.md`](gotchas/n3-protocol.md) | any N3 transaction, fee or address work; voting, claiming, candidates | G11, G13, G17, G65, G71, G127, G150, G151 |
+| [`gotchas/n3-protocol.md`](gotchas/n3-protocol.md) | any N3 transaction, fee or address work; voting, claiming, candidates; deadlines and `Runtime.Time` | G11, G13, G17, G65, G71, G127, G150, G151, G193 |
 | [`gotchas/n3-hardforks.md`](gotchas/n3-hardforks.md) | local chains, gas figures, Huyao features (TemporaryStorage, `strLen`), anything that must behave like MainNet | G87, G89, G90, G98, G100 |
-| [`gotchas/n3-nodes-rpc.md`](gotchas/n3-nodes-rpc.md) | running a node, Neo-Express or Neo-WorkNet, NeoDebug, building neo-cli, calling public RPC nodes, indexing events | G2, G10, G23, G172, G70, G86, G91, G93, G111, G118, G128, G131, G142, G143, G149, G152, G160, G181, G185, G186, G190, G191 |
+| [`gotchas/n3-nodes-rpc.md`](gotchas/n3-nodes-rpc.md) | running a node, Neo-Express or Neo-WorkNet, NeoDebug, building neo-cli, calling public RPC nodes, indexing events | G2, G10, G23, G172, G70, G86, G91, G93, G111, G118, G128, G131, G142, G143, G149, G152, G160, G181, G185, G186, G190, G191, G195 |
 | [`gotchas/csharp.md`](gotchas/csharp.md) | any C# contract (the default N3 language) | G3, G19, G20, G21, G22, G25, G26, G27, G28, G29, G34, G61, G68, G105, G126, G156, G158, G159, G164 |
 | [`gotchas/tokens.md`](gotchas/tokens.md) | any token or NFT contract or client | G31, G32, G33, G67, G130, G187, G189 |
 | [`gotchas/go.md`](gotchas/go.md) | NeoGo contracts, NeoGo SDK clients, the `neo-go` CLI (deploying/calling from scripts) | G51, G52, G53, G62, G88, G95, G112, G122, G133, G141, G183 |
@@ -28,6 +28,7 @@ Each entry: **Gotcha** (symptom and cause) → **Fix** → **Confirmed** (how an
 | [`gotchas/bridge.md`](gotchas/bridge.md) | bridge deposits, withdrawals, claims, the token/message bridges, the local bridge devnet | G43, G44, G45, G46, G57, G73, G107, G113, G114, G115, G116, G117, G134 |
 | [`gotchas/meshline.md`](gotchas/meshline.md) | Meshline: encrypted chat, groups or channels on N3 identities, its SDKs or registry | G153, G154, G155, G157, G166 |
 | [`gotchas/game-engines.md`](gotchas/game-engines.md) | a game client (Godot C# or GDScript, other .NET game runtimes) talking to N3 or Neo X | G162, G163 |
+| [`gotchas/rust.md`](gotchas/rust.md) | a Rust client for N3 (the NeoRust SDK, crate `neo3`) | G194 |
 
 ## Adding or changing a gotcha
 - **Never renumber or delete** an entry; mark it fixed or superseded in its text. Moving an entry between files is fine if the index is updated.

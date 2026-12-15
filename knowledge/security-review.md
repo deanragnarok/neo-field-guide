@@ -202,7 +202,8 @@ Severity used here:
 ### 3.1 Block time
 - **Look for:** deadlines, cooldowns and auctions based on `Runtime.Time` / `runtime.GetTime()`.
 - **Why:**
-  - It's the block timestamp in **milliseconds**, set by the dBFT primary within limits, and the same for every tx in the block.
+  - It's the block timestamp in **milliseconds**, set by the dBFT primary within limits, and the same for every tx in the block. It can lag real time by the gap since the parent and run up to 8 block times (24 s) ahead (G193).
+  - Off-chain code (page, keeper, agent) that reveals a secret or settles at a deadline by wall clock lets late actions in with an earlier stamp: it must wait for a block stamped ≥ the deadline (G193).
   - Fine for minutes, not seconds; never for entropy.
   - The devpack docs mix seconds into several examples (G159).
 - **Test:**
@@ -434,7 +435,7 @@ Run `python3 scripts/review_neox.py <project>` first. Then check:
 | 7.1 Access control | every state-changing function has `onlyOwner`/roles or is meant to be public; no `tx.origin` auth | SWC-105/106/115, OWASP SC01 | forge test with `vm.prank(other)` + `expectRevert` (`Guestbook.t.sol`) |
 | 7.2 Reentrancy | state written after `.call{value:}` or a token callback (`_safeMint` → `onERC721Received`) | SWC-107, OWASP SC08; `GasPunks.mint` updates `totalSupply` before `_safeMint` | a re-entering mock receiver |
 | 7.3 Payouts | `.transfer`/`.send` (2300 gas: smart-contract wallets fail); low-level call result unchecked; push payouts in loops | SWC-104, SWC-113 | pay a contract wallet in a test; pull pattern (`withdraw`) |
-| 7.4 Randomness and time | `block.timestamp`/`prevrandao`/`blockhash` as entropy; tight time windows; periods counted in `block.number`; a period end that nobody is able or expected to trigger | SWC-120, SWC-116; the dBFT primary proposes the block and stamps it with its own clock (≥ parent, never ahead; Neo X blocks ≈ 9 s on MainNet, G37); `SOL-BLOCK-PERIOD` | commit-reveal or VRF; time edges with `vm.warp` (at, 1 s before, 1 s after); `settle` callable by anyone after the deadline |
+| 7.4 Randomness and time | `block.timestamp`/`prevrandao`/`blockhash` as entropy; tight time windows; periods counted in `block.number`; a period end that nobody is able or expected to trigger | SWC-120, SWC-116; the dBFT primary proposes the block and stamps it with its own clock (≥ parent, equal allowed, never ahead, can lag by the gap since the parent; Neo X blocks ≈ 9 s on MainNet, G37); off-chain code (page, keeper, agent) that reveals or settles by wall clock at a deadline lets late actions in with an earlier stamp; `x / (block.timestamp - last)` with `elapsed == 0`; `SOL-BLOCK-PERIOD`, `SOL-ZERO-ELAPSED` | commit-reveal or VRF; time edges with `vm.warp` (at, 1 s before, 1 s after, same second twice); `settle` callable by anyone after the deadline; off-chain actors wait for a block stamped ≥ the deadline |
 | 7.5 Signatures | raw `ecrecover`, no chain ID / contract / nonce in the signed data, high-s accepted | SWC-117/121, EIP-712; chain IDs 47763 / 12227332 | replay the same signature twice and on another chain ID |
 | 7.6 Upgrades and delegatecall | proxies with storage collisions, unprotected initializers, `delegatecall` to user input, `selfdestruct` as a kill switch (EIP-6780) | SWC-112, ERC-1967/7201, OWASP SC10 | initializer callable once; implementation `_disableInitializers()` |
 | 7.7 Owner powers | `setBaseURI`, `setMinTip`, `withdraw`, `mint`; `renounceOwnership` locking funds | same as §1.3 | list them to users; multisig owner |
@@ -511,7 +512,7 @@ The three Neo X templates pass the automated checks and have only owner powers t
 
 ## 10. Sources (checked 2026-12-10)
 - **This knowledge base:**
-  - Gotchas G6, G7, G12, G18, G19, G21, G30, G33, G37, G41, G42, G43, G44, G55, G66, G71, G72, G73, G74, G77, G83, G90, G103, G108, G111, G112, G113, G115, G122, G123, G125, G126, G127, G128, G129, G132, G136, G141, G142, G143, G145, G146, G147, G151, G158, G159, G165, G167, G169, G170, G171, G172, G173, G175, G176, G177, G178, G180, G181, G182, G183, G184, G185, G186
+  - Gotchas G6, G7, G12, G18, G19, G21, G30, G33, G37, G41, G42, G43, G44, G55, G66, G71, G72, G73, G74, G77, G83, G90, G103, G108, G111, G112, G113, G115, G122, G123, G125, G126, G127, G128, G129, G132, G136, G141, G142, G143, G145, G146, G147, G151, G158, G159, G165, G167, G169, G170, G171, G172, G173, G175, G176, G177, G178, G180, G181, G182, G183, G184, G185, G186, G187, G189, G192, G193
   - `token-standards.md` §7.
   - `csharp-contracts.md` §8.
 - **devpack v3.11.3** (`neo-project/neo-devpack-dotnet` tag `v3.11.3`, commit `9cc6a85`; the fixes on `master-n3` were checked at `df72862d` on 2026-12-09 and `ad3100b1` on 2026-12-10, G158/G159):
@@ -575,7 +576,7 @@ The three Neo X templates pass the automated checks and have only owner powers t
 | BRIDGE-TO-BYTE-ORDER | high | `review_web.py` (bridge `_to` from base58 bytes or the big-endian line, G73) | §6.4 |
 | BRIDGE-MSG-CALLER | medium | `review_neox.py`, `review_n3.py` (a message-bridge target with no ExecutionManager caller check, G113) | §6.4 |
 | NEOFS-NO-CONTENT-TYPE / NEOFS-CLEANUP-UNSCOPED / NEOFS-OPEN-DELETE | low / medium / medium | `review_web.py` (G176, G180/G178, G108) | §8.1 |
-| SOL-* (13 rules) | high … info | `review_neox.py` | §7 |
+| SOL-* (14 rules) | high … info | `review_neox.py` | §7 |
 | FORGE-ARGS-NOT-LAST | high | `review_sends.py` (a flag after `--constructor-args` in a `forge create` command becomes a constructor argument, G184) | §7 |
 
 Tests: `python3 scripts/tests/test_review.py`. It has a flawed and a fixed snippet for each rule, and a gate that fails if any template has an unsilenced high or medium finding.

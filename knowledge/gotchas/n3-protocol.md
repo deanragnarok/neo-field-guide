@@ -70,3 +70,20 @@ Each entry: **Gotcha** (symptom and cause) → **Fix** → **Confirmed** (how an
 
 **Confirmed:** test runs on a NeoGo v0.124.0 privnet, 2026-12-07 (`verify_holder_actions.sh` §5): all three cases HALT `false`.
 
+
+<a id="g193"></a>
+### G193 · N3 block time / deadlines
+**Gotcha:** **`Runtime.Time` is the primary's clock, and it can be wrong in both directions.** The dBFT primary stamps the block (ms) when it proposes it: `max(now, parent + 1)`. Nodes only require the timestamp to be **greater than the parent's** (at least +1 ms; equal is refused, unlike Neo X, G37). C# consensus nodes also refuse a proposal more than **8 block times** ahead of their own clock (24 s at the live 3 s block time, G11); NeoGo's consensus checks only "greater than the parent". So:
+- **Behind:** a block made *after* a deadline in real time can carry a timestamp from *before* it (as low as parent + 1 ms). The lag is the gap since the parent, which after a stall or view changes can be far more than one block.
+- **Ahead:** a block made before a deadline can carry a timestamp past it (up to ~24 s), so "after the deadline" actions (settle, refund, start of a reveal phase) can happen early.
+- The primary also chooses which transactions go in the block. A margin inside the contract doesn't bound either case.
+
+The money risk is **off-chain**: a dApp, keeper or agent that reveals a secret, publishes a price or settles "at the deadline" by its own wall clock hands that information to anyone (the primary included) who can still get a transaction into a block stamped before the deadline: a bid after the auction "ended", a commit after the reveal began.
+
+**Fix:**
+- **Off-chain actors act on chain time only:** wait for a block with `timestamp ≥ deadline` (N3 has one-block finality), then reveal, settle or publish. Every later block is stamped later still, so nothing stamped before the deadline can follow it. Read it with `getblockheader <height> true` → `time` (ms), or the block that held your own tx.
+- **Pages:** show the on-chain deadline and the latest block's time; a wall-clock countdown is a hint, never the signal to act.
+- **Contracts:** periods in `Runtime.Time` (ms), never block counts; accept that the boundary is fuzzy by a few seconds either way, so nothing valuable depends on which side of one second an action lands. Commit-reveal: the reveal phase starts at a timestamp, and revealers wait for a block past it as above. Randomness is G127/G164.
+- Same point for Neo X in G37 (there a timestamp can't run ahead, but can be equal to the parent's).
+
+**Confirmed:** **from source, not run-verified** (read 2026-12-16): neo-node v3.11.3 `plugins/DBFTPlugin/Consensus/ConsensusContext.MakePayload.cs` (`Block.Header.Timestamp = Math.Max(UtcNow, PrevHeader.Timestamp + 1)`), `ConsensusService.OnMessage.cs` (`OnPrepareRequestReceived` refuses `Timestamp <= PrevHeader.Timestamp` or `> UtcNow + 8 × TimePerBlock`); neo v3.11.3 `Header.Verify` (`prev.Timestamp >= Timestamp` → invalid; no upper bound when syncing); NeoGo v0.124.0 `pkg/consensus/consensus.go` `verifyBlock` ("proposed block has small timestamp", no upper bound) and `pkg/core/blockchain.go` (`ErrHdrInvalidTimestamp`). Lead: the 2026-12-15 review of G37.

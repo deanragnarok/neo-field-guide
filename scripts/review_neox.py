@@ -18,6 +18,8 @@ version. Rules (SWC ids where there is one):
   SOL-TIMESTAMP          info    block.timestamp: dBFT primary sets it; fine for minutes, not seconds (SWC-116)
   SOL-BLOCK-PERIOD       low     a period counted in block.number: Neo X block time varies (≈ 8.9 s MainNet, ≈ 4.9 s
                                  T4, 5 s configured; G37), so N blocks is not a fixed duration
+  SOL-ZERO-ELAPSED       low     division by a block.timestamp difference: two Neo X blocks can share a timestamp
+                                 (G37), so the difference can be 0 and the call reverts
   SOL-OWNER-POWERS       info    owner-only functions: list them for users (what can the owner change or take?)
   BRIDGE-MSG-CALLER      medium  a message-bridge target (mentions the ExecutionManager, executingNonce or
                                  getEvmMessage) with no line comparing msg.sender to the ExecutionManager (G113)
@@ -30,6 +32,21 @@ from review_lib import Finding, iter_files, line_of, main_for, match_brace, read
 
 NEOX_FORKS = ["homestead", "byzantium", "constantinople", "petersburg", "istanbul", "berlin", "london", "paris",
               "shanghai", "cancun", "prague", "osaka"]
+
+
+def zero_elapsed(p, src: str):
+    """Division by `block.timestamp - x`, directly or through a variable assigned from it, with no zero check."""
+    deltas = {m.group(1) for m in re.finditer(r"\b(\w+)\s*=\s*\(?\s*block\.timestamp\s*-", src)}
+    pats = [r"/\s*\(\s*block\.timestamp\s*-"]
+    for v in deltas:
+        if re.search(rf"\b{v}\s*(?:==|!=|>)\s*0\b|\b0\s*(?:==|!=|<)\s*{v}\b|\b{v}\s*>=\s*1\b", src):
+            continue
+        pats.append(rf"/\s*{v}\b")
+    for m in re.finditer("|".join(pats), src):
+        yield Finding("SOL-ZERO-ELAPSED", "low", p, line_of(src, m.start()),
+                      "division by a block.timestamp difference: on Neo X two blocks in a row can have the same "
+                      "timestamp (G37), so it can be 0 and the call reverts. Handle elapsed == 0 first.")
+        return
 
 
 def functions(src: str):
@@ -99,6 +116,7 @@ def check_sol(path, text: str):
                       "a period counted in block.number: Neo X blocks average ≈ 8.9 s on MainNet and ≈ 4.9 s on T4 "
                       "(5 s configured, G37), so N blocks isn't a fixed time. Use block.timestamp for deadlines and periods.")
         break
+    yield from zero_elapsed(p, src)
     for m in re.finditer(r"block\.timestamp", src):
         yield Finding("SOL-TIMESTAMP", "info", p, line_of(src, m.start()),
                       "block.timestamp: set by the dBFT primary (Neo X blocks ≈ 9 s on MainNet, G37); fine for minutes.")
