@@ -63,7 +63,9 @@ const base = (await pub.getBlock()).baseFeePerGas;            // Neo X: at least
 const gasPrice = base + base / 8n + 20_000_000_000n;          // next block's highest base fee + tip (≥ 40 gwei, G7)
 if (bal > 21000n * gasPrice)
   await w.sendTransaction({ to: owner, value: bal - 21000n * gasPrice, gas: 21000n, gasPrice, type: "legacy" });
-``` As an x402 buyer the session wallet needs no GAS at all: it signs EIP-3009 authorizations for xGAS and the facilitator pays the gas (`recipes/neox-x402-launa.md`).
+```
+
+As an x402 buyer the session wallet needs no GAS at all: it signs EIP-3009 authorizations for xGAS and the facilitator pays the gas (`recipes/neox-x402-launa.md`).
 
 ## 5. In a page
 `scripts/probes/onesig/page/` (`index.html`, `app.js`) works with MetaMask or any EIP-1193 wallet:
