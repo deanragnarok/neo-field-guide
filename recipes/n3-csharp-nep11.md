@@ -54,6 +54,13 @@ python3 templates/n3-rpc-iterator-client/iterate.py http://127.0.0.1:50012 0x<nf
 ```
 Public nodes differ: some cache identical requests for ~2 s, so a client that reuses one JSON-RPC `id` gets the first page every time (G70). The client uses a new id per call and its default `auto` mode falls back to an in-VM unwrap.
 
+## 6. Show users their NFTs (the page)
+Explorers won't do it: on N3 TestNet Dora's NFT tab depends on GhostMarket's TestNet API, which is gone, so it lists nothing (G196). The template has a read-only page, `templates/n3-csharp-nep11/web/` (no build step, no wallet): enter an address, or open `?owner=N…`, and it lists that address's tokens with name, description and picture.
+- Set `contract` and `rpc` (a list: the page fails over between nodes, G181) in `web/config.json`, `max` (≤ 100) for how many it reads, and `neofsGateway` for `neofs:<container>/<object>` pictures. Serve `web/` over http (`python3 -m http.server -d templates/n3-csharp-nep11/web 8004`). `?config=<file>` picks another config, e.g. one with a local chain's RPC (the node must send CORS headers to a page on another origin).
+- `web/nft.js` `listNfts` reads `tokensOf` inside the VM with one `invokescript` that stops after `max` ids (no RPC sessions, which most public nodes don't have, G186), then `properties` per token, each its own call.
+- Chain text is shown with `textContent`. A picture loads only from `https:` or `neofs:` (through your gateway); `javascript:`/`data:`/`http:` values are listed as "picture not loaded".
+- Tests: `node test/nft-test.mjs` (offline), plus `<rpc> <contract> <owner> <count>` to read a chain; `test/page-test.mjs` drives the page in headless Chromium. `scripts/verify_csharp_nep11.sh` runs both against Neo-Express with three tokens (an https picture, none, and a `javascript:` one). `nft.js` was also run against N3 TestNet with NNS as the NEP-11 contract (2026-12-16).
+
 ## Failure modes
 | Symptom | Cause | Fix |
 |---|---|---|

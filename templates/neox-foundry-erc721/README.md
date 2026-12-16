@@ -32,4 +32,5 @@ A third argument (an account the node signs for, e.g. an Anvil dev account) also
 - viem's `neoxT4`/`neoxMainnet` don't define Multicall3; the client adds the canonical address (G75).
 - The client sets tip ≥ 20 gwei itself (G7); on Anvil the base fee drifts down (G60), so local `effectiveGasPrice` comes out below 40 gwei.
 - `mint` uses `_safeMint`: minting from a contract that doesn't implement `onERC721Received` reverts (tested).
+- **Showing a token to users:** link to the explorer's token instance page, `https://xt4scan.ngd.network/token/<nft>/instance/<id>` (MainNet `https://xexplorer.neo.org/…`); the client prints it per token. Blockscout shows the `tokenURI` picture there and in the contract's Inventory tab, not on the holder's address page, so an "open in explorer" link to an address shows no picture (G196).
 - Cost on Neo X ≈ gasUsed × 40 gwei: deploy ≈ **0.060 GAS**, mint 2 ≈ **0.0047 GAS**.

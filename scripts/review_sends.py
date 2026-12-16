@@ -31,7 +31,8 @@ Rules:
                                  `args` list: passed as bytes in written order, the byte-reversed account, so a
                                  transfer to it is lost; use `#0x…`/`#Name`/`@wallet` (G190). Also (low) a short
                                  `0x` argument of ≤ 8 bytes to `contract run` (arrives as an integer, reversed) and a
-                                 typed `ByteArray` `0x…` value with an odd byte count (read as base64), Neo-Express 3.11.3
+                                 typed `ByteArray` `0x…` value with an odd byte count (read as base64), Neo-Express 3.11.3;
+                                 and `neoxp contract deploy --data 0x<40 hex>`: `_deploy` gets the reversed hash (G190)
   WORKNET-HUYAO          low     a `neo-worknet` command or a `Neo.WorkNet` install: NuGet has only 3.10.1 (pre-Huyao
                                  rules and gas, wrong for TestNet now and MainNet from block 15,990,000), and no
                                  version can mint a block on a branch past Huyao, so nothing can be sent on it (G191)
@@ -349,6 +350,19 @@ def check_neoxp_args(path, text: str):
                 pos.append(w.strip("\"'"))
         for v in pos[2:]:   # pos[0] is the contract, read as a hash correctly; pos[1] the method
             yield from hex_arg_findings(p, line_of(text, start), v, run=True)
+    rx = re.compile(r"(?m)^[ \t>]*(?:\$\s*)?(?:dotnet\s+(?:tool\s+run\s+)?)?neoxp\s+(?:--\s+)?contract\s+deploy\b" if md else
+                    r"(?:\bneoxp\b|\bNEOXP\b)[^\n]*?\bcontract\s+deploy\b")
+    for start, head, cmd in shell_commands(text, rx):
+        words = re.split(r"\s+", re.split(r"\s[|&;>]|\)", cmd.replace("\\\n", " "))[0].strip())
+        for i, w in enumerate(words):
+            v = words[i + 1] if w in ("-d", "--data") and i + 1 < len(words) else \
+                w.split("=", 1)[1] if w.startswith("--data=") else None
+            if v is not None and HEX.fullmatch(v.strip("\"'")) and len(v.strip("\"'")) == 42:
+                yield Finding("NEOXP-HEX-ARG", "medium", p, line_of(text, start),
+                              f"`--data {v.strip(chr(34) + chr(39))[:10]}…`: Neo-Express passes a 0x + 40 hex value as bytes "
+                              "in written order, so `_deploy` reads the byte-reversed hash as its UInt160 (an owner or a "
+                              "contract it will call that doesn't exist). Pass `@N…`/`@wallet` or `#0x…`, and read the value "
+                              "back with a getter after deploy (G190).")
 
 
 WORKNET = re.compile(r"\bneo-worknet\s+(?:create|run|fastfwd|prefetch|reset)\b|"

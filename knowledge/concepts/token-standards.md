@@ -180,6 +180,7 @@ Templates use `0xff` for owner (and `0xfe` for pause, per the `WhenNotPaused` de
 - **Amounts are integers** in the smallest unit: `display × 10^decimals`. GAS has 8 decimals; NEO has 0.
 - **Indexing:** treat `Transfer` with `from == null` as mint and `to == null` as burn. Never infer balances from your own counting alone. Call `balanceOf`.
 - **NEO and GAS are NEP-17 tokens.** Use the same calls with the native hashes (`n3-core.md` §7).
+- **Showing a user their NFTs:** read them in your own page, don't link to an explorer. `tokensOf(owner)` is an iterator that most public nodes can't page by session, so read it inside the VM with a cap, then `properties` per token (`templates/n3-csharp-nep11/web/nft.js`, G186). On N3 TestNet Dora lists no NFTs at all; on Neo X link to Blockscout's `/token/<contract>/instance/<id>` page, not the address (G196).
 
 ## 7. Security checklist for tokens
 The whole-project review is `knowledge/security-review.md` (`python3 scripts/review.py <project>` checks the items below that can be automated). Also: **owners shouldn't be able to burn holders' tokens** (the devpack template's `Burn(account, amount)` is owner-gated; `templates/n3-dapp-nep17` and `n3-python-nep17` now let holders burn only their own).

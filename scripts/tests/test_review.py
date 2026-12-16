@@ -676,6 +676,18 @@ class Sends(unittest.TestCase):
         checked = neoxp["run.sh"] + 'neoxp show transaction "$TX" | jq -r ".\\"application-log\\".executions[0].vmstate"\n'
         self.assertEqual(run(review_sends, {"run.sh": checked}), [])
 
+    def test_neoxp_deploy_data_g190(self):
+        h = "0x" + "48d98d46b6e8dcfd6fb99cc395ee421828c6b932"
+        for cmd in (f"neoxp contract deploy Token.nef alice --gas 0 --data {h} -i c\n",
+                    f'dotnet tool run neoxp -- contract deploy Token.nef alice -d "{h}"\n'):
+            self.assertEqual(run(review_sends, {"deploy.sh": cmd}), [("NEOXP-HEX-ARG", "medium", "deploy.sh", 1)], cmd)
+        for ok in ("neoxp contract deploy Token.nef alice --gas 0 --data @NQYBX9vgZh7NJ3vuN5k5vvrPzkQouFq5Cn -i c\n",
+                   f'neoxp contract deploy Token.nef alice --data "#{h}" -i c\n',
+                   "neoxp contract deploy Token.nef alice --gas 0 -i c\n"):
+            self.assertEqual(run(review_sends, {"deploy.sh": ok}), [], ok)
+        md = f"```sh\nneoxp contract deploy Token.nef alice --data {h} -i c\n```\n"
+        self.assertEqual(rules(run(review_sends, {"README.md": md})), ["NEOXP-HEX-ARG"])
+
     def test_neoxp_hex_args_g190(self):
         h = "0x" + "c3" * 19 + "41"
         run_bad = {"pay.sh": f'neoxp contract run GAS transfer @alice {h} 100000000 null -a alice -i c --results\n'}

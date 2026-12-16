@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Your NFTs</title>
+  <style>
+    body { font: 15px/1.5 system-ui, sans-serif; max-width: 52rem; margin: 2rem auto; padding: 0 1rem; }
+    input { width: 26rem; max-width: 100%; } code { word-break: break-all; font-size: 12px; }
+    #status { min-height: 1.5em; } .err { color: #b00020; }
+    #nfts { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 1rem; list-style: none; padding: 0; }
+    #nfts li { border: 1px solid #ddd; border-radius: 6px; padding: .5rem; }
+    #nfts img { width: 100%; aspect-ratio: 1; object-fit: contain; background: #f4f4f4; }
+    .noimg { width: 100%; aspect-ratio: 1; display: grid; place-items: center; background: #f4f4f4; color: #777; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <h1>Your NFTs</h1>
+  <p>Read straight from the contract (<code id="contract"></code>), so it works where explorers show nothing.</p>
+  <form id="form"><input id="owner" placeholder="N3 address (N…)" autocomplete="off"> <button>Show</button></form>
+  <p id="status"></p>
+  <ul id="nfts"></ul>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

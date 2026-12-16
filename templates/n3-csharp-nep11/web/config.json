@@ -1,0 +1,7 @@
+{
+  "network": "testnet",
+  "contract": "0x<your GalleryNft hash>",
+  "rpc": ["https://rpc.t5.n3.nspcc.ru:20331", "https://n3seed1.ngd.network:20332", "https://testnet2.neo.coz.io:443"],
+  "max": 20,
+  "neofsGateway": "https://rest.t5.fs.neo.org"
+}

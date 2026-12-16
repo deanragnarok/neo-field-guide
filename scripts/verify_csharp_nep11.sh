@@ -4,6 +4,8 @@
 #   2. throwaway Neo-Express chain -> policy sync MainNet -> deploy as alice (G58 fallback)
 #      -> mint to bob -> ownerOf/properties/balanceOf -> bob transfers to alice
 #      -> non-holder transfer returns false (G30) -> non-holder burn FAULTs -> holder burns
+#   3. tokensOf over RPC with iterate.py; the "Your NFTs" page (web/): nft-test.mjs, then page-test.mjs in headless
+#      Chromium (Playwright; npm install in test/ on first run; SKIP_PAGE=1 skips it)
 # Touches nothing outside a temp folder. ~2-3 min.
 # Usage: bash scripts/verify_csharp_nep11.sh
 set -uo pipefail
@@ -19,6 +21,7 @@ echo "== 1. Build + unit tests"
 command -v dotnet >/dev/null || { echo "  ❌ dotnet not found"; exit 1; }
 if ! dotnet --list-runtimes | grep -q "Microsoft.NETCore.App 10\."; then export DOTNET_ROLL_FORWARD=Major; echo "  ⚠️  no .NET 10 runtime → DOTNET_ROLL_FORWARD=Major (G24)"; fi
 cp -R "$REPO/templates/n3-csharp-nep11" "$WORK/src"
+rm -rf "$WORK/src/test/node_modules"
 cd "$WORK/src" || exit 1
 if ! dotnet build -m:1 >"$WORK/b1.log" 2>&1; then
   echo "    first build failed ($(grep -oE 'already exists|being used by another process' "$WORK/b1.log" | sort -u | tr '\n' ' ')); retrying once (G29)"
@@ -135,15 +138,27 @@ echo "    stack types after burn: totalSupply $(typeof totalSupply) | balanceOf(
 R="$(call totalSupply)"; case "$(field "$R" 'd["stack"][0]["type"]+"/"+str(d["stack"][0]["value"])')" in Integer/0|ByteString/) pass "totalSupply == 0 after burn ($(field "$R" 'd["stack"][0]["type"]'))";; *) fail "totalSupply: $R";; esac
 
 echo "== Client: read tokensOf over RPC with templates/n3-rpc-iterator-client (iterator sessions)"
-for n in 1 2 3; do send "mint #$n to bob" alice mint @bob "Piece $n" "" ""; done
+send "mint #1 to bob" alice mint @bob "Piece 1" "" "https://rest.t5.fs.neo.org/v1/objects/CJTQd2hrudXaFvjMny4Hjqyxs4ZtZfoMRT8euHh3E23s/by_attribute/FilePath/piece1.png"
+send "mint #2 to bob" alice mint @bob "Piece 2" "" ""
+send "mint #3 to bob" alice mint @bob "Piece 3" "" "javascript:alert(1)"
 ITER="$REPO/templates/n3-rpc-iterator-client/iterate.py"
 python3 "$ITER" --selftest >/dev/null && pass "iterate.py selftest" || fail "iterate.py selftest"
+python3 "$(dirname "$ITER")/nns_names.py" --selftest >/dev/null && pass "nns_names.py selftest" || fail "nns_names.py selftest"
 for mode in session vm; do
   OUT="$(python3 "$ITER" "$RPC" "$CONTRACT" tokensOf "hash160:$BOB" --mode $mode --page 2 2>&1)"
   N="$(printf '%s' "$OUT" | python3 -c 'import json,sys;print(len(set(i["value"] for i in json.load(sys.stdin))))' 2>/dev/null)"
   [ "$N" = 3 ] && pass "tokensOf(bob) via $mode (page 2): 3 distinct tokenIds" || fail "tokensOf via $mode: $OUT"
 done
 OUT="$(python3 "$ITER" "$RPC" "$CONTRACT" tokensOf "hash160:$ALICE" --page 2)"; [ "$OUT" = "[]" ] && pass "tokensOf(alice) = [] (burned)" || fail "tokensOf(alice): $OUT"
+
+echo "== Page: \"Your NFTs\" (web/nft.js reads tokensOf in the VM, no sessions: G186)"
+T="$REPO/templates/n3-csharp-nep11/test"
+node "$T/nft-test.mjs" "$RPC" "$CONTRACT" "$BOB" 3 "Piece 2" >"$WORK/nft-test.log" 2>&1 && pass "nft-test.mjs (offline + listNfts: 3 tokens)" || { fail "nft-test.mjs"; cat "$WORK/nft-test.log"; }
+if [ "${SKIP_PAGE:-0}" != 1 ]; then
+  [ -d "$T/node_modules/playwright" ] || (cd "$T" && npm install --no-audit --no-fund --silent && npx playwright install chromium-headless-shell) >"$WORK/page-npm.log" 2>&1
+  node "$T/page-test.mjs" "$RPC" "$CONTRACT" "$BOB" 3 "Piece 1" "Piece 3" >"$WORK/page-test.log" 2>&1 && pass "page-test.mjs (headless Chromium: 3 cards, https picture shown, javascript: not loaded, failover)" \
+    || { fail "page-test.mjs"; cat "$WORK/page-test.log"; }
+fi
 
 echo
 echo "Work folder: $WORK  (safe to delete)"

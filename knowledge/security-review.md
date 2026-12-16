@@ -28,7 +28,7 @@ Every check below has three parts. **Look for** says what to find in the code. *
 4. **Write the findings down.** For each one, give the file:line, what happens (a concrete attack or loss), the severity, and the fix. **Every fix gets a test that fails on the old code**, so it can't come back.
 5. **Prove it on a chain.**
    - Run on a local chain first, then on TestNet / T4.
-   - Check each write's vmstate, not the tool's exit code: `neoxp contract run` sends a FAULTing transaction and exits 0 (G172). Test-run with `--results` first; the same goes for `neo-go … --force` (G112) and neo-mamba `facade.invoke` (G83). On Neo-Express, pass hashes as `#0x…`/`#Name`/`@wallet`, never a plain `0x…` (G190, rule `NEOXP-HEX-ARG`).
+   - Check each write's vmstate, not the tool's exit code: `neoxp contract run` sends a FAULTing transaction and exits 0 (G172). Test-run with `--results` first; the same goes for `neo-go … --force` (G112) and neo-mamba `facade.invoke` (G83). On Neo-Express, pass hashes as `#0x…`/`#Name`/`@wallet`, never a plain `0x…`, also in `contract deploy --data` (G190, rule `NEOXP-HEX-ARG`). After a deploy that takes a hash as data (owner, a contract to call), read it back with the contract's getter.
    - On N3, a deploy plus calls can be dry-run free on MainNet itself with one `invokescript` (`recipes/n3-testnet-deploy.md` §4). Don't use a Neo-WorkNet fork for this: NuGet's 3.10.1 runs pre-Huyao rules and no version can mint a block on a branch past Huyao (G191, rule `WORKNET-HUYAO`).
    - MainNet only with the user's explicit go-ahead.
 6. **Tell the user what you could not check:** off-chain servers, keys they hold, upstream contracts. Also list the owner powers that remain (§1.3) in plain words, for the people who will use the dApp.
@@ -326,6 +326,8 @@ Severity used here:
   - Confirmations based on a single node.
   - **Payment scripts that treat an RPC error after sending as "failed" and pay again**, or that retry by building a new transaction.
   - Lists read through RPC iterator sessions only (`traverseiterator`): most public nodes have sessions off and return the first 100 items, so holders, owned tokens or candidates past 100 silently disappear.
+  - NFT or name metadata (`properties`, `tokenURI`, NNS records) shown with `innerHTML`, or its `image` loaded whatever its scheme: whoever mints or registers writes that text. Set text with `textContent` and load pictures only from `https:` (or `neofs:` through your own gateway choice).
+  - A page that sends users to an explorer to see their NFTs: on N3 TestNet Dora shows none, and Blockscout's address page shows no NFT pictures (G196).
 - **Why:**
   - NeoGo's app log of a FAULTed tx still lists its notifications (G142).
   - Public nodes differ (G111, G143), and they drop out for minutes (G181). On 2026-12-09 `check-event` exited 3 on a refused connection after a NeoFS deposit that had succeeded.
@@ -336,6 +338,7 @@ Severity used here:
   - A FAULTing transfer in the test run must leave no row.
   - Pages and scripts list several RPC nodes and fail over mid-session (`templates/n3-dapp-nep17` `rpcCall`, `n3_contract.py`).
   - Iterator reads handle the inline `truncated` form and read the rest in the VM in windows (`templates/n3-rpc-iterator-client/iterate.py`).
+  - An NFT list: tokens whose `image` is `javascript:`/`data:` text are listed without loading it, and one token whose `properties` FAULTs doesn't empty the list (`templates/n3-csharp-nep11/test/page-test.mjs`, `nft-test.mjs`).
   - After a send, "can't tell" stops the script (`check-event` exit 3) and never leads to a new payment. A retry re-sends the same signed transaction (`neo-go wallet sign` on the same `ctx.json`, G183).
 
 
@@ -563,7 +566,7 @@ The three Neo X templates pass the automated checks and have only owner powers t
 | AGENT-PLACEHOLDER-ENDPOINT | medium | `review_web.py` (`YOUR_PUBLIC_HOST` and example domains, G173) | §6.7 |
 | WALLET-ON-SHARED-ORIGIN | high (info for marked TestNet demos) | `review_web.py` (wallet connections, and pages that keep keys in the origin: Meshline, onesig) | §8.5 |
 | SEND-NOT-ATOMIC | medium | `review_sends.py` (a `nep17 transfer` to a contract followed by `contract invokefunction`, G183) | §4.1 |
-| NEOXP-HEX-ARG | medium (low for short or odd-length bytes) | `review_sends.py` (a plain `0x` + 40 hex argument to `neoxp contract run` or in a `*.neo-invoke.json`: the byte-reversed account; short `0x` run arguments arrive as integers; typed odd-length `ByteArray` read as base64, G190) | §0 step 5 |
+| NEOXP-HEX-ARG | medium (low for short or odd-length bytes) | `review_sends.py` (a plain `0x` + 40 hex argument to `neoxp contract run`, in a `*.neo-invoke.json` or as `neoxp contract deploy --data`: the byte-reversed account; short `0x` run arguments arrive as integers; typed odd-length `ByteArray` read as base64, G190) | §0 step 5 |
 | WORKNET-HUYAO | low | `review_sends.py` (a `neo-worknet` command or `Neo.WorkNet` install: pre-Huyao rules on NuGet's 3.10.1, no blocks past Huyao on any version, G191) | §0 step 5 |
 | SEND-FORCE-UNTESTED, MAMBA-INVOKE-UNTESTED / NEOXP-RUN-UNCHECKED | medium / low | `review_sends.py` (a send that skips or ignores a FAULTing test run: G112, G146, G83, G172) | §0 step 5 |
 | RESEND-ON-UNKNOWN / CHECK-EVENT-NO-BACKUPS | medium / low | `review_sends.py` (a new send after check-event didn't confirm; check-event with one node only, G181) | §5.5 |

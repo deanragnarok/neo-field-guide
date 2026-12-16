@@ -68,4 +68,8 @@ const total = await pub.readContract({ ...c, functionName: "totalSupply" });
 const ids = Array.from({ length: Number(total) }, (_, i) => BigInt(i + 1));
 const owners = await pub.multicall({ allowFailure: false, contracts: ids.map((id) => ({ ...c, functionName: "ownerOf", args: [id] }) as const) });
 const uris = await pub.multicall({ allowFailure: false, contracts: ids.map((id) => ({ ...c, functionName: "tokenURI", args: [id] }) as const) });
-ids.forEach((id, i) => console.log(`  #${id} owner ${owners[i]} uri ${uris[i]}`));
+// Link a token to its Blockscout instance page: that page (and the contract's Inventory tab) shows the picture from
+// tokenURI; the holder's address page doesn't (G196). Anvil has no explorer.
+const EXPLORER: Record<number, string> = { 12227332: "https://xt4scan.ngd.network", 47763: "https://xexplorer.neo.org" };
+const explorer = EXPLORER[await pub.getChainId()];
+ids.forEach((id, i) => console.log(`  #${id} owner ${owners[i]} uri ${uris[i]}${explorer ? ` ${explorer}/token/${nft}/instance/${id}` : ""}`));

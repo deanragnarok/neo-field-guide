@@ -20,6 +20,12 @@ python3 iterate.py https://testnet1.neo.coz.io:443 0xef4073a0f2b305a38ec4050e4d3
 ```
 Args: `hash160:0x…` (big-endian, as displayed), `int:`, `str:`, `bytes:<base64>`, `bool:`. Output: JSON array of RPC stack items (`{"type":"ByteString","value":"<base64>"}` for NEP-11 tokenIds). From Python: `from iterate import iterate; iterate(url, hash, "tokensOf", [{"type":"Hash160","value":"0x…"}])`.
 
+## An account's NNS names: `nns_names.py`
+```bash
+python3 nns_names.py https://testnet2.neo.coz.io:443 N… --max 20     # or a 0x script hash; --selftest offline
+```
+Reads at most `--max` (1–100) names of `tokensOf` inside the VM with one `invokescript` (this folder's window script, no sessions), then `properties` (expiry) and `resolve(name, 16)` (address record) per name, each its own call: an expired name is still listed by `tokensOf` but FAULTs both, and is reported as `"expired": true` instead of failing the list (G145). Output: JSON `[{name, expires, expired, txt, error}]`. Checked 2026-12-16 on TestNet (`testnet2.neo.coz.io`, `rpc.t5.n3.nspcc.ru`, `seed1t5.neo.org`), including an account whose only name has expired (`recipes/n3-nns.md` §5).
+
 ## How it works
 | Mode | Calls | Works when |
 |---|---|---|

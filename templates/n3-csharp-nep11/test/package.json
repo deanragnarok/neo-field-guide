@@ -1,0 +1,7 @@
+{
+  "name": "gallery-page-tests",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node nft-test.mjs", "page": "node page-test.mjs" },
+  "devDependencies": { "playwright": "1.65.2" }
+}

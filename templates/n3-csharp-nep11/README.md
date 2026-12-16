@@ -7,8 +7,11 @@ Non-divisible NEP-11 (`Nep11Token<TokenState>`): the contract owner mints tokens
 | Build (devpack **3.11.3**, `nccs` 3.11.3) | ✅ 2026-12-02 (`scripts/verify_csharp_nep11.sh`, .NET SDK 11 with `DOTNET_ROLL_FORWARD=Major`, G24) |
 | `dotnet test` | ✅ 2026-12-08 (devpack 3.11.3: 11 NEP-11 tests incl. `Nobody_can_sign_as_the_contract` + 3 from `OwnableTests`; its `TestVerify` has nothing to test, as the contract has no `Verify`) |
 | Neo-Express **3.11.3** (MainNet policy, Huyao on) | ✅ 2026-12-09 deploy, mint, `ownerOf`/`balanceOf`/`properties`, holder transfer, non-holder transfer → `false`, non-holder burn FAULT, holder burn |
+| "Your NFTs" page (`web/`) | ✅ 2026-12-16 on Neo-Express 3.11.3: `nft-test.mjs` (offline + 3 tokens) and `page-test.mjs` (headless Chromium, Playwright 1.65.2: 3 cards, https picture shown, `javascript:` picture not loaded, RPC failover, bad checksum refused); `nft.js` also run on N3 TestNet against NNS through session-less nodes |
 
 Re-run everything: `bash scripts/verify_csharp_nep11.sh` (~2–3 min). Step by step: `recipes/n3-csharp-nep11.md`.
+
+**Your NFTs page** (`web/`): set `contract` and `rpc` in `web/config.json`, serve the folder, open `?owner=N…`. It reads `tokensOf` inside the VM (public nodes have no RPC sessions, G186) and `properties` per token, and loads pictures only from `https:` or `neofs:`. Users need it: no N3 TestNet explorer lists NFTs (G196). Details: `recipes/n3-csharp-nep11.md` §6.
 
 ## Layout
 ```
@@ -16,6 +19,8 @@ Gallery.sln
 .config/dotnet-tools.json      nccs 3.11.3 (keep in step with the packages, G25/G61)
 Gallery/GalleryNft.cs          the contract
 Gallery.UnitTests/             Neo.SmartContract.Testing 3.11.3 + MSTest 4.4.1
+web/                           "Your NFTs": read-only page listing an address's tokens (no build, no wallet)
+test/                          nft-test.mjs (nft.js, offline or against a chain), page-test.mjs (headless Chromium)
 ```
 Built from `dotnet new neocontract` (for the test wiring), with the token code from `dotnet new neocontractnep11`, all packages and `nccs` on 3.11.3.
 

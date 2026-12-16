@@ -57,6 +57,12 @@ neoxp contract list -i chain.neo-express
 ```
 - Neo-Express 3.11.3 pads the estimated system fee by 0.1 GAS, waits for the application log and reports a FAULT as an error. **Without `--gas 0` it adds another 1 GAS** (the option's default), and unused system fee is burned: the plain deploy in the test run was charged 11.10003353 GAS for 10.00102334 used (G58). With `--gas 0` it was charged 10.10003353.
 - The owner is `alice`: the template's `_deploy` uses the transaction sender when `data` is null.
+- **Passing a hash as deploy data** (an owner, or a contract the new one will call): write `--data @N…` (an address), `--data @bob` (a Neo-Express wallet) or `--data "#0x…"` (a contract hash). A plain `--data 0x<40 hex>` arrives byte-reversed: the deploy HALTs, but the stored hash is an account nobody holds (G190, G12). Read it back straight away:
+  ```bash
+  neoxp contract deploy MyToken/bin/sc/MyToken.nef alice --gas 0 --data @NQYBX9vgZh7NJ3vuN5k5vvrPzkQouFq5Cn -i chain.neo-express
+  neoxp contract run MyToken getOwner --results -i chain.neo-express   # little-endian bytes: the reverse of the 0x… display hash
+  ```
+  Checked 2026-12-16 with Neo-Express 3.11.3. NeoGo's `contract deploy` takes the address, a bare 40-hex value or `hash160:<40 hex>` (no `0x`), and refuses to deploy through a Neo-Express RPC without `--force` (G58).
 - To check any transaction: `neoxp show transaction <hash> -i chain.neo-express`, then look at `application-log.executions[0].vmstate`, `exception` and `gasconsumed` (the real cost; `transaction.sysfee` is what was charged).
 - **A project still on Neo-Express 3.10.1:** its `contract deploy` can exit 0 while the deploy FAULTs `Insufficient GAS.`; upgrade the tool, or use the ContractManagement fallback in G58 (`scripts/verify_n3_e2e.sh` does it automatically).
 
