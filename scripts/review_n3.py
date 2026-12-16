@@ -38,6 +38,8 @@ Exit code 1 if there is an unsilenced high or medium finding. Rules:
                               and try/catch can't stop it for GAS/NEO (G189) (§2.3)
   BRIDGE-MSG-CALLER   medium  a message-bridge target (mentions the ExecutionManager or its executing nonce) with no
                               line comparing the calling script hash to the ExecutionManager (G113) (§6.4)
+  BRIDGE-MSG-ORIGIN   medium  a message-bridge target that checks the ExecutionManager called it but never reads the
+                              message's sender (getMetadata): any Neo X account can send the call (G113) (§6.4)
 """
 from __future__ import annotations
 
@@ -357,7 +359,14 @@ def check_source(path, text: str, lang: str):
                               "(re-entrancy: withdraw twice). Write the new state first, then transfer.")
     em = re.compile(r"(?i:execution_?manager|85776439bbe26a3b6f91bab0fb8ef3fdc769f385|1c8a07253c148555bb22cfd514ef7f8777b0dfea|eadfb077877fef14d5cf22bb5585143c25078a1c)")
     tgt = re.search(r"(?i:execution_?manager|85776439bbe26a3b6f91bab0fb8ef3fdc769f385|1c8a07253c148555bb22cfd514ef7f8777b0dfea|eadfb077877fef14d5cf22bb5585143c25078a1c)|[Gg]etExecutingNonce|executing_nonce", src)
-    if tgt and not any(CALLER_CHECK.search(ln) and em.search(ln) for ln in src.split("\\n")):
+    caller_checked = any(CALLER_CHECK.search(ln) and em.search(ln) for ln in src.split("\n"))
+    if tgt and caller_checked and not re.search(r"(?i:\bget_?metadata\b)", src):
+        yield Finding("BRIDGE-MSG-ORIGIN", "medium", p, line_of(src, tgt.start()),
+                      "message-bridge target checks that the ExecutionManager called it but never reads who sent the "
+                      "message: any Neo X account can send a message that calls it (G113). Read getExecutingNonce() "
+                      "from the ExecutionManager and the MessageBridge's getMetadata(nonce), and compare the sender with "
+                      "the one Neo X contract allowed to call this method.")
+    if tgt and not caller_checked:
         yield Finding("BRIDGE-MSG-CALLER", "medium", p, line_of(src, tgt.start()),
                       "message-bridge target with no check that the caller is the bridge's ExecutionManager: anyone can "
                       "call it with a made-up message (G113). Compare the calling script hash with the ExecutionManager "

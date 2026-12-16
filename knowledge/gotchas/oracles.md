@@ -1,6 +1,6 @@
 # Gotchas: N3 oracles
 
-Read this when the task involves oracle requests, callbacks, running an oracle node. Read the core list in [`../gotchas.md`](../gotchas.md) first.
+Read this when the task involves oracle requests, callbacks, running an oracle node. Read the core list in [`../gotchas.md`](../gotchas.md) first. A Neo X contract reaches these oracles through the Neo Oracle Gateway: its own traps are G197 and G198 in [`bridge.md`](bridge.md), and the rules here (G54, G55, G77, G96, G132, G139) still apply to its requests.
 
 Each entry: **Gotcha** (symptom and cause) → **Fix** → **Confirmed** (how and when it was checked). G-numbers never change; [`index.md`](index.md) finds any of them.
 

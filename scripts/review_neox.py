@@ -23,6 +23,10 @@ version. Rules (SWC ids where there is one):
   SOL-OWNER-POWERS       info    owner-only functions: list them for users (what can the owner change or take?)
   BRIDGE-MSG-CALLER      medium  a message-bridge target (mentions the ExecutionManager, executingNonce or
                                  getEvmMessage) with no line comparing msg.sender to the ExecutionManager (G113)
+  BRIDGE-MSG-ORIGIN      medium  a message-bridge target that checks msg.sender is the ExecutionManager but never reads
+                                 the message's sender (getEvmMessage metadata) (G113)
+  ORACLE-GW-UNCHECKED    medium  reads a Neo Oracle Gateway answer (getOracleResult) without checking both `exists` and
+                                 responseCode == 0: a missing answer reads as "" and code 0, a failed one as "" (G197, G198)
 """
 from __future__ import annotations
 
@@ -137,14 +141,38 @@ def check_bridge_target(path, src: str):
     m = MSG_TARGET.search(src)
     if not m:
         return
-    for line in src.split("\\n"):
-        if "msg.sender" in line and EXEC_MANAGER.search(line) or re.search(r"\\bonly(?i:execution_?manager)\\b", line):
+    for line in src.split("\n"):
+        if "msg.sender" in line and EXEC_MANAGER.search(line) or re.search(r"\bonly(?i:execution_?manager)\b", line):
+            if not re.search(r"\bgetEvmMessage\b", src):
+                yield Finding("BRIDGE-MSG-ORIGIN", "medium", str(path), line_of(src, m.start()),
+                              "message-bridge target checks that the ExecutionManager called it but never reads who sent "
+                              "the message: any N3 account or contract can send a message that calls it (G113). Read "
+                              "executingNonce() and getEvmMessage(nonce), decode the metadata and compare the sender.")
             return
     yield Finding("BRIDGE-MSG-CALLER", "medium", str(path), line_of(src, m.start()),
                   "message-bridge target with no check that msg.sender is the bridge's ExecutionManager: anyone can call "
                   "it with a made-up message (G113). require(msg.sender == executionManager), then read the origin from "
                   "executingNonce() + getEvmMessage(nonce); a wallet-sent N3 message's sender is the entry script, not "
                   "the user.")
+
+
+GW_READ = re.compile(r"\bgetOracleResult\s*\(")
+
+
+def check_oracle_gateway(path, src: str):
+    """G197/G198: Gateway answers are polled; a read must check that the answer exists and that the oracle succeeded."""
+    m = GW_READ.search(src)
+    if not m or re.search(r"\bfunction\s+getOracleResult\b", src) and not re.search(r"\.\s*getOracleResult\s*\(", src):
+        return   # the Gateway's own source or an interface only
+    code_ok = re.search(r"(?i:\w*code\w*)\s*[!=]=\s*0\b|\b0\s*[!=]=\s*(?i:\w*code\w*)", src)
+    exists_ok = re.search(r"\b(?:exists|found|has\w*)\b", src) and re.search(r"require\s*\(|if\s*\(|revert\b", src)
+    if code_ok and exists_ok:
+        return
+    missing = " and ".join(x for x, ok in (("`exists`", exists_ok), ("responseCode == 0", code_ok)) if not ok)
+    yield Finding("ORACLE-GW-UNCHECKED", "medium", str(path), line_of(src, m.start()),
+                  f"reads a Neo Oracle Gateway answer without checking {missing}: before the answer arrives "
+                  "getOracleResult returns (\"\", 0, false), and a failed request returns code != 0 (32 = answer too "
+                  "large) with an empty result. Check both, and only for request ids your contract stored (G197, G198).")
 
 
 def check_config(path, text: str):
@@ -163,6 +191,7 @@ def check(paths):
                 continue   # tests and deploy scripts don't ship on chain
             yield from check_sol(f, text)
             yield from check_bridge_target(f, strip_comments(text, "sol"))
+            yield from check_oracle_gateway(f, strip_comments(text, "sol"))
         else:
             yield from check_config(f, text)
 

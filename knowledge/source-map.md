@@ -167,7 +167,9 @@ Built by **Bane Labs** (NGD + NSPCC + AxLabs). All repos are in the [bane-labs](
 | bane-labs/mpc, bane-labs/zk-dkg | DKG ceremony + ZK library (node internals) | n/a | n/a | Reference only |
 | [AxLabs/neox-bridge-devnet](https://github.com/AxLabs/neox-bridge-devnet) | **Local N3 + Neo X private network with the native bridge** | n/a | 2026-07-02 | Active. **Key for cross-chain testing.** |
 | Neo Bridge Indexer (AxLabs) | <https://indexer.xbridge.neo.org> (hosted, no public repo found 2026-12-10) | n/a | Live | Native bridge status: pause flags from contract state, relay health, message execution tracking (NNT Week in Review 30 Nov–6 Dec). Not used by the KB's scripts yet; useful to see whether a deposit/withdrawal is waiting on the relayer. |
-| [AxLabs/neo-serializer-evm](https://github.com/AxLabs/neo-serializer-evm) | Solidity lib to build N3 calls on-chain (used by Oracle Gateway) | n/a | n/a | To check |
+| [AxLabs/neo-serializer-evm](https://github.com/AxLabs/neo-serializer-evm) (npm `@axlabs/neo-serializer-evm`) | Solidity lib that builds `StdLib.serialize`d N3 calls on chain (`NeoSerializerLib.serializeCall`, `appendArgToCall`); the Oracle Gateway uses a copy | v0.0.2 (`e1938f3`) | 2026-03-02 | Checked 2026-12-16 (source read, not compiled here). `bridge.md` §10 |
+| [bane-labs/oracle-proxy-evm](https://github.com/bane-labs/oracle-proxy-evm) | Neo Oracle Gateway, Neo X side (`OracleProxy.sol`, Hardhat, UUPS) | no tags; `9529b94` | 2026-05-29 | Checked 2026-12-16. Deployed at `0xce6138E6…9131` on MainNet and T4. G197, G198 |
+| [bane-labs/oracle-proxy-neo](https://github.com/bane-labs/oracle-proxy-neo) | Neo Oracle Gateway, N3 side (`OracleProxy.java`, neow3j 3.24.2) | no tags; `289eab0` | 2026-07-07 | Checked 2026-12-16. Deployed at `0x5a0a0f18…100d` on MainNet and TestNet |
 
 **General EVM tooling used with Neo X** (versions run 2026-11-23, `recipes/neox-foundry-erc721.md`):
 | Tool | Version run | Notes |
@@ -209,7 +211,7 @@ Testnet funds: the docs say to use the N3 faucet and bridge across. BitGo's docs
 - **Gasless transactions:** governance-funded `GovPaymaster` sponsors ERC-4337 UserOperations, subject to Policy checks.
 - **x402 (agent payments):** Permit2 + `x402ExactPermit2Proxy` settlement contract. Tools around it (Launa, onesig, Agentory): §9c.
 - **Native bridge:** token bridge plus a **message bridge** (EVM→N3 and N3→EVM calls).
-- **Oracles:** Supra, and the Neo Oracle Gateway (calls N3 oracles from Neo X).
+- **Oracles:** Supra, and the Neo Oracle Gateway (calls N3 oracles from Neo X; answers polled, ≈ 1.2 GAS and 1.5–2 min per request on MainNet; not usable on T4 while T4 → N3 withdrawals stall, 2026-12-16; `bridge.md` §10).
 - **Indexing:** The Graph (Subgraph Studio works; Network indexing isn't guaranteed).
 - **System contracts** at `0x1212…` addresses: Governance, Policy, GovReward, Treasury, CommitteeMultiSig, KeyManagement, GovPaymaster. Coinbase is always `0x1212000000000000000000000000000000000003`.
 

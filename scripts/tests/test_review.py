@@ -834,7 +834,9 @@ class Solidity(unittest.TestCase):
                 function record(uint256 v) external { last = v; }
             }"""
         self.assertEqual(rules(run(review_neox, {"src/Target.sol": bad})), ["BRIDGE-MSG-CALLER"])
-        good = bad.replace("{ last = v; }", "{ require(msg.sender == address(executionManager), \"only bridge\"); last = v; }")
+        caller_only = bad.replace("{ last = v; }", "{ require(msg.sender == address(executionManager), \"only bridge\"); last = v; }")
+        self.assertEqual(rules(run(review_neox, {"src/Target.sol": caller_only})), ["BRIDGE-MSG-ORIGIN"])
+        good = caller_only.replace("last = v; }", "(bytes memory meta, ) = bridge.getEvmMessage(executionManager.executingNonce()); last = v; }")
         self.assertEqual(run(review_neox, {"src/Target.sol": good}), [])
         n3 = CS_HEAD + """public class T : SmartContract {
               static readonly UInt160 ExecutionManager = (UInt160)"0x1c8a07253c148555bb22cfd514ef7f8777b0dfea".ToScriptHash();
@@ -843,6 +845,51 @@ class Solidity(unittest.TestCase):
         self.assertIn("BRIDGE-MSG-CALLER", rules(run(review_n3, {"T.cs": n3})))
         n3_ok = n3.replace("{ Storage.Put", "{ ExecutionEngine.Assert(Runtime.CallingScriptHash == ExecutionManager); Storage.Put")
         self.assertNotIn("BRIDGE-MSG-CALLER", rules(run(review_n3, {"T.cs": n3_ok})))
+        # caller checked but the message's sender never read: any Neo X account can send the call (G113)
+        self.assertIn("BRIDGE-MSG-ORIGIN", rules(run(review_n3, {"T.cs": n3_ok})))
+        n3_origin = n3_ok.replace("Storage.Put", "var meta = (object[])Contract.Call(MessageBridge, \"getMetadata\", CallFlags.ReadOnly, nonce); Storage.Put")
+        self.assertNotIn("BRIDGE-MSG-ORIGIN", rules(run(review_n3, {"T.cs": n3_origin})))
+        # a calling-script-hash check for something else on another line is not a caller check
+        n3_other = n3.replace("public static void Record", "public static void Other() { ExecutionEngine.Assert(Runtime.CallingScriptHash == GAS.Hash); }\n              public static void Record")
+        self.assertIn("BRIDGE-MSG-CALLER", rules(run(review_n3, {"T.cs": n3_other})))
+
+
+    def test_bridge_caller_check_is_per_line(self):
+        # msg.sender used for something else and the ExecutionManager named elsewhere is not a caller check
+        # (the rule once split the source on a literal backslash-n, so the whole file counted as one line).
+        bad = """pragma solidity ^0.8.31;
+            contract Target {
+                address public executionManager;
+                address public owner = msg.sender;
+                uint256 public last;
+                function record(uint256 v) external { last = v; }
+            }"""
+        self.assertEqual(rules(run(review_neox, {"src/Target.sol": bad})), ["BRIDGE-MSG-CALLER"])
+        ok = bad.replace("{ last = v; }", "onlyExecutionManager { last = v; }")
+        self.assertEqual(rules(run(review_neox, {"src/Target.sol": ok})), ["BRIDGE-MSG-ORIGIN"])
+
+    def test_oracle_gateway_read_g197(self):
+        head = """pragma solidity ^0.8.31;
+            interface IOracleProxy { function getOracleResult(uint256) external view returns (string memory, uint256, bool); }
+            contract Wind {
+                IOracleProxy constant GW = IOracleProxy(0xce6138E61e5727a318D0DebEaD99Aff24B929131);
+                mapping(uint256 => bool) public pending; string public wind;
+                function settle(uint256 id) external {
+                    require(pending[id], "not ours");
+                    (string memory r, uint256 code, bool exists) = GW.getOracleResult(id);
+                    BODY
+                    pending[id] = false; wind = r;
+                }
+            }"""
+        bad = head.replace("BODY", "")
+        self.assertEqual(rules(run(review_neox, {"src/Wind.sol": bad})), ["ORACLE-GW-UNCHECKED"])
+        half = head.replace("BODY", 'require(exists, "no answer yet");')
+        self.assertEqual(rules(run(review_neox, {"src/Wind.sol": half})), ["ORACLE-GW-UNCHECKED"])
+        good = head.replace("BODY", 'require(exists, "no answer yet"); if (code != 0) { pending[id] = false; return; }')
+        self.assertEqual(run(review_neox, {"src/Wind.sol": good}), [])
+        # the interface alone (or the Gateway's own source) is not a read
+        iface = "pragma solidity ^0.8.31;\ninterface IOracleProxy { function getOracleResult(uint256) external view returns (string memory, uint256, bool); }"
+        self.assertEqual(run(review_neox, {"src/I.sol": iface}), [])
 
 
 class SkippedFolders(unittest.TestCase):

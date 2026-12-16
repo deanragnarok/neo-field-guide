@@ -387,6 +387,7 @@ Severity used here:
   - Withdrawal amounts not a multiple of 10^10 wei (G44).
   - `_to` in display order (G73).
   - Whole NEO on the token bridge (G115).
+  - A message-bridge target (a contract the ExecutionManager calls) that checks the caller but never reads who sent the message: any account on the other chain can send it the call (G113; rules `BRIDGE-MSG-CALLER`, `BRIDGE-MSG-ORIGIN`).
 - **Test:**
   - `templates/neox-bridge-withdraw-cli` (live T4 simulation of each revert).
   - `recipes/neox-bridge-devnet.md`.
@@ -422,6 +423,18 @@ Severity used here:
 - **Test:**
   - Rule `X402-NO-CAP`.
   - An offer above the cap and an offer with another `payTo` must be refused before any signature; a replayed `PAYMENT-SIGNATURE` must get 402 (`scripts/verify_launa_t4.sh` does all three on T4).
+
+### 6.8 Oracle answers through the Neo Oracle Gateway (Neo X contracts)
+A Neo X contract gets N3 oracle data by calling the Gateway's `initiateOracleCall` and later reading `getOracleResult(requestId)`. **The Gateway never calls your contract**: there's no callback to protect, but there's a read to get right (`concepts/bridge.md` §10).
+- **Look for:**
+  - A function that takes the answer (or a request id it doesn't know) as a parameter and acts on it: anyone can call it with made-up data or someone else's request id. Read the answer from the Gateway, and only for ids your contract stored when it called `initiateOracleCall` (keep `requestId → what it was for`; clear the entry once used, so an answer is used once).
+  - A read that doesn't check both `exists` and `responseCode == 0`. Before the answer arrives the Gateway returns `("", 0, false)`; a failed request returns an oracle error code or **32 (answer too large)** with an empty result (G198). Code 0 with `exists == false` is "not yet", not "empty answer".
+  - No deadline: a request can get no answer at all (stalled bridge, expired message; G197). The contract needs a timeout after which it goes on without the value or lets the user retry, and the GAS of the lost request is gone (no refund).
+  - The answer parsed as a number without checking: it's text such as `[27.4]` (G55). Parse fixed point by hand, reject anything else, and bound the value (a wind speed of 10,000 km/h is a broken source, not weather).
+  - `msg.value` above the required sum (kept by the Gateway, G198), amounts that aren't multiples of 10^10 wei, hard-coded bridge and message fees.
+  - Value settled on a Gateway answer. The answer is only as trustworthy as the URL (§8.2) and the Gateway: both halves are upgradeable by their owner, and the Neo X Gateway overwrites a stored answer if a second result message for the same id arrives (`persistOracleResult` has no write-once check). Keep stakes low, or confirm high-value answers another way.
+- **Why:** the answer arrives through two bridges and an off-chain executor, minutes after the request, and the contract that reads it isn't involved in any of that.
+- **Test:** rule `ORACLE-GW-UNCHECKED` (`review_neox.py`). In Foundry, mock the Gateway (`vm.mockCall` on `getOracleResult`) and test: not yet `("",0,false)`, failure `("",32,true)`, a bad number, a good answer, the same id twice, an id the contract never requested, and the deadline passing.
 
 ### 6.7 Agent registration keys (ERC-8004 tools)
 - **Look for:** a registration key that is also the user's main wallet; a key printed by a generator but not saved (G170); a key in `.env` that is world-readable or committed; a tool that signs server-supplied text with that key (G171); MainNet writes without an explicit opt-in; a generator's placeholder endpoint or `active: true` for an agent that isn't served (G173), since the registration file is public.
@@ -517,7 +530,7 @@ The three Neo X templates pass the automated checks and have only owner powers t
 
 ## 10. Sources (checked 2026-12-10)
 - **This knowledge base:**
-  - Gotchas G6, G7, G12, G18, G19, G21, G30, G33, G37, G41, G42, G43, G44, G55, G66, G71, G72, G73, G74, G77, G83, G90, G103, G108, G111, G112, G113, G115, G122, G123, G125, G126, G127, G128, G129, G132, G136, G141, G142, G143, G145, G146, G147, G151, G158, G159, G165, G167, G169, G170, G171, G172, G173, G175, G176, G177, G178, G180, G181, G182, G183, G184, G185, G186, G187, G189, G192, G193
+  - Gotchas G6, G7, G12, G18, G19, G21, G30, G33, G37, G41, G42, G43, G44, G55, G66, G71, G72, G73, G74, G77, G83, G90, G103, G108, G111, G112, G113, G115, G122, G123, G125, G126, G127, G128, G129, G132, G136, G141, G142, G143, G145, G146, G147, G151, G158, G159, G165, G167, G169, G170, G171, G172, G173, G175, G176, G177, G178, G180, G181, G182, G183, G184, G185, G186, G187, G189, G192, G193, G197, G198
   - `token-standards.md` §7.
   - `csharp-contracts.md` §8.
 - **devpack v3.11.3** (`neo-project/neo-devpack-dotnet` tag `v3.11.3`, commit `9cc6a85`; the fixes on `master-n3` were checked at `df72862d` on 2026-12-09 and `ad3100b1` on 2026-12-10, G158/G159):
@@ -581,6 +594,8 @@ The three Neo X templates pass the automated checks and have only owner powers t
 | JAVA-HASH-TOSTRING | low | `review_web.py` (a neow3j `Hash160.toString()` compared as a string, G165) | §4.1 |
 | BRIDGE-TO-BYTE-ORDER | high | `review_web.py` (bridge `_to` from base58 bytes or the big-endian line, G73) | §6.4 |
 | BRIDGE-MSG-CALLER | medium | `review_neox.py`, `review_n3.py` (a message-bridge target with no ExecutionManager caller check, G113) | §6.4 |
+| BRIDGE-MSG-ORIGIN | medium | `review_neox.py`, `review_n3.py` (a message-bridge target that checks the caller but never reads the message's sender, G113) | §6.4 |
+| ORACLE-GW-UNCHECKED | medium | `review_neox.py` (a Neo Oracle Gateway answer read without checking `exists` and `responseCode == 0`, G197, G198) | §6.8 |
 | NEOFS-NO-CONTENT-TYPE / NEOFS-CLEANUP-UNSCOPED / NEOFS-OPEN-DELETE | low / medium / medium | `review_web.py` (G176, G180/G178, G108) | §8.1 |
 | SOL-* (14 rules) | high … info | `review_neox.py` | §7 |
 | FORGE-ARGS-NOT-LAST | high | `review_sends.py` (a flag after `--constructor-args` in a `forge create` command becomes a constructor argument, G184) | §7 |
