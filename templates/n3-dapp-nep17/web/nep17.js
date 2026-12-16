@@ -194,6 +194,96 @@ export function checkTransfer(appLog, contract, fromHash, toHash, rawAmount) {
   return hit ? { ok: true } : { ok: false, reason: "HALT but no matching Transfer event" };
 }
 
+// ---------- an earlier send whose outcome isn't known (G181, G177) ----------
+// After a send whose answer was lost, the page must not invite a second payment. What the page keeps in browser
+// storage is only a hint: on a shared origin (a NeoFS gateway, G177) any other site can delete or forge it. So before
+// every send the page asks the chain: the hinted transactions on every node, the mempool for anything the account
+// still has waiting, and the account's recent sent transfers on every node, merged (some nodes leave transfers out,
+// G111). rpcAt(url, method, params) is the caller's single-node call; it throws { rpc: true } for a JSON-RPC error
+// (the node answered) and anything else when the node didn't answer.
+
+/** One call on every node (no failover: all are asked). → [{ url, result } | { url, error, answered }] */
+export async function rpcAll(urls, method, params, rpcAt) {
+  return Promise.all(urls.map((url) => rpcAt(url, method, params).then(
+    (result) => ({ url, result }), (error) => ({ url, error, answered: !!error?.rpc }))));
+}
+
+/** Where is this transaction? "halt"/"fault" (with its log), "inblock" (a node has it in a block but no log),
+ *  "pending" (in a mempool), "absent" (every node that answered doesn't know it) or "noanswer" (no node answered). */
+export async function txStatus(urls, txid, rpcAt) {
+  const logs = await rpcAll(urls, "getapplicationlog", [txid], rpcAt);
+  const log = logs.find((r) => r.result)?.result;
+  if (log) return { state: execution(log).vmstate === "HALT" ? "halt" : "fault", log };
+  const raws = await rpcAll(urls, "getrawtransaction", [txid, true], rpcAt);
+  const raw = raws.find((r) => r.result)?.result;
+  if (raw) return { state: raw.blockhash ? "inblock" : "pending", validuntilblock: raw.validuntilblock };
+  return { state: [...logs, ...raws].some((r) => r.answered) ? "absent" : "noanswer" };
+}
+
+/** Transactions from this account still in a mempool of any node (at most `cap` looked at). */
+export async function pendingFrom(urls, address, rpcAt, cap = 50) {
+  const pools = await rpcAll(urls, "getrawmempool", [], rpcAt);
+  const hashes = [...new Set(pools.flatMap((p) => (Array.isArray(p.result) ? p.result : [])))].slice(0, cap);
+  const out = [];
+  for (const h of hashes) {
+    const t = (await rpcAll(urls, "getrawtransaction", [h, true], rpcAt)).find((r) => r.result)?.result;
+    if (t && !t.blockhash && t.sender === address) out.push(h);
+  }
+  return out;
+}
+
+/** Sent transfers of this token to this address for this amount since sinceMs, from getnep17transfers on every
+ *  node, merged. answered = how many nodes gave a history at all (0 = the page can't tell). */
+export async function recentSends(urls, address, contract, toAddress, rawAmount, sinceMs, rpcAt, nowMs = Date.now()) {
+  const res = await rpcAll(urls, "getnep17transfers", [address, sinceMs, nowMs], rpcAt);
+  const want = normHash(contract), seen = new Map();
+  let answered = 0;
+  for (const r of res) {
+    if (!r.result) continue;
+    answered++;
+    for (const t of r.result.sent ?? []) {
+      if (normHash(t.assethash) !== want || t.transferaddress !== toAddress || String(t.amount) !== String(rawAmount)) continue;
+      if (t.timestamp < sinceMs) continue;
+      seen.set(t.txhash, { txid: t.txhash, time: new Date(t.timestamp), block: t.blockindex });
+    }
+  }
+  return { sends: [...seen.values()].sort((a, b) => b.time - a.time), answered };
+}
+
+/** Is a stored hint about this send, and still able to land? Hints are untrusted: a forged one can only make the
+ *  page more careful (block for at most one ValidUntilBlock window), never clear the way. */
+export function hintLive(h, to, rawAmount, height, maxIncrement, nowMs = Date.now()) {
+  if (!h || normHash(h.to ?? "0x") !== normHash(to) || String(h.amount) !== String(rawAmount)) return false;
+  if (Number.isInteger(h.height) && Number.isInteger(height) && maxIncrement) return height <= Math.min(h.height, height) + maxIncrement;
+  return nowMs - Number(h.time ?? nowMs) < 24 * 3600 * 1000;
+}
+
+/** Decide before a send. Inputs come from the functions above; `hints` are the live ones, each with its txStatus
+ *  (`st`) when it has a txid. → { kind: "pending" | "sent" | "unknown" | "unchecked" | "clear", … }
+ *  A hint with a txid stays open until its tx shows up or its ValidUntilBlock window passes (hintLive), one without a
+ *  txid for NO_TXID_GRACE_MS. pending/unknown: don't send (no way round it but time); sent: it went through, show it and send again only on a
+ *  second press; unchecked: no node gave a history, so the chain couldn't be asked: say so, second press goes ahead. */
+export const NO_TXID_GRACE_MS = 5 * 60 * 1000;
+export function priorSendVerdict({ hints = [], pending = [], sends = [], answered = 0, contract, from, to, rawAmount, nowMs = Date.now() }) {
+  if (pending.length) return { kind: "pending", txids: pending };
+  const confirmed = [...sends];
+  const open = [];
+  for (const h of hints) {
+    const st = h.st?.state;
+    if (st === "halt" && checkTransfer(h.st.log, contract, from, to, rawAmount).ok) {
+      if (!confirmed.some((s) => s.txid === h.txid)) confirmed.push({ txid: h.txid, time: null });
+    } else if (st === "halt" || st === "fault") continue;          // another tx (forged hint) or failed: not this send
+    // The wallet gave no txid (an error after it may have sent): wait NO_TXID_GRACE_MS for it to reach a node; after
+    // that, with no pending tx and no matching send in any node's history, the chain says it wasn't sent.
+    else if (!h.txid && answered && nowMs - Number(h.time ?? 0) > NO_TXID_GRACE_MS) continue;
+    else open.push(h);                                              // pending, in a block without log, absent, or too new
+  }
+  if (confirmed.length) return { kind: "sent", txid: confirmed[0].txid, time: confirmed[0].time };
+  if (open.length) return { kind: "unknown", hint: open[0] };
+  if (!answered) return { kind: "unchecked" };
+  return { kind: "clear" };
+}
+
 // ---------- transfer history (getnep17transfers, G111) ----------
 
 export const GAS_HASH = "0xd2a4cff31913016155e38e474a2c06d08be276cf";

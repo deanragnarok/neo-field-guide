@@ -10,7 +10,7 @@ The page works out the network from `web/config.json` and switches the wallet to
 |---|---|
 | `forge build` + `forge test` (solc 0.8.38, `osaka`, no dependencies) | ✅ 11 tests incl. a fuzz test, Foundry 1.10.1, 2026-12-03 |
 | Page helpers `node --test test/neox.test.mjs` | ✅ Node 24.22 |
-| End to end on Anvil: headless Chromium (Playwright 1.65.2) + a stand-in EIP-1193 wallet, viem 2.58.8 | ✅ 2026-12-03 (page checks listed in the recipe) |
+| End to end on Anvil: headless Chromium (Playwright 1.65.2) + a stand-in EIP-1193 wallet, viem 2.58.8 | ✅ 2026-12-03 (page checks listed in the recipe); 2026-12-16 with the earlier-signing check (lost answer, reload, tx held in the mempool), Foundry 1.10.1, Node 24.22.3, plus the read-only T4 run |
 | Live **T4**: deploy with a keystore, one entry, page reads + simulates against it (wallet cancels, nothing sent) | ✅ 2026-12-03: `0xe2cE9D16a741b01e6779C16641247eC117010fDb` (block 11,425,429) |
 | WalletConnect over the real relay: `@walletconnect/ethereum-provider` 2.26.1 (no modal) + a scripted Reown WalletKit 1.7.0 wallet on Anvil | ✅ 2026-12-07 (`scripts/verify_neox_dapp.sh` step 4b: QR decodes to the URI, cancel 4001, an entry with tip 20 / cap 60 gwei, reload restore, a chain-1 wallet → 4902 → add → switch → entry, disconnects, rejected session) |
 | Real MetaMask click-through | ⏳ not yet (left to the user) |
@@ -61,6 +61,7 @@ Open `http://localhost:8002/` (the T4 demo) in a browser with MetaMask. Wallets 
 | Fees | tip = max(`eth_maxPriorityFeePerGas`, 20 gwei), cap = 2 × max(base fee, 20 gwei) + tip → 20 / 60 gwei on T4 today; gas = estimate × 1.2. Never from `eth_feeHistory` | G7, G66 |
 | Send | `walletClient.writeContract` over `custom(provider)`. viem checks the wallet's chain id first, so a wallet that switched without an event is caught. Cancel (4001) → a quiet message | |
 | Confirm | `waitForTransactionReceipt`, status `success` and the `Signed` event's id; fee = gasUsed × effectiveGasPrice | |
+| Earlier signing (outcome unknown) | before the wallet opens, `priorSign` asks the chain: the account's `pending` nonce above its `latest` → "still waiting for a block, don't sign again"; a `Signed` event by this author with the same message in the last 20,000 blocks → "Already signed: entry #n … (tx)", and only a second press signs again. If the wallet's answer is lost (any error but a rejection or a chain mismatch) or no receipt comes within `config.receiptSeconds` (default 120), the page says "Outcome unknown: don't sign again" and checks the chain on the next press. Nothing is kept in browser storage (on the shared demo origin another site could delete or forge it, G177). e2e: lost answer, second press, reload, the tx held in Anvil's mempool (automine off), then mined, deliberate repeat | G181, G177 |
 | Entries | `getLogs` for `Signed` from `deployBlock` to the latest block, newest chunk first (default 100k blocks), halving the chunk when a node refuses a range; latest block read with `cacheTime: 0` | G119 |
 | Owner | withdraw button only when the account is `owner()`; `accountsChanged` re-checks | |
 

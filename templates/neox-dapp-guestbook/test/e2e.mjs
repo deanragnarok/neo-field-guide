@@ -67,7 +67,10 @@ const handlers = {
     if (W.mode === "cancel") throw { code: 4001, message: "User rejected the request." };
     if (W.chainId !== CHAIN_ID) throw { code: -32000, message: "wallet is on another chain" };
     if (tx.from?.toLowerCase() !== W.account.toLowerCase()) throw { code: 4100, message: "unknown from" };
-    return rpc("eth_sendTransaction", [tx]);    // Anvil signs for its own dev accounts
+    const hash = await rpc("eth_sendTransaction", [tx]);    // Anvil signs for its own dev accounts
+    // "lost": the wallet sends it, then its answer never reaches the page (a relay timeout, a closed popup)
+    if (W.mode === "lost") { W.lostTx = hash; throw { code: -32603, message: "request timed out" }; }
+    return hash;
   },
 };
 async function walletRequest(method, params) {
@@ -236,6 +239,37 @@ if (MODE === "local") {
     `on chain: type 2, tip ${BigInt(tx.maxPriorityFeePerGas) / GWEI} gwei, cap ${BigInt(tx.maxFeePerGas) / GWEI} gwei, value ${BigInt(tx.value)} wei, gasUsed ${BigInt(rc.gasUsed)} of limit ${BigInt(tx.gas)}`);
   check(BigInt(sent.gas) > BigInt(rc.gasUsed), "page passed its own gas limit (estimate × 1.2)");
   console.log(`RESULT_TX=${txHash}`);
+
+  // 7b. the wallet sends but its answer is lost (G181): the page asks the chain before the wallet opens again. The
+  // page keeps nothing in storage, so a reload (the same as a deleted record, G177) must not open the door either.
+  const sends0 = W.sendRequests.length;
+  W.mode = "lost";
+  await submit("lost answer", "0.002");
+  check(await waitStatus(/^Outcome unknown: the wallet gave no transaction hash/) && !!W.lostTx, "wallet sent, answer lost → 'outcome unknown, don't sign again'", await statusText());
+  W.mode = "send";
+  await submit("lost answer", "0.002");
+  check(await waitStatus(/^Already signed: entry #4 with this message/) && W.sendRequests.length === sends0 + 1, "second press: the Signed event is found on chain, no wallet request", await statusText());
+  await open(); await page.click("#connect");
+  await page.waitForFunction(() => document.getElementById("netWarn").hidden && /0x/.test(document.getElementById("account").textContent), null, { timeout: 10_000 }).catch(() => {});
+  await submit("lost answer", "0.002");
+  check(await waitStatus(/^Already signed: entry #4/) && (await statusText()).includes(W.lostTx) && W.sendRequests.length === sends0 + 1,
+    "after a reload (nothing remembered): still found on chain, names the tx, no wallet request", await statusText());
+  // still waiting in the mempool (Anvil automine off): the pending nonce blocks it
+  await rpc("evm_setAutomine", [false]);
+  W.mode = "lost";
+  await submit("pending one", "0.002");
+  await waitStatus(/^Outcome unknown/);
+  W.mode = "send";
+  await open(); await page.click("#connect");
+  await page.waitForFunction(() => document.getElementById("netWarn").hidden && /0x/.test(document.getElementById("account").textContent), null, { timeout: 10_000 }).catch(() => {});
+  await submit("pending one", "0.002");
+  check(await waitStatus(/^A transaction from your account is still waiting for a block/) && W.sendRequests.length === sends0 + 2,
+    "lost answer, tx still in the mempool, page reloaded → 'still waiting', no wallet request", await statusText());
+  await rpc("evm_mine", []); await rpc("evm_setAutomine", [true]);
+  await submit("pending one", "0.002");
+  check(await waitStatus(/^Already signed: entry #5/) && W.sendRequests.length === sends0 + 2, "after the block: 'already signed', no wallet request", await statusText());
+  await page.click("#send");
+  check(await waitStatus(/^Done: entry #6 signed/) && W.sendRequests.length === sends0 + 3, "second press after 'already signed' → signs (a deliberate repeat)", await statusText());
 
   // 8. the wallet changes network on its own → guard; switching back needs no add
   emit("chainChanged", "0x1"); W.chainId = 1;

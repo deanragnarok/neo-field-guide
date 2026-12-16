@@ -59,7 +59,8 @@ What it does and why: template README "Web page". Measured on the NeoGo privnet 
 | `requestPrice` from the page (NEP-21, `CalledByEntry`, no `abortOnFail`) | HALT, sysfee 1.58602539 + netfee 0.00270911 GAS, equal to the preview |
 | Test run FAULTs (forced by the test's RPC proxy) | "The test run fails (…) … Not sending."; the wallet isn't asked |
 | First of two RPC nodes answers 503 mid-session (G181) | reads and the next requests go through the second node |
-| No node returns the app log after sending | "Outcome unknown: don't send again until the tx's ValidUntilBlock (n) has passed; tx 0x…", Request disabled, also after a reload; cleared when a node shows the log |
+| No node returns the app log after sending | "Outcome unknown: don't send again until the tx's ValidUntilBlock (n) has passed; tx 0x…", Request disabled; after a reload the contract's state shows the request: "Your earlier request went through" |
+| The wallet sends but its answer is lost; then the stored record is deleted, or forged | "Outcome unknown: the wallet gave no transaction id…", Request disabled; after deleting or forging the record, Request still follows the chain (the lost request pending, or answered), never a fresh invitation (G181, G177) |
 | Server answers `{"price":"12.34500000"}` | oracle fetched once, price 12.345 on screen within ~2 blocks |
 | Server answers `{"price":"-1"}` | `RequestFailed(n, 256)`, page: "unusable result (256)", 12.345 kept |
 | Server answers 404 | `NotFound (20)` |

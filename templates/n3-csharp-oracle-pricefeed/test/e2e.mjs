@@ -59,12 +59,16 @@ const handlers = {
     const fee = await page.$eval("#fee", (e) => ({ text: e.textContent, system: e.dataset.system, network: e.dataset.network }));
     W.sent.push({ invocations, signers, fee });
     if (W.mode === "cancel") throw { code: 10006, message: "CANCELED" };
+    let txid;
     try {
-      return await invoker.invokeFunction({
+      txid = await invoker.invokeFunction({
         invocations: invocations.map((i) => ({ scriptHash: i.hash, operation: i.operation, args: i.args, abortOnFail: i.abortOnFail })),
         signers: signers.map((s) => ({ scopes: s.scopes })),
       });
     } catch (e) { throw { code: 10004, message: e?.message ?? String(e) }; }
+    // "lost": the wallet sends the transaction, then its answer never reaches the page
+    if (W.mode === "lost") { W.lostTx = txid; throw { code: 10000, message: "request timed out" }; }
+    return txid;
   },
 };
 
@@ -81,7 +85,7 @@ async function proxy(name, req, res) {
 }
 
 // ---------- static server ----------
-const config = { network: MAGIC, contract: CONTRACT, rpc: null, symbol: "NEO/USDT (e2e)" };
+const config = { network: MAGIC, contract: CONTRACT, rpc: null, symbol: "NEO/USDT (e2e)", waitSeconds: 9 };
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json" };
 const server = http.createServer(async (req, res) => {
   const p = new URL(req.url, "http://x").pathname.replace(/^\/$/, "/index.html");
@@ -254,24 +258,59 @@ try {
   s = await requestAndWait("12.5 number");
   check(s.state === "ok" && await text("price") === "12.5" && /Success/.test(await text("lastCode")), "JSON number 12.5 → price 12.5 (text parser, G77)", s.text);
 
-  // 6. No node shows the app log after sending → outcome unknown, Request stays disabled (also after a reload)
+  // 6. No node shows the app log after sending → outcome unknown, Request disabled; the contract's state then shows
+  // the request went through (G181). config.waitSeconds = 9 here (default 60).
   R.down.a = false; R.noLog = true;
   sentBefore = W.sent.length;
   await page.click("#request");
   s = await waitStatus(["unknown"], 120000);
   check(W.sent.length === sentBefore + 1 && /^Outcome unknown: don't send again until the tx's ValidUntilBlock \(\d+\) has passed; tx 0x[0-9a-f]{64}$/.test(s.text),
-    "no app log after 60 s → 'Outcome unknown' with ValidUntilBlock and tx, not 'failed'", s.text);
+    "no app log within the wait → 'Outcome unknown' with ValidUntilBlock and tx, not 'failed'", s.text);
   check(await page.isDisabled("#request"), "outcome unknown → Request disabled");
   await shot("unknown");
   await page.reload();
-  await page.waitForFunction(() => document.body.dataset.ready === "1", null, { timeout: 15000 });
+  s = await waitStatus(["ok", "unknown"], 20000, /went through|Outcome unknown/);   // on load, before any wallet
+  check(/^Your earlier request went through: the contract's state changed/.test(s.text),
+    "after a reload, logs still hidden: the contract's state shows the request went through (hint kept across the reload)", s.text);
   await page.click("#connect");
-  s = await waitStatus(["unknown"], 15000);
-  check(/^Outcome unknown/.test(s.text) && await page.isDisabled("#request"), "after a reload: still 'Outcome unknown', Request disabled", s.text);
   R.noLog = false;
-  await page.click("#refresh");
-  s = await waitStatus(["ok", "error"], 20000, /is on chain/);
-  check(/is on chain \(HALT\)/.test(s.text), "a node shows the app log again → 'on chain (HALT)', unknown cleared", s.text);
+  const realTimer = async () => { await page.click("#refresh"); await page.waitForTimeout(500); };
+
+  // 7. The wallet sends but its answer is lost; then another site on the same origin deletes or forges the record (G177).
+  const lostRequest = async () => {
+    for (let i = 0; i < 60; i++) { await realTimer(); if (!(await page.isDisabled("#request"))) break; await page.waitForTimeout(1000); }   // answered, retry allowed
+    W.mode = "lost"; const before = W.sent.length;
+    await page.click("#request");
+    const st = await waitStatus(["unknown", "error", "ok"], 30000, /Outcome unknown|failed|went through|Couldn't/);
+    W.mode = "sign";
+    check(W.sent.length === before + 1 && /^Outcome unknown: the wallet gave no transaction id/.test(st.text) && await page.isDisabled("#request"),
+      "wallet sent but its answer was lost → 'outcome unknown', Request disabled", st.text);
+    for (let i = 0; i < 30; i++) { try { const l = await rpcClient.getApplicationLog(W.lostTx); return { log: l, nonce: BigInt(l.executions[0].notifications.find((n) => n.eventname === "Requested").state.value[0].value) }; } catch { await page.waitForTimeout(1000); } }
+    throw new Error("lost request never landed");
+  };
+  const chainShows = async (nonce) => {   // the page shows the lost request: pending with its nonce, or answered (no pending, Request then allowed by the contract)
+    const pend = await text("pending");
+    return pend.startsWith(`#${nonce} `) ? (await page.isDisabled("#request")) : pend === "none";
+  };
+  const reloadConnect = async () => {
+    await page.reload();
+    await page.waitForFunction(() => document.body.dataset.ready === "1", null, { timeout: 15000 });
+    await page.click("#connect");
+    await page.waitForTimeout(1500);
+    return status();
+  };
+  let lost = await lostRequest();
+  await page.evaluate(() => localStorage.clear());
+  s = await reloadConnect();
+  check(s.state !== "error" && !/You can request again/.test(s.text) && await chainShows(lost.nonce),
+    `record deleted + reload → the page shows the chain's state (request #${lost.nonce}), no invitation to request again`, `${s.text} | pending ${await text("pending")}`);
+
+  lost = await lostRequest();
+  const fake = "0x" + "ab".repeat(32);
+  await page.evaluate(([k, v]) => { localStorage.clear(); localStorage.setItem(k, JSON.stringify(v)); },
+    [`n3-oracle-pricefeed:${MAGIC}:${CONTRACT.toLowerCase()}:unknown`, { txid: fake, vub: 1, height: 0, time: 0, snap: null }]);
+  s = await reloadConnect();
+  check(await chainShows(lost.nonce), `record forged (a fake tx long expired) + reload → Request follows the chain's state (request #${lost.nonce})`, `${s.text} | pending ${await text("pending")}`);
 
   const real = consoleErrors.filter((e) => !/Failed to load resource/.test(e));
   check(real.length === 0, "no console errors", real.join(" | "));

@@ -319,3 +319,86 @@ test("feeSummary: total and text; a FAULTing test run is refused", () => {
   const bad = feeSummary({ state: "FAULT", gasconsumed: "1000", exception: "ASSERT is executed with false result." }, "7291");
   assert.equal(bad.ok, false); assert.match(bad.text, /test run fails \(ASSERT/);
 });
+
+// ---------- an earlier send whose outcome isn't known (G181, G177) ----------
+import { rpcAll, txStatus, pendingFrom, recentSends, hintLive, priorSendVerdict, NO_TXID_GRACE_MS } from "../web/nep17.js";
+
+const TX_A = "0x" + "aa".repeat(32), TX_B = "0x" + "bb".repeat(32), TX_M = "0x" + "cc".repeat(32);
+const b64 = (hash) => Buffer.from(hash.slice(2), "hex").reverse().toString("base64");
+const transferLog = (from, to, amount, vmstate = "HALT") => ({ executions: [{ vmstate, notifications: [{ eventname: "Transfer", contract: TOKEN,
+  state: { type: "Array", value: [{ type: "ByteString", value: b64(from) }, { type: "ByteString", value: b64(to) }, { type: "Integer", value: String(amount) }] } }] }] });
+// Fake nodes: per url a table of method → result (function of params) or undefined (= JSON-RPC "unknown" error), "down" = no answer.
+const fakeRpc = (nodes) => async (url, method, params) => {
+  const n = nodes[url];
+  if (n === "down") throw new Error("connect ECONNREFUSED");
+  const r = n[method]?.(...params);
+  if (r === undefined) throw Object.assign(new Error(`${method}: unknown`), { rpc: true });
+  return r;
+};
+
+test("txStatus: log on any node wins; mempool; every node unknown = absent; none answering = noanswer", async () => {
+  const log = transferLog(V[0].hash, V[1].hash, 5);
+  const rpc = fakeRpc({ a: {}, b: { getapplicationlog: (t) => (t === TX_A ? log : undefined), getrawtransaction: (t) => (t === TX_M ? { validuntilblock: 9 } : undefined) }, c: "down" });
+  assert.equal((await txStatus(["a", "b", "c"], TX_A, rpc)).state, "halt");
+  assert.deepEqual(await txStatus(["a", "b", "c"], TX_M, rpc), { state: "pending", validuntilblock: 9 });
+  assert.equal((await txStatus(["a", "b", "c"], TX_B, rpc)).state, "absent");
+  assert.equal((await txStatus(["c"], TX_B, rpc)).state, "noanswer");
+  assert.equal((await rpcAll(["a", "c"], "getversion", [], rpc)).filter((r) => r.answered).length, 1);
+});
+
+test("pendingFrom: only this sender's transactions not yet in a block, from any node's mempool", async () => {
+  const txs = { [TX_A]: { sender: V[0].addr }, [TX_B]: { sender: V[1].addr }, [TX_M]: { sender: V[0].addr, blockhash: "0x01" } };
+  const rpc = fakeRpc({ a: { getrawmempool: () => [TX_A], getrawtransaction: (t) => txs[t] }, b: { getrawmempool: () => [TX_B, TX_M], getrawtransaction: (t) => txs[t] } });
+  assert.deepEqual(await pendingFrom(["a", "b"], V[0].addr, rpc), [TX_A]);
+});
+
+test("recentSends: merged over nodes (one leaves the transfer out, G111), token + recipient + amount + time must match", async () => {
+  const row = (txhash, amount, to = V[1].addr, asset = TOKEN, timestamp = 2000) => ({ txhash, amount: String(amount), transferaddress: to, assethash: asset, timestamp, blockindex: 7 });
+  const rpc = fakeRpc({
+    coz: { getnep17transfers: () => ({ sent: [], received: [] }) },
+    full: { getnep17transfers: () => ({ sent: [row(TX_A, 5), row(TX_B, 6), row(TX_M, 5, V[0].addr), row(TX_M, 5, V[1].addr, GAS_HASH_T), row("0x01", 5, V[1].addr, TOKEN, 500)], received: [] }) },
+    dead: "down",
+  });
+  const r = await recentSends(["coz", "full", "dead"], V[0].addr, TOKEN, V[1].addr, 5n, 1000, rpc, 3000);
+  assert.equal(r.answered, 2);
+  assert.deepEqual(r.sends.map((s) => s.txid), [TX_A]);
+  assert.equal((await recentSends(["dead"], V[0].addr, TOKEN, V[1].addr, 5n, 1000, rpc)).answered, 0);
+});
+const GAS_HASH_T = "0xd2a4cff31913016155e38e474a2c06d08be276cf";
+
+test("hintLive: same recipient and amount, within one ValidUntilBlock window; a forged future height can't extend it", () => {
+  const h = { txid: TX_A, to: V[1].hash, amount: "5", height: 100 };
+  assert.equal(hintLive(h, V[1].hash, 5n, 150, 5760), true);
+  assert.equal(hintLive(h, V[1].hash, 6n, 150, 5760), false);
+  assert.equal(hintLive(h, V[0].hash, 5n, 150, 5760), false);
+  assert.equal(hintLive(h, V[1].hash, 5n, 100 + 5761, 5760), false);
+  assert.equal(hintLive({ ...h, height: 10 ** 9 }, V[1].hash, 5n, 200, 5760), true);          // clamped to now: one window
+  assert.equal(hintLive({ ...h, height: null, time: 0 }, V[1].hash, 5n, null, null, 25 * 3600e3), false);   // no node: by time
+  assert.equal(hintLive(null, V[1].hash, 5n, 1, 1), false);
+});
+
+test("priorSendVerdict: deleted or forged hints can't clear the way; the chain decides", () => {
+  const base = { contract: TOKEN, from: V[0].hash, to: V[1].hash, rawAmount: 5n, nowMs: 10 ** 7 };
+  const sendOnChain = [{ txid: TX_A, time: new Date(5) }];
+  // record deleted: no hints, but the history has the send
+  assert.deepEqual(priorSendVerdict({ ...base, sends: sendOnChain, answered: 1 }).kind, "sent");
+  // record forged: points at another tx (HALT, different transfer) → ignored; the history still shows the real one
+  const forged = { txid: TX_B, to: V[1].hash, amount: "5", st: { state: "halt", log: transferLog(V[0].hash, V[0].hash, 1) } };
+  assert.equal(priorSendVerdict({ ...base, hints: [forged], sends: sendOnChain, answered: 1 }).txid, TX_A);
+  // a forged hint alone only blocks (never "clear")
+  assert.equal(priorSendVerdict({ ...base, hints: [{ txid: TX_B, to: V[1].hash, amount: "5", st: { state: "absent" } }], answered: 1 }).kind, "unknown");
+  // the hinted tx is on chain and matches → sent; FAULTed → not this send
+  const ok = { txid: TX_A, st: { state: "halt", log: transferLog(V[0].hash, V[1].hash, 5) } };
+  assert.equal(priorSendVerdict({ ...base, hints: [ok], answered: 1 }).kind, "sent");
+  assert.equal(priorSendVerdict({ ...base, hints: [{ txid: TX_A, st: { state: "fault", log: transferLog(V[0].hash, V[1].hash, 5, "FAULT") } }], answered: 1 }).kind, "clear");
+  // anything of the account's still in a mempool blocks, whatever the hints say
+  assert.equal(priorSendVerdict({ ...base, pending: [TX_M], sends: sendOnChain, answered: 1 }).kind, "pending");
+  // no txid from the wallet: blocks for the grace period, then the chain's silence decides
+  const noTx = { txid: null, time: base.nowMs - 1000 };
+  assert.equal(priorSendVerdict({ ...base, hints: [noTx], answered: 1 }).kind, "unknown");
+  assert.equal(priorSendVerdict({ ...base, hints: [{ ...noTx, time: base.nowMs - NO_TXID_GRACE_MS - 1 }], answered: 1 }).kind, "clear");
+  assert.equal(priorSendVerdict({ ...base, hints: [{ ...noTx, time: 0 }], answered: 0 }).kind, "unknown");
+  // no node gave a history: can't tell
+  assert.equal(priorSendVerdict({ ...base, answered: 0 }).kind, "unchecked");
+  assert.equal(priorSendVerdict({ ...base, answered: 2 }).kind, "clear");
+});

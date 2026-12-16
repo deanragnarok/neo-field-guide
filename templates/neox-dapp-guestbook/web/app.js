@@ -262,11 +262,65 @@ function revertText(e) {
   return m;
 }
 
+// ---------- an earlier signing whose answer was lost (G181) ----------
+// If the wallet's answer or the receipt never arrives, the transaction may still land, and signing again pays the tip
+// twice. The page keeps nothing in browser storage (on a shared origin any other site could delete or forge it,
+// G177): before each signing it asks the chain. A pending nonce above the mined one means a transaction from this
+// account is still waiting; a Signed event by this author with the same message in recent blocks means it went
+// through. S.lost (memory only) remembers a lost answer for this session.
+const NO_HASH_GRACE_MS = 5 * 60 * 1000;   // a lost answer without a hash: time for the tx to reach a node
+const RECENT_BLOCKS = 20_000n;            // how far back to look for the same entry (Neo X: about 3 days at 15 s)
+async function priorSign(message) {
+  const lost = S.lost && S.lost.account === S.account && S.lost.message === message ? S.lost : null;
+  try {
+    const [pendingNonce, minedNonce, latest] = await Promise.all([
+      S.pub.getTransactionCount({ address: S.account, blockTag: "pending" }),
+      S.pub.getTransactionCount({ address: S.account, blockTag: "latest" }),
+      S.pub.getBlockNumber({ cacheTime: 0 }),
+    ]);
+    if (pendingNonce > minedNonce)
+      return { kind: "pending", text: `A transaction from your account is still waiting for a block (nonce ${minedNonce}). Outcome unknown: don't sign again. Wait, then press Sign to check again.` };
+    const from = latest > RECENT_BLOCKS && latest - RECENT_BLOCKS > S.cfg.deployBlock ? latest - RECENT_BLOCKS : S.cfg.deployBlock;
+    const { logs } = await getLogsChunked(
+      (fromBlock, toBlock) => S.pub.getLogs({ address: S.cfg.contract, event: SIGNED, args: { author: S.account }, fromBlock, toBlock }),
+      from, latest, { size: S.cfg.logChunk, minSize: 1n, limit: 200 });
+    const hit = logs.find((l) => l.args.message === message);
+    if (hit) {
+      S.lost = null;
+      return { kind: "sent", tx: hit.transactionHash,
+        text: `Already signed: entry #${hit.args.id} with this message from your account is on chain (block ${hit.blockNumber}, tx ${hit.transactionHash}). To sign it again, press Sign again.` };
+    }
+    if (lost?.hash) {
+      const rc = await S.pub.getTransactionReceipt({ hash: lost.hash }).catch(() => null);
+      if (rc) { S.lost = null; if (rc.status !== "success") return { kind: "clear", note: `Your earlier transaction ${lost.hash} reverted; nothing was signed.` }; }
+      else if (await S.pub.getTransaction({ hash: lost.hash }).catch(() => null))
+        return { kind: "unknown", text: `Outcome unknown: ${lost.hash} is known to the node but not in a block yet. Don't sign again; press Sign later to check again.` };
+    }
+    if (lost && Date.now() - lost.time < NO_HASH_GRACE_MS)
+      return { kind: "unknown", text: `Outcome unknown: the earlier signing of this message gave no answer${lost.hash ? ` (tx ${lost.hash})` : ""} and isn't on chain yet; it may still land. Don't sign again; press Sign in a minute to check again.` };
+    return { kind: "clear" };
+  } catch (e) {
+    return { kind: "unchecked", text: `Couldn't check the chain for an earlier entry (${e.shortMessage ?? e.message}). If an earlier signing gave no answer, don't sign again. Press Sign again to go ahead.` };
+  }
+}
+// Errors that come before the wallet could have sent anything.
+const notSent = (e) => isUserRejection(e) || e?.name === "ChainMismatchError"
+  || (e instanceof BaseError && !!e.walk((x) => x?.name === "ChainMismatchError"))
+  || /insufficient funds|another chain|chain mismatch|does not match the target chain/i.test(`${e?.shortMessage ?? ""} ${e?.message ?? ""} ${e?.details ?? ""}`);
+
 async function send(functionName, args, value, doneText) {
   if (S.busy) return;
   S.busy = true; onNetwork();
   const c = { address: S.cfg.contract, abi: ABI, functionName, args, value, account: S.account };
   try {
+    if (functionName === "sign") {   // withdraw needs no guard: a second one reverts NothingToWithdraw
+      status("Checking the chain for an earlier entry like this…");
+      const prior = await priorSign(args[0]);
+      const key = `${S.account}|${args[0]}|${prior.kind}|${prior.tx ?? ""}`;
+      if (prior.kind === "pending" || prior.kind === "unknown") { S.ack = null; return status(prior.text, "unknown"); }
+      if ((prior.kind === "sent" || prior.kind === "unchecked") && S.ack !== key) { S.ack = key; return status(prior.text, "prior"); }
+      S.ack = null;
+    }
     status("Checking with a simulation…");
     await S.pub.simulateContract(c);                      // decodes custom errors before the wallet opens
     const [gas, block, suggestedTip] = await Promise.all([
@@ -277,9 +331,24 @@ async function send(functionName, args, value, doneText) {
     const fees = neoxFees({ baseFeePerGas: block.baseFeePerGas, suggestedTip });
     status("Confirm in your wallet…");
     const wc = createWalletClient({ account: S.account, chain: S.viemChain, transport: custom(S.wallet) });
-    const hash = await wc.writeContract({ ...c, gas: (gas * 12n) / 10n, ...fees });  // viem checks the wallet's chain id first
+    const message = functionName === "sign" ? args[0] : null;
+    let hash;
+    try { hash = await wc.writeContract({ ...c, gas: (gas * 12n) / 10n, ...fees }); }  // viem checks the wallet's chain id first
+    catch (e) {
+      if (notSent(e) || functionName !== "sign") throw e;
+      S.lost = { account: S.account, message, hash: null, time: Date.now() };
+      return status(`Outcome unknown: the wallet gave no transaction hash (${e.shortMessage ?? e.message}). It may have sent it anyway. Don't sign again: press Sign to check the chain first.`, "unknown");
+    }
+    if (message !== null) S.lost = { account: S.account, message, hash, time: Date.now() };
     status(`Sent ${shortHex(hash)}; waiting for the block…`);
-    const rc = await S.pub.waitForTransactionReceipt({ hash, timeout: 120_000 });
+    const waitMs = Number(S.cfg.receiptSeconds ?? 120) * 1000;
+    let rc;
+    try { rc = await S.pub.waitForTransactionReceipt({ hash, timeout: waitMs }); }
+    catch (e) {
+      if (!/timed out|timeout/i.test(`${e?.name} ${e?.message}`)) throw e;
+      return status(`Outcome unknown: ${hash} isn't in a block after ${waitMs / 1000} s. Don't sign again: it may still land. Press Sign to check the chain.`, "unknown");
+    }
+    S.lost = null;
     if (rc.status !== "success") throw new Error(`Transaction ${hash} reverted on chain.`);
     const signed = parseEventLogs({ abi: ABI, logs: rc.logs, eventName: "Signed" })[0];
     const cost = rc.gasUsed * rc.effectiveGasPrice;

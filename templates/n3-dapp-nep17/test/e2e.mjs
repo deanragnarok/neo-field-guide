@@ -10,7 +10,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
-import { hashToAddress, reverseHash } from "../web/nep17.js";
+import { hashToAddress, addressToHash, reverseHash } from "../web/nep17.js";
 import { NeonInvoker } from "@cityofzion/neon-dappkit";
 import { wallet, rpc as neonRpc } from "@cityofzion/neon-js";
 
@@ -65,11 +65,15 @@ const handlers = {
     if (walletState.mode === "cancel") throw { code: 10006, message: "CANCELED" };
     if (signers?.some((s) => /Global/.test(s.scopes))) throw { code: 10002, message: "test wallet refuses Global" };
     try {
-      return await invoker.invokeFunction({
+      const txid = await invoker.invokeFunction({
         invocations: invocations.map((i) => ({ scriptHash: i.hash, operation: i.operation, args: i.args, abortOnFail: i.abortOnFail })),
         signers: signers.map((s) => ({ scopes: s.scopes })),
       });
+      // "lost": the wallet sends the transaction, then the answer never reaches the page (a relay timeout, a closed popup)
+      if (walletState.mode === "lost") { walletState.lostTx = txid; throw { code: 10000, message: "request timed out" }; }
+      return txid;
     } catch (e) {
+      if (walletState.lostTx && e?.code === 10000) throw e;
       throw { code: 10004, message: e?.message ?? String(e), data: { exception: e?.message } };
     }
   },
@@ -391,6 +395,69 @@ try {
   h = await history("gas-cozlike.json");
   check(h.rows.some((r) => r.kind === "self" && r.title.startsWith(gasTx) && /app log/.test(r.cells[4])) && h.rows.some((r) => r.kind === "fee" && r.title === gasTx),
     "GAS page on a COZ-like RPC: fee row + self-send recovered (what the real-wallet test should have shown)", JSON.stringify(h.rows.slice(0, 4).map((r) => r.cells)));
+
+  // A send whose answer was lost (G181), and its record in localStorage deleted or forged by another site on the same
+  // origin (G177). The page must ask the chain before the wallet opens and never invite a second payment.
+  await page.goto(PAGE);
+  await page.click("#connect");
+  await waitStatus(["ok"]);
+  const fillLost = async () => { await page.fill("#to", RECIPIENT); await page.fill("#amount", "0.7"); };
+  walletState.mode = "lost";
+  await fillLost();
+  await clickSend();
+  s = await waitStatus(["unknown", "error", "ok", "prior"]);
+  const lostTx = walletState.lostTx;
+  walletState.mode = "sign";
+  check(s.state === "unknown" && /Outcome unknown: the wallet gave no transaction id/.test(s.text) && /Don't send again/.test(s.text) && !!lostTx,
+    "wallet sent but its answer was lost → 'outcome unknown, don't send again'", s.text);
+  const n0 = walletState.sent.length;
+  await clickSend();
+  s = await waitStatus(["unknown", "prior", "ok", "error"]);
+  check(["unknown", "prior"].includes(s.state) && walletState.sent.length === n0 && (s.state === "unknown" || s.text.includes(lostTx)),
+    "second press in the same session: the chain is asked, no wallet request", s.text);
+  for (let i = 0; i < 30; i++) { try { await rawRpc("getapplicationlog", [lostTx]); break; } catch { await new Promise((r) => setTimeout(r, 1000)); } }
+  await new Promise((r) => setTimeout(r, 2000));   // the node's transfer log trails the app log a little (G111)
+
+  const reloadAndSend = async () => {
+    await page.goto(PAGE); await page.click("#connect"); await waitStatus(["ok"]);
+    await fillLost(); await clickSend();
+    return waitStatus(["unknown", "prior", "ok", "error"]);
+  };
+  await page.evaluate(() => localStorage.clear());
+  s = await reloadAndSend();
+  check(s.state === "prior" && /^Already sent: 0\.7 DEMO to/.test(s.text) && s.text.includes(lostTx) && walletState.sent.length === n0,
+    "record deleted (localStorage cleared) + reload → the chain shows it went through, names the tx, no wallet request", s.text);
+
+  // Forged: a hint for this very recipient and amount that points at another real transaction (the 1.5 transfer, HALT),
+  // as if the lost send were that one; another for a different recipient. Nothing is stored for the lost send itself.
+  const acctHash = "0x" + accountHashNo0x.toLowerCase(), rcptHash = await addressToHash(RECIPIENT);
+  await page.evaluate(([k, list]) => { localStorage.clear(); localStorage.setItem(k, JSON.stringify(list)); },
+    [`n3-dapp-nep17:unknown:${MAGIC}:${CONTRACT.toLowerCase()}:${acctHash}`,
+     [{ txid: txid, to: "0x" + "11".repeat(20), amount: "1", height: 0, time: 0 }, { txid: txid, to: rcptHash, amount: "70000000", height: 1, time: 0 }]]);
+  s = await reloadAndSend();
+  check(s.state === "prior" && s.text.includes(lostTx) && !s.text.includes(txid) && walletState.sent.length === n0,
+    "record forged (same recipient and amount, points at another tx) + reload → ignored, the chain still shows the lost send, no wallet request", s.text);
+
+  // No node gives a history: the page can't tell, says so and doesn't go ahead on the first press.
+  const toRpc2 = (u) => u.href.startsWith(RPC);
+  await page.route(toRpc2, async (route) => {
+    const body = route.request().method() === "POST" ? JSON.parse(route.request().postData() || "null") : null;
+    if (body?.method !== "getnep17transfers") return route.fallback();
+    return route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: body.id, error: { code: -32601, message: "Method not found" } }) });
+  });
+  await page.evaluate(() => localStorage.clear());
+  s = await reloadAndSend();
+  check(s.state === "prior" && /Couldn't check your recent transfers/.test(s.text) && walletState.sent.length === n0,
+    "no node answers getnep17transfers → 'couldn't check', no wallet request on the first press", s.text);
+  await page.unroute(toRpc2);
+
+  // The user has seen it went through and presses Send again on purpose: that one goes ahead.
+  s = await reloadAndSend();
+  check(s.state === "prior" && s.text.includes(lostTx), "after a reload the lost send is still found on chain", s.text);
+  await clickSend();
+  s = await waitStatus(["ok", "error", "unknown"]);
+  check(s.state === "ok" && /Done: sent 0\.7 DEMO/.test(s.text) && walletState.sent.length === n0 + 1, "second press after 'already sent' → sends (a deliberate repeat)", s.text);
 
   // RPC failover (G181): config.rpc lists two nodes; the first answers, then goes down mid-session.
   rpcDownNow = false;

@@ -4,7 +4,8 @@
 #   (node --test) → 3 NeoGo privnet, deploy DemoToken with the neo-go CLI, mint 1000 DEMO to the deployer →
 #   4 headless Chromium (Playwright) drives web/ through a mock NEP-21 wallet that signs with neon-dappkit:
 #   connect, token info, network guard, input checks, cancel, a real 1.5 DEMO transfer with abortOnFail,
-#   an over-balance transfer, history from getnep17transfers → 4b the WalletConnect path over the real relay
+#   an over-balance transfer, history from getnep17transfers, a send whose wallet answer is lost (second press, record
+#   deleted, record forged, no history node: the chain is asked and no second payment is offered; G181, G177) → 4b the WalletConnect path over the real relay
 #   with a scripted wallet on CoZ's wallet SDK (QR decodes to the URI, pairing, network guard, cancel, a real
 #   1.5 DEMO transfer, reload restore, both-side disconnects; skipped without a project ID in
 #   ~/.config/neo-dev-kb/walletconnect-project-id or $WALLETCONNECT_PROJECT_ID) → 5 on-chain balances read back with neo-go.
@@ -106,7 +107,8 @@ if grep -q 'E2E-WC: ALL PASSED' "$WORK/e2e-wc.log"; then WC_RAN=1; elif ! grep -
 echo "== 5. On chain"
 bal() { neo-go contract testinvokefunction -r "$R" "$H" balanceOf "$1" 2>/dev/null | python3 -c 'import json,sys;d=json.load(sys.stdin);print(d["stack"][0]["value"])'; }
 B1="$(bal "$OWN")"; B2="$(bal "$COM")"
-if [ "$WC_RAN" = 1 ]; then E1=99700000000 E2=300000000 L="owner 997, recipient 3 DEMO (1.5 from each wallet path)"; else E1=99850000000 E2=150000000 L="owner 998.5, recipient 1.5 DEMO"; fi
+# + 2 × 0.7 DEMO from the lost-answer case (the lost send and the deliberate repeat)
+if [ "$WC_RAN" = 1 ]; then E1=99560000000 E2=440000000 L="owner 995.6, recipient 4.4 DEMO (1.5 from each wallet path, 2 × 0.7 lost-answer case)"; else E1=99710000000 E2=290000000 L="owner 997.1, recipient 2.9 DEMO (1.5 + 2 × 0.7 lost-answer case)"; fi
 [ "$B1" = "$E1" ] && [ "$B2" = "$E2" ] && pass "balanceOf: $L" || fail "balances owner=$B1 recipient=$B2"
 if [ -n "$TX" ]; then
   rpc getrawtransaction "[\"$TX\", true]" | python3 -c '
@@ -128,8 +130,8 @@ for line in sys.stdin:
     line=line.strip()
     if line: n+=len(json.loads(line)["result"]["tx"])
 print(n)')"
-EXP=$((6 + WC_RAN + NNS_TX))
-echo "    $FAULTS transactions in $N blocks (fund, deploy, mint,$([ "$NNS_TX" = 3 ] && echo " NNS deploy/register/TXT,") page transfer, DEMO self-send, GAS self-send$([ "$WC_RAN" = 1 ] && echo ", WalletConnect transfer") = $EXP expected if no over-balance transfer was sent)"
+EXP=$((8 + WC_RAN + NNS_TX))
+echo "    $FAULTS transactions in $N blocks (fund, deploy, mint,$([ "$NNS_TX" = 3 ] && echo " NNS deploy/register/TXT,") page transfer, DEMO self-send, GAS self-send, lost-answer send + its deliberate repeat$([ "$WC_RAN" = 1 ] && echo ", WalletConnect transfer") = $EXP expected if no over-balance transfer and no unwanted second payment was sent)"
 [ "$FAULTS" = "$EXP" ] && pass "over-balance transfer never reached the chain" || echo "  ⚠️  $FAULTS transactions: the over-balance transfer may have been sent (check the e2e message)"
 
 echo

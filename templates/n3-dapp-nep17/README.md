@@ -23,15 +23,16 @@ contract/DemoToken/DemoToken.cs      the token: `dotnet new neocontractnep17` 3.
 contract/DemoToken.UnitTests/        Nep17Tests<T> + owner/transfer tests + nobody signs for the contract (Testing 3.11.3, MSTest 4.4.1)
 web/index.html, style.css            the page (no build step, no npm packages)
 web/app.js                           wallet connection, reads, transfer, confirmation, history
-web/nep17.js                         pure helpers: hashes/addresses (G12, G101), amounts (G102), invocation, app-log parsing (G30)
+web/nep17.js                         pure helpers: hashes/addresses (G12, G101), amounts (G102), invocation, app-log parsing (G30), the chain check before a resend (G181)
 web/walletconnect.js                 WalletConnect: lazy-loads vendor/walletconnect.js, QR pairing, session restore, network guard (G135–G137)
 web/vendor/walletconnect.js          built, not committed: `npm run vendor` in test/ (CoZ dApp SDK + sign-client 2.26.1 + QR, ~470 KB)
 web/walletconnect.local.json         not committed: { projectId } from `npm run wc-config`; without it the page is NEP-21 only
-web/config.json                      { network, contract, rpc (one URL or a list, failover G181), walletConnectProjectId? }; ?config=<other>.json picks another file
+web/config.json                      { network, contract, rpc (one URL or a list, failover G181), walletConnectProjectId?, waitSeconds? }; ?config=<other>.json picks another file
 test/nep17.test.mjs                  helper unit tests (no dependencies)
 test/e2e.mjs, package.json           headless end-to-end test with a mock wallet (playwright, neon-dappkit)
 test/e2e-wc.mjs                      WalletConnect end to end: page + scripted wallet (wallet-connect-sdk-wallet-core) over the real relay
 test/wc-entry.mjs, wc-config.mjs     what `npm run vendor` bundles; writes web/walletconnect.local.json
+test/outcome-live.mjs                read-only TestNet check of the "earlier send" calls on the demo's nodes (no wallet, nothing sent)
 ```
 
 ## Run the page
@@ -51,6 +52,7 @@ Open `http://localhost:8000` in a browser with NeoLine (≥ 5.8.1) installed. Wa
 | Token info, balance | `provider.call` (test invoke) of `symbol`, `decimals`, `totalSupply`, `balanceOf`; amounts formatted with BigInt | G102 |
 | Transfer | recipient as `N…` address (checksum checked) or hash; amount parsed with BigInt (rejects more decimals than the token has); `invoke` with `abortOnFail: true`, signer scope `CalledByEntry`, `Integer` as a string | G30, §6.2–6.4 |
 | Fee preview | before the wallet opens: `invokescript` of the wallet's exact script (calls + ASSERT) with the user as `CalledByEntry` signer → system fee; `calculatenetworkfee` of the same script with a stand-in single-signature signer → network fee (NEP-21 gives no verification script). Shown as "about"; a FAULTing test run is shown as "the test run fails". Needs `config.rpc`; e2e checks it equals the sent tx's fees | G182 |
+| Earlier send (outcome unknown) | before the wallet opens, the page asks the chain whether this exact transfer (token, recipient, amount) was already sent: the remembered tx on every node in `config.rpc`, every node's mempool for a tx from the account, and the account's recent sent transfers (`getnep17transfers`, merged over all nodes because COZ `testnet1` leaves transfers out). Still pending, or a remembered tx not seen yet within its ValidUntilBlock window → "Outcome unknown: don't send again", no wallet request. Found on chain → "Already sent … in tx …", and only a second press sends again. No node gives a history → it says it can't tell; a second press goes ahead. A wallet error other than cancel or a failing test run (a timeout, a dropped WalletConnect session) counts as "may have been sent". The page remembers such sends in memory and `localStorage`, but only as a hint: on the shared demo origin another site can delete or forge storage (G177), so the chain decides. `config.waitSeconds` (default 60) is how long it waits for the app log after sending. e2e: lost wallet answer, second press, record deleted, record forged, no history node, deliberate repeat; `test/outcome-live.mjs` checks the same calls read-only on the TestNet nodes | G181, G177 |
 | RPC nodes | `config.rpc` may list several; every read fails over on a refused connection, timeout, 5xx or non-JSON reply and keeps the node that answered (mid-session too). Reads only: the wallet sends | G181 |
 | Confirm | poll `getApplicationLog(txid)` every 3 s (60 s max); success = `HALT` **and** a matching `Transfer` event | G30 |
 | Cancel | code `10006` or type `CANCELED` (NEP-21), `1` or `5000` (WalletConnect) → quiet message, not an error | G39, G137 |

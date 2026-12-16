@@ -9,6 +9,7 @@ form { display: grid; gap: .5rem; max-width: 32rem; }
 label { display: grid; gap: .2rem; } textarea, input { font: inherit; padding: .3rem; }
 .warn { padding: .5rem; border: 1px solid #c80; border-radius: .3rem; }
 #status[data-state="error"] { color: #c22; opacity: 1; } #status[data-state="ok"] { color: #282; opacity: 1; }
+#status[data-state="unknown"], #status[data-state="prior"] { color: #9a6700; font-weight: 600; opacity: 1; }
 table { border-collapse: collapse; width: 100%; font-size: .9em; }
 th, td { text-align: left; padding: .25rem .4rem; border-bottom: 1px solid #8884; vertical-align: top; }
 td.msg { white-space: pre-wrap; word-break: break-word; }

@@ -42,6 +42,12 @@ Rules:
                              no funds on any network, not your normal account switched to TestNet. This page shares its
                              web address with other sites.", and whose config files have no MainNet setting (N3 magic
                              860833102, Neo X chain 47763, or "mainnet"); with a MainNet config it stays high
+  UNKNOWN-GUARD-IN-STORAGE medium  a page hosted on a NeoFS gateway keeps its "outcome unknown, don't pay again"
+                             record in localStorage/sessionStorage (a storage write in a file that says "outcome
+                             unknown" / "don't pay|send|sign again") and its project never asks the chain for pending
+                             sends (`getrawmempool` on N3, a "pending" nonce on Neo X): every site on the gateway shares
+                             the origin's storage and can delete or forge the record, and the page then invites a
+                             second payment (G181, G177) (§8.5)
   RPC-SINGLE-NODE    low     a shipped N3 page config (config*.json) whose "rpc" is one URL, not a list: public TestNet
                              nodes drop out for minutes (G181) (§5.5)
   UNKNOWN-AS-FAILED  medium  code that calls a payment failed when no app log / receipt came back: a null-log check
@@ -459,6 +465,38 @@ def check_project_level(files_text: dict, root):
                                       "the chain you ask for is only optional and CoZ wallets approve their own (G136). "
                                       "Compare session.namespaces.neo3.accounts[0]'s chain and call getNetworkVersion; "
                                       "refuse to send on a mismatch.")
+        yield from check_unknown_in_storage(files)
+
+
+# ---------- G181 + G177: an "outcome unknown" record kept only in the shared origin's storage ----------
+STORAGE_WRITE = re.compile(r"\b(?:localStorage|sessionStorage)\s*\.\s*setItem\s*\(|\b(?:localStorage|sessionStorage)\s*\[[^\]]+\]\s*=(?!=)")
+UNKNOWN_GUARD = re.compile(r"outcome (?:is )?unknown|don'?t (?:pay|send|sign|request) (?:it )?again|never pay again", re.I)
+CHAIN_RECHECK = re.compile(r"getrawmempool|blockTag\s*:\s*[\"']pending|eth_getTransactionCount[^\n]{0,120}pending"
+                           r"|getTransactionCount\s*\([^)]*pending")
+
+
+def check_unknown_in_storage(files):
+    """files: [(path, rel, text)] of one project."""
+    hosted = next(((p, m) for p, rel, t in files if p.suffix != ".md" and (m := GATEWAY_HOSTED.search(t))), None)
+    if not hosted:
+        return
+    code = "\n".join(t for p, rel, t in files if p.suffix in CODE and not TEST_ONLY.search(rel))
+    if CHAIN_RECHECK.search(code):
+        return
+    for p, rel, t in files:
+        if p.suffix not in CODE or NOT_SHIPPED.search(rel):
+            continue
+        m = STORAGE_WRITE.search(t)
+        if m and UNKNOWN_GUARD.search(t):
+            hp, hm = hosted
+            yield Finding("UNKNOWN-GUARD-IN-STORAGE", "medium", str(p), line_of(t, m.start()),
+                          f"the \"outcome unknown, don't pay again\" record lives in browser storage, and "
+                          f"{hp.name}:{line_of(read(hp), hm.start())} hosts the pages on a NeoFS gateway, whose origin (and "
+                          "storage) every other site there shares: one can delete or forge the record and the page "
+                          "offers the payment again (G181, G177). Before every send ask the chain: the stored tx on "
+                          "several nodes, the mempool for the account's pending txs (getrawmempool; on Neo X the "
+                          "\"pending\" nonce), and its recent matching sends (getnep17transfers merged over nodes, or "
+                          "the contract's events/state). Keep storage as a hint only, or serve the dApp from your own domain.")
 
 
 # ---------- G185: tokens by hash, never by symbol ----------

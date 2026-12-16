@@ -337,6 +337,40 @@ export function isWcCancel(e) {
   return e?.code === 1 || e?.code === 5000 || /rejected by the user/i.test(e?.message ?? "");
 }
 
+// ---------- a send whose outcome isn't known (G181, G177); copied from nep17.js ----------
+// rpcAt(url, method, params) is the caller's single-node call; it throws { rpc: true } for a JSON-RPC error (the node
+// answered) and anything else when the node didn't answer.
+
+/** One call on every node (no failover: all are asked). → [{ url, result } | { url, error, answered }] */
+export async function rpcAll(urls, method, params, rpcAt) {
+  return Promise.all(urls.map((url) => rpcAt(url, method, params).then(
+    (result) => ({ url, result }), (error) => ({ url, error, answered: !!error?.rpc }))));
+}
+
+/** Where is this transaction? "halt"/"fault" (with its log), "inblock" (a node has it in a block but no log),
+ *  "pending" (in a mempool), "absent" (every node that answered doesn't know it) or "noanswer" (no node answered). */
+export async function txStatus(urls, txid, rpcAt) {
+  const logs = await rpcAll(urls, "getapplicationlog", [txid], rpcAt);
+  const log = logs.find((r) => r.result)?.result;
+  if (log) return { state: execution(log).vmstate === "HALT" ? "halt" : "fault", log };
+  const raws = await rpcAll(urls, "getrawtransaction", [txid, true], rpcAt);
+  const raw = raws.find((r) => r.result)?.result;
+  if (raw) return { state: raw.blockhash ? "inblock" : "pending", validuntilblock: raw.validuntilblock };
+  return { state: [...logs, ...raws].some((r) => r.answered) ? "absent" : "noanswer" };
+}
+
+/** Transactions from this account still in a mempool of any node (at most `cap` looked at). */
+export async function pendingFrom(urls, address, rpcAt, cap = 50) {
+  const pools = await rpcAll(urls, "getrawmempool", [], rpcAt);
+  const hashes = [...new Set(pools.flatMap((p) => (Array.isArray(p.result) ? p.result : [])))].slice(0, cap);
+  const out = [];
+  for (const h of hashes) {
+    const t = (await rpcAll(urls, "getrawtransaction", [h, true], rpcAt)).find((r) => r.result)?.result;
+    if (t && !t.blockhash && t.sender === address) out.push(h);
+  }
+  return out;
+}
+
 // ---------- fee preview before the wallet opens (G182) ----------
 // calculatenetworkfee needs the transaction with the sender's verification script, and a NEP-21 wallet gives the page
 // only the account's hash. For a standard single-signature account the network fee doesn't depend on which key it is

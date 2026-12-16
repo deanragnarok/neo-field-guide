@@ -169,10 +169,17 @@ try {
   check(s.state === "idle" && s.text === "Cancelled in the wallet.", "wallet rejects the request (CoZ code 1) → quiet 'Cancelled'", s.text);
   W.mode = "sign";
 
-  // 3. Real transfer signed by the scripted wallet
+  // 3. Real transfer signed by the scripted wallet. The NEP-21 run (e2e.mjs) already sent 1.5 DEMO to the same
+  // recipient on this chain, so the page first says so from the chain (G181) and sends on the second press.
   await page.fill("#amount", "1.5");
+  const n3 = W.requests.length;
   await page.click("#send");
-  s = await waitStatus(["ok", "error"]);
+  s = await waitStatus(["ok", "error", "prior", "unknown"]);
+  if (s.state === "prior") {
+    check(/^Already sent: 1\.5 DEMO to/.test(s.text) && W.requests.length === n3, "same transfer already on chain (NEP-21 run) → 'Already sent', no wallet request", s.text);
+    await page.click("#send");
+    s = await waitStatus(["ok", "error", "unknown"]);
+  }
   check(s.state === "ok" && /Done: sent 1\.5 DEMO/.test(s.text), "transfer 1.5 DEMO via WalletConnect: HALT + matching Transfer event", s.text);
   const inv = W.requests.filter((r) => r.method === "invokeFunction").at(-1).params;
   const myHashNo0x = account.scriptHash;

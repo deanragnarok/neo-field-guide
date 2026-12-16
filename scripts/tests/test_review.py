@@ -319,6 +319,30 @@ class N3Contracts(unittest.TestCase):
 
 
 class Pages(unittest.TestCase):
+    def test_unknown_guard_in_storage_g181_g177(self):
+        page = ('const key = "shop:unknown";\n'
+                'function remember(tx) { localStorage.setItem(key, JSON.stringify(tx)); }\n'
+                "setStatus(`Outcome unknown: don't pay again. Tx ${tx}`);\n")
+        hosted = {"deploy.sh": "bash scripts/neofs_site_deploy.sh --site shop web/\n", "README.md": "# shop\n"}
+        f = run(review_web, {**hosted, "web/app.js": page})
+        self.assertEqual([(x[0], x[1], x[2]) for x in f], [("UNKNOWN-GUARD-IN-STORAGE", "medium", "web/app.js")])
+        # a gateway URL in a config also counts as hosting; sessionStorage too
+        url = {"config.json": '{"site": "https://rest.t5.fs.neo.org/v1/objects/Cx/by_attribute/FilePath/index.html"}', "README.md": "x"}
+        self.assertEqual(rules(run(review_web, {**url, "web/app.js": page.replace("localStorage", "sessionStorage")})), ["UNKNOWN-GUARD-IN-STORAGE"])
+        # the page asks the chain for pending sends (N3 mempool, or a Neo X pending nonce): storage is only a hint
+        self.assertEqual(run(review_web, {**hosted, "web/app.js": page, "web/n3.js": 'await rpcAt(u, "getrawmempool", []);\n'}), [])
+        self.assertEqual(run(review_web, {**hosted, "web/app.js": page + 'await pub.getTransactionCount({ address, blockTag: "pending" });\n'}), [])
+        # not hosted on a gateway; only in a test; storage without an outcome-unknown record; hosting only in Markdown
+        self.assertEqual(run(review_web, {"README.md": "x", "web/app.js": page}), [])
+        self.assertEqual(run(review_web, {**hosted, "test/e2e.mjs": page}), [])
+        self.assertEqual(run(review_web, {**hosted, "web/app.js": 'localStorage.setItem("theme", "dark");\n'}), [])
+        self.assertEqual(run(review_web, {"README.md": "deploy with neofs_site_deploy", "web/app.js": page}), [])
+        # the templates as they ship, hosted on a gateway: they ask the chain, so nothing is reported
+        for tpl in ("n3-dapp-nep17", "n3-csharp-oracle-pricefeed", "neox-dapp-guestbook"):
+            web = REPO / "templates" / tpl / "web"
+            files = {f"web/{f.name}": f.read_text() for f in web.iterdir() if f.suffix in (".js", ".html")}
+            self.assertNotIn("UNKNOWN-GUARD-IN-STORAGE", rules(run(review_web, {**hosted, **files})), tpl)
+
     def test_iterator_session_only_g186(self):
         sess = 'const r = await rpc("invokefunction", [h, "tokensOf", a]);\nconst page = await rpc("traverseiterator", [r.session, r.stack[0].id, 100]);\n'
         f = run(review_web, {"web/app.js": sess})

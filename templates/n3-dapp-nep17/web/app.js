@@ -8,6 +8,7 @@ import {
   GAS_HASH, historyEntries, dedupeTransfers, transferKind, feeTransaction, formatTime,
   nnsFor, nnsName, nnsResolveInvocation, nnsAddressFrom, nameSendCheck, reverseHash, recipientKind, contractEvents,
   walletScript, feeProbeTx, feeSummary,
+  txStatus, pendingFrom, recentSends, hintLive, priorSendVerdict,
 } from "./nep17.js";
 
 const $ = (id) => document.getElementById(id);
@@ -325,18 +326,40 @@ async function send(ev) {
   } catch (e) { return setStatus(e.message, "error"); }
 
   $("send").disabled = true;
+  let txid = null, sentAt = null;
   try {
+    // Ask the chain whether this exact transfer was already sent (an earlier answer may have been lost) before the
+    // wallet opens; storage is only a hint (G181, G177).
+    setStatus("Checking the chain for an earlier send of this…", "pending");
+    const prior = await priorCheck(to, raw);
+    const ackKey = `${to}|${raw}|${prior.kind}|${prior.txid ?? ""}`;
+    if (prior.kind === "pending" || prior.kind === "unknown") { state.ack = null; return setStatus(prior.text, "unknown"); }
+    if (prior.kind === "sent" || prior.kind === "unchecked") {
+      if (state.ack !== ackKey) { state.ack = ackKey; return setStatus(prior.text, "prior"); }
+    }
+    state.ack = null;
+    sentAt = await chainHeight();
     setStatus(rcpt.name ? `Waiting for the wallet… (to ${rcpt.name} = ${rcpt.address}; check the wallet shows this address)` : "Waiting for the wallet…", "pending");
     // NEP-21 call() takes no signers, so a witness-checking transfer can't be test-invoked here;
     // abortOnFail makes the tx FAULT instead of HALTing with `false` (G30). Same arguments for both wallet
     // kinds; walletconnect.js maps them (scriptHash, signer account as a hash, "Rules", G40).
-    const txid = await state.wallet.invoke(
-      [transferInvocation(state.cfg.contract, state.account, to, raw)],
-      transferSigners(state.account),
-    );
+    try {
+      txid = await state.wallet.invoke(
+        [transferInvocation(state.cfg.contract, state.account, to, raw)],
+        transferSigners(state.account),
+      );
+    } catch (e) {
+      // Cancelled, or refused after a failing test run: nothing was sent. Anything else (a timeout, a dropped
+      // WalletConnect session, no code at all) may have come after the wallet sent it: outcome unknown.
+      if (isCancel(e) || /FAULT/i.test(`${e?.message} ${e?.data?.exception ?? ""}`)) throw e;
+      addHint({ txid: null, to, amount: String(raw), height: sentAt, time: Date.now() });
+      return setStatus(`Outcome unknown: the wallet gave no transaction id (${errorText(e)}). It may have sent the transfer anyway. Don't send again: press Send to check the chain for it first.`, "unknown");
+    }
+    addHint({ txid, to, amount: String(raw), height: sentAt, time: Date.now() });
     setStatus(`Sent ${txid}. Waiting for a block…`, "pending");
     const appLog = await waitForAppLog(txid);
-    if (!appLog) return setStatus(`Outcome unknown: no node has the application log for ${txid} after 60 s. Don't send again: it may still be included. Check the txid in an explorer; only once its ValidUntilBlock has passed without it is it safe to send again (G181).`, "unknown");
+    if (!appLog) return setStatus(`Outcome unknown: no node has the application log for ${txid} after ${waitSeconds()} s. Don't send again: it may still be included. Press Send to check the chain again; only once its ValidUntilBlock has passed without it is it safe to send again (G181).`, "unknown");
+    dropHint(txid);
     const res = checkTransfer(appLog, state.cfg.contract, state.account, to, raw);
     if (!res.ok) return setStatus(`Transfer failed: ${res.reason}`, "error");
     for (const t of transferEvents(appLog, state.cfg.contract)) addEvent({ ...t, asset: state.cfg.contract, txid, time: new Date() });
@@ -358,12 +381,82 @@ async function send(ev) {
   }
 }
 
+// config.waitSeconds (default 60): how long to wait for the app log before saying "outcome unknown". Asks the
+// wallet and, with config.rpc, every node in the list (G181).
+const waitSeconds = () => Number(state.cfg.waitSeconds ?? 60);
 async function waitForAppLog(txid) {
-  for (let i = 0; i < 20; i++) {
+  for (let i = 0; i < Math.ceil(waitSeconds() / 3); i++) {
     await new Promise((r) => setTimeout(r, 3000));
     try { const log = await state.wallet.appLog(txid); if (log) return log; } catch (_) { /* not in a block yet */ }
+    if (state.cfg.rpcs.length) {
+      const st = await txStatus(state.cfg.rpcs, txid, rpcAt);
+      if (st.log) return st.log;
+    }
   }
   return null;
+}
+
+// ---------- an earlier send whose outcome isn't known (G181, G177) ----------
+// Hints: sends whose answer was lost, kept in memory and in localStorage (so a reload still knows). Storage is shared
+// with every other site on the same origin (a NeoFS gateway serves many sites from one origin, G177), so it may have
+// been deleted or forged: priorCheck asks the chain every time, and a hint can only make the page more careful.
+const hintKey = () => `n3-dapp-nep17:unknown:${state.cfg.network}:${state.cfg.contract}:${state.account}`;
+function storedHints() {
+  try { const v = JSON.parse(localStorage.getItem(hintKey()) ?? "[]"); return Array.isArray(v) ? v.filter((h) => h && typeof h === "object") : []; }
+  catch { return []; }
+}
+function saveHints(list) { try { localStorage.setItem(hintKey(), JSON.stringify(list.slice(0, 20))); } catch { /* private mode */ } }
+function allHints() {
+  const seen = new Set(), out = [];
+  for (const h of [...(state.hints ?? []), ...storedHints()]) {
+    const k = `${h.txid}|${h.to}|${h.amount}|${h.height}`;
+    if (!seen.has(k)) { seen.add(k); out.push(h); }
+  }
+  return out;
+}
+function addHint(h) { state.hints = [h, ...(state.hints ?? [])]; saveHints([h, ...storedHints()]); }
+const sameHint = (a, b) => a.txid === b.txid && a.to === b.to && String(a.amount) === String(b.amount) && a.height === b.height;
+function dropHint(match) {   // a txid, or a hint object
+  const keep = (h) => (typeof match === "string" ? h.txid !== match : !sameHint(h, match));
+  state.hints = (state.hints ?? []).filter(keep); saveHints(storedHints().filter(keep));
+}
+async function chainHeight() {
+  if (!state.cfg.rpcs.length) return null;
+  try { return await rpcCall("getblockcount", []); } catch { return null; }
+}
+
+async function priorCheck(to, raw) {
+  const cfg = state.cfg, address = await hashToAddress(state.account), toAddress = await hashToAddress(to);
+  const amount = `${formatAmount(raw, state.decimals)} ${state.symbol}`;
+  let height = null, maxIncrement = null, window = 24 * 3600 * 1000;
+  if (cfg.rpcs.length) {
+    try {
+      const v = await rpcCall("getversion", []);
+      height = await rpcCall("getblockcount", []);
+      maxIncrement = v.protocol.maxvaliduntilblockincrement;
+      window = Math.max(window, maxIncrement * v.protocol.msperblock);
+    } catch { /* no node: handled below */ }
+  }
+  const hints = allHints().filter((h) => hintLive(h, to, raw, height, maxIncrement));
+  if (!cfg.rpcs.length) {   // no node to ask: only the hints (set config.rpc for the chain check)
+    return hints.length ? { kind: "unknown", text: `Outcome unknown: an earlier send of ${amount} to ${toAddress} gave no answer. Don't send again; check your account in an explorer.` } : { kind: "clear" };
+  }
+  for (const h of hints) if (h.txid) h.st = await txStatus(cfg.rpcs, h.txid, rpcAt);
+  for (const h of hints) if (h.st?.state === "fault" || (h.st?.state === "halt" && !checkTransfer(h.st.log, cfg.contract, state.account, to, raw).ok)) dropHint(h);
+  const pending = await pendingFrom(cfg.rpcs, address, rpcAt);
+  const { sends, answered } = await recentSends(cfg.rpcs, address, cfg.contract, toAddress, raw, Date.now() - window, rpcAt);
+  const v = priorSendVerdict({ hints, pending, sends, answered, contract: cfg.contract, from: state.account, to, rawAmount: raw });
+  if (v.kind === "pending") v.text = `A transaction from your account is still waiting for a block (${v.txids.map(short).join(", ")}). Outcome unknown: don't send again. Wait a few seconds, then press Send to check again.`;
+  if (v.kind === "unknown") {
+    const h = v.hint, until = Number.isInteger(h.height) && maxIncrement ? ` It can still land until about block ${Math.min(h.height, height) + maxIncrement} (now ${height}).` : "";
+    v.text = `Outcome unknown: an earlier send of ${amount} to ${toAddress} (${h.txid ? `tx ${h.txid}, ${h.st?.state === "pending" ? "still in the mempool" : "not in a block yet"}` : "the wallet gave no transaction id"}) may still land.${until} Don't send again; press Send later to check again.`;
+  }
+  if (v.kind === "sent") {
+    for (const h of hints) if (!h.txid || h.txid === v.txid) dropHint(h);   // that was it
+    v.text = `Already sent: ${amount} to ${toAddress} went through in tx ${v.txid}${v.time ? ` (${formatTime(v.time)})` : ""}. To send the same again, press Send again.`;
+  }
+  if (v.kind === "unchecked") v.text = `Couldn't check your recent transfers on chain (no node answered getnep17transfers). If an earlier send of ${amount} to ${toAddress} gave no answer, don't send again: check your account in an explorer. Press Send again to go ahead.`;
+  return v;
 }
 
 // ---------- transfer list ----------
@@ -428,6 +521,17 @@ function rememberSent(txid) {
   try { localStorage.setItem(sentKey(), JSON.stringify([txid, ...sentTxs().filter((t) => t !== txid)].slice(0, 50))); } catch { /* private mode */ }
 }
 
+// One node, one call. A JSON-RPC error is the node's answer: thrown with { rpc: true } and not retried elsewhere.
+async function rpcAt(url, method, params) {
+  const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: Date.now() + Math.random(), method, params }),   // unique ids: G70
+    signal: AbortSignal.timeout(15000) });
+  if (res.status >= 500) throw new Error(`HTTP ${res.status}`);
+  const body = await res.json();
+  if (body.error) throw Object.assign(new Error(`${method}: ${body.error.message}`), { rpc: true, code: body.error.code });
+  return body.result;
+}
+
 // Reads only (the wallet sends transactions). A node that refuses the connection, times out, answers 5xx or not
 // with JSON is skipped for the next one in config.rpc, at any point in the session; the one that answered is kept
 // (G181: public TestNet nodes drop out for minutes). A JSON-RPC error is the node's answer and is not retried.
@@ -436,17 +540,14 @@ async function rpcCall(method, params) {
   let last;
   for (let k = 0; k < list.length; k++) {
     const i = (start + k) % list.length;
-    let body;
     try {
-      const res = await fetch(list[i], { method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ jsonrpc: "2.0", id: Date.now() + Math.random(), method, params }),   // unique ids: G70
-        signal: AbortSignal.timeout(15000) });
-      if (res.status >= 500) throw new Error(`HTTP ${res.status}`);
-      body = await res.json();
-    } catch (e) { last = e; continue; }
-    if (i !== state.rpcIndex) { state.rpcIndex = i; state.cfg.rpc = list[i]; }
-    if (body.error) throw new Error(`${method}: ${body.error.message}`);
-    return body.result;
+      const result = await rpcAt(list[i], method, params);
+      if (i !== state.rpcIndex) { state.rpcIndex = i; state.cfg.rpc = list[i]; }
+      return result;
+    } catch (e) {
+      if (e.rpc) { if (i !== state.rpcIndex) { state.rpcIndex = i; state.cfg.rpc = list[i]; } throw e; }
+      last = e;
+    }
   }
   throw new Error(`no RPC node answered (${list.map((u) => new URL(u).host).join(", ")}): ${last?.message ?? last}`);
 }

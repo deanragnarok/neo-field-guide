@@ -2,7 +2,7 @@
 // config.rpc, so it works without a wallet), and lets the owner request a new price with a NEP-21 wallet
 // (NeoLine, OneGate). Settings: config.json (or ?config=<file>): { network, contract, rpc, symbol? }; rpc is one URL
 // or a list, and reads fail over between them (G181).
-import { NETWORKS, normHash, hashToAddress, isCancel, errorText, stackValue, walletScript, feeProbeTx, feeSummary } from "./n3.js";
+import { NETWORKS, normHash, hashToAddress, isCancel, errorText, stackValue, walletScript, feeProbeTx, feeSummary, txStatus, pendingFrom } from "./n3.js";
 import { decodeState, feedStatus, codeText, requestInvocation, requestSigners, feedEvents } from "./pricefeed.js";
 
 const $ = (id) => document.getElementById(id);
@@ -18,6 +18,17 @@ async function loadConfig() {
   return { ...cfg, rpcs, rpc: rpcs[0], contract: normHash(cfg.contract), network: Number(cfg.network) };
 }
 
+// One node, one call. A JSON-RPC error is the node's answer: thrown with { rpc: true } and not retried elsewhere.
+async function rpcAt(url, method, params) {
+  const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: Date.now() + Math.random(), method, params }),   // unique ids: G70
+    signal: AbortSignal.timeout(15000) });
+  if (res.status >= 500) throw new Error(`HTTP ${res.status}`);
+  const body = await res.json();
+  if (body.error) throw Object.assign(new Error(`${method}: ${body.error.message}`), { rpc: true, code: body.error.code });
+  return body.result;
+}
+
 // Reads only (the wallet sends transactions). A node that refuses the connection, times out, answers 5xx or not
 // with JSON is skipped for the next one in config.rpc, at any point in the session; the one that answered is kept
 // (G181: public TestNet nodes drop out for minutes). A JSON-RPC error is the node's answer and is not retried.
@@ -26,17 +37,14 @@ async function rpc(method, params) {
   let last;
   for (let k = 0; k < list.length; k++) {
     const i = (start + k) % list.length;
-    let body;
     try {
-      const res = await fetch(list[i], { method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ jsonrpc: "2.0", id: Date.now() + Math.random(), method, params }),   // unique ids: G70
-        signal: AbortSignal.timeout(15000) });
-      if (res.status >= 500) throw new Error(`HTTP ${res.status}`);
-      body = await res.json();
-    } catch (e) { last = e; continue; }
-    if (i !== S.rpcIndex) { S.rpcIndex = i; S.cfg.rpc = list[i]; }
-    if (body.error) throw new Error(`${method}: ${body.error.message}`);
-    return body.result;
+      const result = await rpcAt(list[i], method, params);
+      if (i !== S.rpcIndex) { S.rpcIndex = i; S.cfg.rpc = list[i]; }
+      return result;
+    } catch (e) {
+      if (e.rpc) { if (i !== S.rpcIndex) { S.rpcIndex = i; S.cfg.rpc = list[i]; } throw e; }
+      last = e;
+    }
   }
   throw new Error(`no RPC node answered (${list.map((u) => new URL(u, location.href).host).join(", ")}): ${last?.message ?? last}`);
 }
@@ -80,8 +88,9 @@ async function blockTime(index) {
 function updateOwnerBox(f = S.state && feedStatus(S.state, S.height)) {
   const isOwner = !!(S.account && S.owner && S.account === S.owner);
   $("ownerBox").hidden = !isOwner;
-  $("request").disabled = !isOwner || S.busy || !S.netOk || !f?.canRequest || !!unknownTx();
-  $("request").title = unknownTx() ? "The outcome of the last request isn't known yet" : f && !f.canRequest ? f.text : "";
+  const waiting = !!unknownTx() || !!S.pendingOwn?.length;
+  $("request").disabled = !isOwner || S.busy || !S.netOk || !f?.canRequest || waiting;
+  $("request").title = waiting ? "The outcome of the last request isn't known yet" : f && !f.canRequest ? f.text : "";
 }
 
 // ---------- wallet (NEP-21) ----------
@@ -114,6 +123,7 @@ async function onWalletChange() {
   if (!S.netOk) status(`Wallet is on ${NETWORKS[p.network] ?? "network " + p.network}; switch it to ${NETWORKS[S.cfg.network] ?? "network " + S.cfg.network}.`, "error");
   else if (unknownTx()) status(unknownText(unknownTx()), "unknown");
   else status(S.account === S.owner ? "Connected as the owner." : "Connected. Only the owner can request a price.", "ok");
+  if (S.netOk) await checkUnknown();
   updateOwnerBox();
   if (!$("ownerBox").hidden && !$("request").disabled) previewFee();
 }
@@ -150,36 +160,59 @@ async function previewFee() {
   }
 }
 
-// ---------- a request whose outcome isn't known (G181) ----------
-// If no node shows the app log after sending, the tx may still be in a block (or land later). The page keeps its
-// hash (per network + contract, across reloads) and keeps Request disabled until a node shows the log, or the tx's
-// ValidUntilBlock has passed with no log: only then can it never be included and a new request is safe.
+// ---------- a request whose outcome isn't known (G181, G177) ----------
+// If no node shows the app log after sending, or the wallet's answer is lost, the tx may still land. The page keeps a
+// hint (in memory and in localStorage, so a reload still knows), but storage is shared with every other site on the
+// same origin (a NeoFS gateway serves many sites from one origin, G177): it may have been deleted or forged. So the
+// chain decides, every time: the hinted tx on every node in config.rpc, every node's mempool for a transaction from
+// this account (blocks Request whatever storage says), and the contract's own state() (a request that landed shows
+// up as a new pending nonce, update or result code). A hint can only make the page more careful.
+const NO_TXID_GRACE_MS = 5 * 60 * 1000;   // a lost answer without txid: time for the tx to reach a node
 const unknownKey = () => `n3-oracle-pricefeed:${S.cfg.network}:${S.cfg.contract}:unknown`;
-function unknownTx() { try { return JSON.parse(localStorage.getItem(unknownKey()) ?? "null"); } catch { return null; } }
-function setUnknown(u) { try { u ? localStorage.setItem(unknownKey(), JSON.stringify(u)) : localStorage.removeItem(unknownKey()); } catch { /* private mode */ } }
-const unknownText = (u) => `Outcome unknown: don't send again until the tx's ValidUntilBlock${u.vub ? ` (${u.vub})` : ""} has passed; tx ${u.txid}`;
+function storedUnknown() {
+  try {
+    const u = JSON.parse(localStorage.getItem(unknownKey()) ?? "null");
+    return u && typeof u === "object" && (u.txid === null || /^0x[0-9a-f]{64}$/.test(u.txid)) ? u : null;
+  } catch { return null; }
+}
+function unknownTx() { return S.unknown ?? storedUnknown(); }
+function setUnknown(u) {
+  S.unknown = u;
+  try { u ? localStorage.setItem(unknownKey(), JSON.stringify(u)) : localStorage.removeItem(unknownKey()); } catch { /* private mode */ }
+}
+const unknownText = (u) => u.txid
+  ? `Outcome unknown: don't send again until the tx's ValidUntilBlock${u.vub ? ` (${u.vub})` : ""} has passed; tx ${u.txid}`
+  : "Outcome unknown: the wallet gave no transaction id, but it may have sent the request. Don't send again; the page is watching the chain for it.";
+const snapOf = (st) => st && { pendingNonce: String(st.pendingNonce), updated: st.updated, lastCode: st.lastCode };
+const pendingText = (txs) => `A transaction from your account is still waiting for a block (${txs.map((t) => t.slice(0, 12) + "…").join(", ")}). Don't send again; wait for it.`;
 
 async function checkUnknown() {
+  S.pendingOwn = [];
+  if (S.account) {
+    try { S.pendingOwn = await pendingFrom(S.cfg.rpcs, await hashToAddress(S.account), rpcAt); } catch { /* no node: hints decide */ }
+  }
   const u = unknownTx();
-  if (!u) return;
-  let log = null;
-  try { log = await rpc("getapplicationlog", [u.txid]); } catch { /* unknown tx or no node */ }
-  if (log) {
-    setUnknown(null);
-    const ex = log.executions?.[0] ?? log;
-    if (!S.busy) status(ex.vmstate === "HALT" ? `Tx ${u.txid} is on chain (HALT); the request state is shown above.`
-      : `Tx ${u.txid} is on chain but failed (${ex.vmstate} ${ex.exception ?? ""}); the fee was still spent.`, ex.vmstate === "HALT" ? "ok" : "error");
-    return;
+  if (!u) { if (S.pendingOwn.length && !S.busy) status(pendingText(S.pendingOwn), "unknown"); return; }
+  const done = (text, kind) => { setUnknown(null); if (!S.busy) status(text, kind); };
+  if (u.txid) {
+    const st = await txStatus(S.cfg.rpcs, u.txid, rpcAt);
+    if (st.log) {
+      const ex = st.log.executions?.[0] ?? st.log;
+      if (ex.vmstate !== "HALT") return done(`Tx ${u.txid} is on chain but failed (${ex.vmstate} ${ex.exception ?? ""}); the fee was still spent.`, "error");
+      if (!feedEvents(st.log, S.cfg.contract).some((e) => e.name === "Requested")) { setUnknown(null); return checkUnknown(); }   // not a request to this contract: a forged hint
+      return done(`Tx ${u.txid} is on chain (HALT); the request state is shown above.`, "ok");
+    }
+    if (!u.vub && st.validuntilblock) { u.vub = st.validuntilblock; setUnknown(u); }
+    // getblockcount = index of the next block, so block u.vub is persisted when S.height > u.vub.
+    if (u.vub && S.height > u.vub && st.state !== "pending" && st.state !== "inblock")
+      return done(`Tx ${u.txid} was not included by its ValidUntilBlock (${u.vub}); it never will be. You can request again.`, "idle");
   }
-  if (!u.vub) {
-    try { u.vub = (await rpc("getrawtransaction", [u.txid, true])).validuntilblock; setUnknown(u); } catch { /* not known to the node */ }
-  }
-  // getblockcount = index of the next block, so block u.vub is persisted when S.height > u.vub.
-  if (u.vub && S.height > u.vub) {
-    try { log = await rpc("getapplicationlog", [u.txid]); } catch { log = null; }
-    if (!log) { setUnknown(null); if (!S.busy) status(`Tx ${u.txid} was not included by its ValidUntilBlock (${u.vub}); it never will be. You can request again.`, "idle"); return; }
-  }
-  if (!S.busy) status(unknownText(u), "unknown");
+  const was = u.snap, now = snapOf(S.state);
+  if (was && now && (was.pendingNonce !== now.pendingNonce || was.updated !== now.updated || was.lastCode !== now.lastCode))
+    return done(`Your earlier request went through: the contract's state changed since it was sent (${S.state.pendingNonce > 0n ? `request #${S.state.pendingNonce} pending` : "answered"}; shown above).`, "ok");
+  if (!u.txid && !S.pendingOwn.length && Date.now() - Number(u.time ?? 0) > NO_TXID_GRACE_MS)
+    return done("No transaction from your account is waiting on any node, and the contract's state is shown above (its last request, answer and result). If it shows no new request, you can request again.", "idle");
+  if (!S.busy) status(S.pendingOwn.length ? pendingText(S.pendingOwn) : unknownText(u), "unknown");
 }
 
 // ---------- owner: request a price ----------
@@ -190,21 +223,33 @@ async function request() {
     const f = await refresh();                 // re-check pending state just before asking the wallet
     if (!f?.canRequest) return status(f?.text ?? "Can't request now.", "error");
     if (unknownTx()) return status(unknownText(unknownTx()), "unknown");
+    if (S.pendingOwn?.length) return status(pendingText(S.pendingOwn), "unknown");
     let fee;
     try { fee = await feeFor([requestInvocation(S.cfg.contract)], requestSigners(S.account)); }
     catch (e) { return status(`Couldn't test-run the request (${errorText(e)}); not sending.`, "error"); }
     showFee(fee, ++feeSeq);
     if (!fee.ok) return status(fee.text, "error");
     status(`Confirm in your wallet. ${fee.text}`, "pending");
-    const txid = await S.provider.invoke([requestInvocation(S.cfg.contract)], requestSigners(S.account));
+    const sentAt = { height: S.height, time: Date.now(), snap: snapOf(S.state) };
+    let txid;
+    try { txid = await S.provider.invoke([requestInvocation(S.cfg.contract)], requestSigners(S.account)); }
+    catch (e) {
+      // Cancelled or refused after a failing test run: nothing was sent. Anything else (a timeout, no answer) may
+      // have come after the wallet sent it.
+      if (isCancel(e) || /FAULT/i.test(`${e?.message} ${e?.data?.exception ?? ""}`)) throw e;
+      setUnknown({ txid: null, vub: null, ...sentAt });
+      return status(`${unknownText({ txid: null })} (${errorText(e)})`, "unknown");
+    }
+    setUnknown({ txid, vub: null, ...sentAt });
     status(`Sent ${txid}. Waiting for a block…`, "pending");
-    const log = await appLog(txid, 60);
+    const log = await appLog(txid, Number(S.cfg.waitSeconds ?? 60));
     if (!log) {
       let vub = null;
       try { vub = (await rpc("getrawtransaction", [txid, true])).validuntilblock; } catch { /* no node knows it (yet) */ }
-      setUnknown({ txid, vub });
+      setUnknown({ ...unknownTx(), vub });
       return status(unknownText({ txid, vub }), "unknown");
     }
+    setUnknown(null);
     const ex = log.executions?.[0] ?? log;
     if (ex.vmstate !== "HALT") return status(`Request failed on chain (${ex.vmstate} ${ex.exception ?? ""}); the fee was still spent. Tx ${txid}`, "error");
     const req = feedEvents(log, S.cfg.contract).find((e) => e.name === "Requested");
@@ -229,10 +274,11 @@ async function request() {
   }
 }
 
-async function appLog(txid, seconds) {
+async function appLog(txid, seconds) {   // asks every node in config.rpc (G181)
   for (let i = 0; i < seconds / 3; i++) {
     await new Promise((r) => setTimeout(r, 3000));
-    try { const l = await rpc("getapplicationlog", [txid]); if (l) return l; } catch { /* not in a block yet */ }
+    const st = await txStatus(S.cfg.rpcs, txid, rpcAt);
+    if (st.log) return st.log;
   }
   return null;
 }
