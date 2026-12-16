@@ -19,6 +19,8 @@
 - **Transfer payload:** `[from, to, amount]`; `from`/`to` are 20-byte ByteStrings in **stored (little-endian) order**: address = base58check(`0x35` + those bytes) directly; `Any`/null = mint/burn. Contract hashes in `contract` fields are the `0x` display form (reversed; G12).
 - **Head:** `getblockcount − 1` is final. Throughput from Australia to public TestNet nodes: ~2 blocks/s one at a time, 13–17 blocks/s with 8 blocks fetched in parallel and committed in order (500 blocks: 292 s → 38 s on COZ, 216 s → 29 s on seed1t5). A full TestNet backfill (21.6 M blocks) through public RPC isn't realistic; start at the contract's deploy block (`getcontractstate` doesn't give it: use the deploy tx's height, or the first block you care about).
 - **C# nodes cap JSON-RPC batches at 10** (G131), which is why the template sends single calls in parallel instead of batches.
+- **Node transfer logs (`getnep17transfers`/`getnep11transfers`) are not an index.** NeoGo nodes never list transfers a contract makes in its deploy block, such as a mint in `_deploy` (G199); C# nodes leave out fee burns and GAS rewards, so their history doesn't add up to the balance (G111). Index from app logs as above.
+- **Call `getapplicationlog` without a trigger filter.** `"All"` and `"System"` return no executions on C# nodes (G200); filter by each execution's `trigger` yourself.
 
 ## 3. Neo X
 - **`eth_getLogs` range:** the public RPCs had no block-range cap (2026-12-03, `neox-core.md` §9; 200k-block query on T4 answered at once), but other providers cap at 1k–10k blocks or by result size. Read in chunks from the deploy block, halve on a "too many / range / limit" error, grow back after successes (`templates/indexer-transfers/neox.mjs`; tested against a proxy that refuses > 5 blocks).

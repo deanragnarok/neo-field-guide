@@ -168,6 +168,23 @@ class N3Contracts(unittest.TestCase):
         deploy = CS_HEAD + "public class T : SmartContract {\n public static void _deploy(object d, bool u) {\n  if (Runtime.Transaction.Sender == null) return;\n }\n}"
         self.assertNotIn("N3-SENDER-AUTH", rules(run(review_n3, {"T.cs": deploy})))
 
+    def test_deploy_mint(self):
+        # G199: NeoGo's transfer log leaves out what a contract emits in its deploy block
+        cases = {
+            "T.cs": CS_HEAD + "public class T : Nep17Token {\n public static void _deploy(object data, bool update) {\n"
+                    "  if (update) return;\n  Mint(Owner, 100);\n }\n}",
+            "t.go": 'package t\nimport "github.com/nspcc-dev/neo-go/pkg/interop/runtime"\n'
+                    'func _deploy(data any, isUpdate bool) {\n\truntime.Notify("Transfer", nil, runtime.GetScriptContainer().Sender, 100)\n}\n',
+            "t.py": "from boa3.sc.compiletime import public\n@public\ndef _deploy(data: Any, update: bool):\n    if not update:\n        on_transfer(None, owner, 100)\n",
+            "T.java": "import io.neow3j.devpack.annotations.OnDeployment;\npublic class T {\n  @OnDeployment\n  public static void deploy(Object data, boolean update) {\n"
+                      "    onTransfer.fire(null, owner, 100);\n  }\n}",
+        }
+        for name, src in cases.items():
+            self.assertIn("N3-DEPLOY-MINT", rules(run(review_n3, {name: src})), name)
+        ok = CS_HEAD + "public class T : Nep17Token {\n public static void _deploy(object data, bool update) {\n"\
+             "  Storage.Put(Storage.CurrentContext, \"o\", (UInt160)data);\n }\n public static void Mint(UInt160 to) { }\n}"
+        self.assertNotIn("N3-DEPLOY-MINT", rules(run(review_n3, {"T.cs": ok})))
+
     def test_random_permissions_manifest(self):
         cs = CS_HEAD + '[ContractPermission(Permission.Any, Method.Any)]\npublic class T : SmartContract {\n public static BigInteger Roll() => Runtime.GetRandom() % 6;\n}'
         r = rules(run(review_n3, {"T.cs": cs}))
@@ -739,6 +756,15 @@ class Sends(unittest.TestCase):
         md = {"r.md": "Run `neo-worknet run --input t.neo-worknet` and then call it.\n"}  # review-ok: WORKNET-HUYAO the test input
         self.assertEqual(rules(run(review_sends, md)), ["WORKNET-HUYAO"])
         self.assertEqual(run(review_sends, {"r.md": "Neo-WorkNet forks TestNet state (G191).\n"}), [])
+
+    def test_applog_trigger_g200(self):
+        bad = {"wait.mjs": 'const log = await rpc("getapplicationlog", [txid, "All"]);\n',  # review-ok: APPLOG-TRIGGER the test input
+               "w.py": 'r = rpc(url, "getapplicationlog", [h, "System"])\n',  # review-ok: APPLOG-TRIGGER the test input
+               "W.cs.md": "var log = await client.GetApplicationLogAsync(hash, TriggerType.All);\n"}  # review-ok: APPLOG-TRIGGER the test input
+        self.assertEqual(sorted(f[2] for f in run(review_sends, bad) if f[0] == "APPLOG-TRIGGER"), ["W.cs.md", "w.py", "wait.mjs"])
+        ok = {"wait.mjs": 'const log = await rpc("getapplicationlog", [txid]);\n',
+              "w.py": 'r = rpc(url, "getapplicationlog", [h, "OnPersist"])\n'}
+        self.assertEqual(run(review_sends, ok), [])
 
     def test_forge_flag_after_constructor_args(self):
         # G184: forge 1.10.1 deployed T("x", "--json") from `--constructor-args x --json`.

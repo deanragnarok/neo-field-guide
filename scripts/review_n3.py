@@ -22,6 +22,8 @@ Exit code 1 if there is an unsilenced high or medium finding. Rules:
   N3-HASH-RANDOM      medium  a block or tx hash turned into a number ((BigInteger) or `%` on the same line as .Hash /
                               CurrentHash): known before the tx runs and abortable by a caller (G164, G159) (§3.2)
   N3-TIME             info    block time used: ms, set by the primary within limits (§3.1)
+  N3-DEPLOY-MINT      info    tokens minted (a Transfer event) in _deploy: NeoGo nodes' getnep17/getnep11transfers
+                              never list it, nor anything else the contract emits in its deploy block (G199) (§5.5)
   N3-PERMISSION-ANY   medium  manifest permission lets the contract call any method of any contract (§1.5)
   N3-STATIC-STATE     medium  C# static field assigned in a method: resets every call, so it keeps nothing (G21) (§1.6)
   N3-WRITE-AFTER-TRANSFER medium  storage written after an outgoing transfer in the same method: the receiver can
@@ -68,6 +70,7 @@ KNOWN = {
 }
 REVERSED = {"".join(reversed(re.findall("..", h))): name for name, h in KNOWN.items()}
 
+DEPLOY_MINT = re.compile(r"\b(?:_?[Mm]int|OnTransfer|onTransfer|on_transfer|PostTransfer)\s*[.(]|Notify\s*\(\s*\"Transfer\"")
 LANG = {".cs": "cs", ".go": "go", ".py": "py", ".java": "java"}
 CALLER_CHECK = re.compile(r"CallingScriptHash|GetCallingScriptHash|calling_script_hash|getCallingScriptHash", re.I)
 WITNESS = re.compile(r"CheckWitness|check_witness|checkWitness", re.I)
@@ -329,6 +332,15 @@ def check_source(path, text: str, lang: str):
                           "onNEP17Payment throws, asserts, aborts or burns the GAS FAULTs the whole batch, and try/catch "
                           "can't stop it for GAS/NEO (G189). Let each user withdraw their own share (pull); keep a batch "
                           "only when every receiver is a fixed, trusted address (then `review-ok: N3-BATCH-PAYOUT <why>`).")
+    for m in ms:
+        if m.name == "_deploy" or "@OnDeployment" in m.annotations:
+            mm = DEPLOY_MINT.search(m.body)
+            if mm:
+                yield Finding("N3-DEPLOY-MINT", "info", p, line_of(src, src.find(m.body) + mm.start()),
+                              "tokens minted in _deploy: NeoGo nodes (COZ, NSPCC) never list this Transfer, or any other "
+                              "the contract emits in its deploy block, in getnep17transfers/getnep11transfers, so a "
+                              "wallet or page reading history there misses the first supply (balances are right). Read "
+                              "the deploy block from the app logs, use a C# node for history, or mint after deploy (G199).")
     for mm in re.finditer(r"Runtime\s*\.\s*Time\b|runtime\s*\.\s*GetTime\s*\(|runtime\s*\.\s*time\b|Runtime\s*\.\s*getTime\s*\(", src):
         yield Finding("N3-TIME", "info", p, line_of(src, mm.start()),
                       "block time (ms since epoch, set by the primary within limits): fine for deadlines of minutes, "

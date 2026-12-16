@@ -36,6 +36,9 @@ Rules:
   WORKNET-HUYAO          low     a `neo-worknet` command or a `Neo.WorkNet` install: NuGet has only 3.10.1 (pre-Huyao
                                  rules and gas, wrong for TestNet now and MainNet from block 15,990,000), and no
                                  version can mint a block on a branch past Huyao, so nothing can be sent on it (G191)
+  APPLOG-TRIGGER         low     `getapplicationlog` called with the trigger filter "All" or "System": C# nodes
+                                 (neo-cli 3.10.2 and 3.11.3) return an empty `executions` list, NeoGo refuses
+                                 "System"; a waiter that reads "no executions" as "not executed" sends again (G200)
 """
 from __future__ import annotations
 
@@ -380,6 +383,20 @@ def check_worknet(path, text: str):
         return
 
 
+APPLOG_TRIGGER = re.compile(r"getapplicationlog[^\n]{0,200}?[\"'](All|System)[\"']|"
+                            r"get_?application_?log\w*\s*\([^\n)]*\b(?:TriggerType|trigger)\s*\.\s*(ALL|All|SYSTEM|System)\b", re.I)
+
+
+def check_applog_trigger(path, text: str):
+    """G200: neo-cli's ApplicationLogs compares the trigger by name, so "All"/"System" match nothing."""
+    for mm in APPLOG_TRIGGER.finditer(text):
+        yield Finding("APPLOG-TRIGGER", "low", str(path), line_of(text, mm.start()),
+                      f"`getapplicationlog` with the trigger filter \"{mm.group(1) or mm.group(2)}\": C# nodes (neo-cli "
+                      "3.10.2, 3.11.3) return no executions for \"All\" or \"System\", and NeoGo refuses \"System\". "
+                      "Leave the filter out (you get every execution) and filter by `trigger` yourself; never read an "
+                      "empty `executions` list as \"not executed\" (G200, G195).")
+
+
 def check(paths):
     for f in iter_files(paths, {".json"}):
         if f.name.endswith(".neo-invoke.json"):
@@ -393,6 +410,7 @@ def check(paths):
         yield from check_untested(f, text)
         yield from check_neoxp_args(f, text)
         yield from check_worknet(f, text)
+        yield from check_applog_trigger(f, text)
 
 
 if __name__ == "__main__":

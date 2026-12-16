@@ -328,15 +328,19 @@ Severity used here:
   - Lists read through RPC iterator sessions only (`traverseiterator`): most public nodes have sessions off and return the first 100 items, so holders, owned tokens or candidates past 100 silently disappear.
   - NFT or name metadata (`properties`, `tokenURI`, NNS records) shown with `innerHTML`, or its `image` loaded whatever its scheme: whoever mints or registers writes that text. Set text with `textContent` and load pictures only from `https:` (or `neofs:` through your own gateway choice).
   - A page that sends users to an explorer to see their NFTs: on N3 TestNet Dora shows none, and Blockscout's address page shows no NFT pictures (G196).
+  - **Token history taken from `getnep17transfers`/`getnep11transfers` on a NeoGo node** (COZ, NSPCC) for a contract that mints in `_deploy`, or whose deploy block holds other transfers: NeoGo never lists them (G199). On a C# node the history leaves out fee burns and GAS rewards, so it doesn't add up to the balance (G111).
+  - `getapplicationlog` called with the trigger filter `"All"` or `"System"`: C# nodes return no executions (G200). A transaction waiter that reads an empty list as "not executed" sends again.
 - **Why:**
   - NeoGo's app log of a FAULTed tx still lists its notifications (G142).
   - Public nodes differ (G111, G143), and they drop out for minutes (G181). On 2026-12-09 `check-event` exited 3 on a refused connection after a NeoFS deposit that had succeeded.
   - `neo-go wallet nep17 transfer` / `contract invokefunction` build a new transaction (new nonce) every run, so a retry pays twice.
   - Public NeoGo nodes inline only 100 iterator items with `truncated: true`, and an in-VM read into one Array FAULTs past 2,048 stack items (G186).
+  - A history page or reconciling agent that trusts one node type's transfer log shows a missing mint (NeoGo) or a balance that doesn't match the rows (C#).
 - **Test:**
   - Take notifications only from `vmstate == "HALT"` executions (`templates/indexer-transfers`).
   - A FAULTing transfer in the test run must leave no row.
   - Pages and scripts list several RPC nodes and fail over mid-session (`templates/n3-dapp-nep17` `rpcCall`, `n3_contract.py`).
+  - Rules `N3-DEPLOY-MINT` (info) and `APPLOG-TRIGGER` (low). For history, compare a deploy-block mint on a NeoGo and a C# node, or read the deploy block from app logs (`templates/indexer-transfers` reads app logs, not `getnep17transfers`).
   - Iterator reads handle the inline `truncated` form and read the rest in the VM in windows (`templates/n3-rpc-iterator-client/iterate.py`).
   - An NFT list: tokens whose `image` is `javascript:`/`data:` text are listed without loading it, and one token whose `properties` FAULTs doesn't empty the list (`templates/n3-csharp-nep11/test/page-test.mjs`, `nft-test.mjs`).
   - After a send, "can't tell" stops the script (`check-event` exit 3) and never leads to a new payment. A retry re-sends the same signed transaction (`neo-go wallet sign` on the same `ctx.json`, G183).
@@ -437,7 +441,7 @@ A Neo X contract gets N3 oracle data by calling the Gateway's `initiateOracleCal
 - **Test:** rule `ORACLE-GW-UNCHECKED` (`review_neox.py`). In Foundry, mock the Gateway (`vm.mockCall` on `getOracleResult`) and test: not yet `("",0,false)`, failure `("",32,true)`, a bad number, a good answer, the same id twice, an id the contract never requested, and the deadline passing.
 
 ### 6.7 Agent registration keys (ERC-8004 tools)
-- **Look for:** a registration key that is also the user's main wallet; a key printed by a generator but not saved (G170); a key in `.env` that is world-readable or committed; a tool that signs server-supplied text with that key (G171); MainNet writes without an explicit opt-in; a generator's placeholder endpoint or `active: true` for an agent that isn't served (G173), since the registration file is public.
+- **Look for:** a registration key that is also the user's main wallet; a key printed by a generator but not saved (G170: Agentory CLI before 1.4.3); a key in `.env` or a key file that is world-readable, not gitignored or committed; a tool that signs server-supplied text with that key without checking it (G171: Agentory CLI before 1.4.3); an Agentory API origin other than the exact staging or production one; MainNet writes without an explicit opt-in; a placeholder, `localhost` or example endpoint, or `active: true` for an agent that isn't served (G173), since the registration file is public (Agentory CLI 1.4.3 refuses only `YOUR_PUBLIC_HOST`); a public agent endpoint that calls a paid LLM with no auth or rate limit (G174).
 - **Why:** the registering key owns the agent identity (`ownerOf`) and can repoint its URI; any signature it gives can be reused wherever that key is trusted.
 - **Test:** `npm run preflight` (or a dry run) shows the expected signer and chain before funding; `.env` and key files `chmod 600` and in `.gitignore`; after registering, the published JSON (`decodedMetadata` in `registration-result.json`, or the NeoFS object) shows only what you meant to publish; rules `KEY-IN-REPO`, `AGENT-PLACEHOLDER-ENDPOINT`.
 
@@ -567,6 +571,7 @@ The three Neo X templates pass the automated checks and have only owner powers t
 | N3-LOCKED-FUNDS, N3-WRITE-AFTER-TRANSFER, N3-BATCH-PAYOUT | medium | `review_n3.py` | §2.3 |
 | N3-ORACLE-CALLER / N3-ORACLE-WITNESS | high / medium | `review_n3.py` | §2.4 |
 | N3-TIME / N3-RANDOM / N3-HASH-RANDOM | info / medium / medium | `review_n3.py` | §3.1, §3.2 |
+| N3-DEPLOY-MINT | info | `review_n3.py` (a mint or `Transfer` in `_deploy`: NeoGo's transfer log never lists it, G199) | §5.5 |
 | N3-REVERSED-HASH | high | `review_n3.py`, `review_sends.py` | §4.1 |
 | N3-STATIC-STATE | medium | `review_n3.py` | §4.2 |
 | SEND-WRONG-SOURCE, SEND-NO-ADDRESS-CHECK / SEND-NO-EVENT-CHECK | high / medium | `review_sends.py` (the address may also go through a file the tool wrote: `n3_contract.py address … > "$F"`, then `VAR="$(cat "$F")"`) | §4.1 |
@@ -583,6 +588,7 @@ The three Neo X templates pass the automated checks and have only owner powers t
 | UNKNOWN-GUARD-IN-STORAGE | medium | `review_web.py` (a gateway-hosted page whose only guard against paying twice is a record in browser storage, G181, G177) | §8.5 |
 | SEND-NOT-ATOMIC | medium | `review_sends.py` (a `nep17 transfer` to a contract followed by `contract invokefunction`, G183) | §4.1 |
 | NEOXP-HEX-ARG | medium (low for short or odd-length bytes) | `review_sends.py` (a plain `0x` + 40 hex argument to `neoxp contract run`, in a `*.neo-invoke.json` or as `neoxp contract deploy --data`: the byte-reversed account; short `0x` run arguments arrive as integers; typed odd-length `ByteArray` read as base64, G190) | §0 step 5 |
+| APPLOG-TRIGGER | low | `review_sends.py` (`getapplicationlog` with `"All"`/`"System"`: no executions on C# nodes, G200) | §5.5 |
 | WORKNET-HUYAO | low | `review_sends.py` (a `neo-worknet` command or `Neo.WorkNet` install: pre-Huyao rules on NuGet's 3.10.1, no blocks past Huyao on any version, G191) | §0 step 5 |
 | SEND-FORCE-UNTESTED, MAMBA-INVOKE-UNTESTED / NEOXP-RUN-UNCHECKED | medium / low | `review_sends.py` (a send that skips or ignores a FAULTing test run: G112, G146, G83, G172) | §0 step 5 |
 | RESEND-ON-UNKNOWN / CHECK-EVENT-NO-BACKUPS | medium / low | `review_sends.py` (a new send after check-event didn't confirm; check-event with one node only, G181) | §5.5 |

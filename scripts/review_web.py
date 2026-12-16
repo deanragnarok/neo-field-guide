@@ -28,7 +28,7 @@ Rules:
                              controls can be passed, G169), `wrapFetchWithPayment` with no `maxAmountPerPayment` or
                              policy, or spend controls switched off (§6.6)
   AGENT-PLACEHOLDER-ENDPOINT medium  an agent registration still has a placeholder URL, which register publishes
-                             (G173) (§6.7): an `endpoint:`/`image:` on `YOUR_PUBLIC_HOST` or an example domain
+                             (Agentory CLI 1.4.3+ refuses only YOUR_PUBLIC_HOST; G173) (§6.7): an `endpoint:`/`image:` on `YOUR_PUBLIC_HOST` or an example domain
                              (example.com/.org/.net, *.example), or any such URL in a file that builds a registration
                              file (`registration-v1`, or `services:` next to `active: true|false`)
   WALLET-ON-SHARED-ORIGIN high  a page that connects a wallet (NEP-21/NeoLine, EIP-1193/EIP-6963, WalletConnect) or
@@ -267,7 +267,8 @@ def check_agent_wallets(path, rel: str, text: str, project_text: str):
         seen_lines.add(ln)
         yield Finding("AGENT-PLACEHOLDER-ENDPOINT", "medium", str(path), ln,
                       "a placeholder URL (YOUR_PUBLIC_HOST or an example domain) in an agent registration: registering "
-                      "publishes it in the agent's registration file. Use the real public endpoint, or services: [] "
+                      "publishes it in the agent's registration file (Agentory CLI 1.4.3+ refuses only YOUR_PUBLIC_HOST). Use the real "
+                      "public endpoint, or services: [] "
                       "and active: false until the agent is served (G173).")
     for m in X402_LAUNA.finditer(text):
         yield Finding("X402-NO-CAP", "medium", str(path), line_of(text, m.start()),
