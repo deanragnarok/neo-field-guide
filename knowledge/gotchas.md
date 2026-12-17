@@ -14,17 +14,17 @@ Each entry: **Gotcha** (symptom and cause) → **Fix** → **Confirmed** (how an
 |---|---|---|
 | [`gotchas/n3-protocol.md`](gotchas/n3-protocol.md) | any N3 transaction, fee or address work; voting, claiming, candidates; deadlines and `Runtime.Time` | G11, G13, G17, G65, G71, G127, G150, G151, G193 |
 | [`gotchas/n3-hardforks.md`](gotchas/n3-hardforks.md) | local chains, gas figures, Huyao features (TemporaryStorage, `strLen`), anything that must behave like MainNet | G87, G89, G90, G98, G100 |
-| [`gotchas/n3-nodes-rpc.md`](gotchas/n3-nodes-rpc.md) | running a node, Neo-Express or Neo-WorkNet, NeoDebug, building neo-cli, calling public RPC nodes, indexing events | G2, G10, G23, G172, G70, G86, G91, G93, G111, G118, G128, G131, G142, G143, G149, G152, G160, G181, G185, G186, G190, G191, G195, G199, G200 |
+| [`gotchas/n3-nodes-rpc.md`](gotchas/n3-nodes-rpc.md) | running a node, Neo-Express or Neo-WorkNet, NeoDebug, building neo-cli, calling public RPC nodes, indexing events | G2, G10, G23, G172, G70, G86, G91, G93, G111, G118, G128, G131, G142, G143, G149, G152, G160, G181, G185, G186, G190, G191, G195, G199, G200, G203, G204 |
 | [`gotchas/csharp.md`](gotchas/csharp.md) | any C# contract (the default N3 language) | G3, G19, G20, G21, G22, G25, G26, G27, G28, G29, G34, G61, G68, G105, G126, G156, G158, G159, G164 |
 | [`gotchas/tokens.md`](gotchas/tokens.md) | any token or NFT contract or client; showing NFTs to users | G31, G32, G33, G67, G130, G187, G189, G196 |
-| [`gotchas/go.md`](gotchas/go.md) | NeoGo contracts, NeoGo SDK clients, the `neo-go` CLI (deploying/calling from scripts) | G51, G52, G53, G62, G88, G95, G112, G122, G133, G141, G183 |
+| [`gotchas/go.md`](gotchas/go.md) | NeoGo contracts, NeoGo SDK clients, the `neo-go` CLI (deploying/calling from scripts) | G51, G52, G53, G62, G88, G95, G112, G122, G133, G141, G183, G201 |
 | [`gotchas/java.md`](gotchas/java.md) | neow3j contracts or the neow3j SDK | G4, G63, G64, G78, G80, G81, G120, G121, G165 |
 | [`gotchas/python.md`](gotchas/python.md) | neo3-boa contracts, their tests, neo-mamba clients | G47, G48, G49, G50, G82, G83 |
 | [`gotchas/oracles.md`](gotchas/oracles.md) | oracle requests, callbacks, running an oracle node (oracle data for a Neo X contract: the Gateway, G197/G198 in `bridge.md`) | G54, G55, G72, G74, G77, G96, G132, G139, G140 |
 | [`gotchas/notary.md`](gotchas/notary.md) | Notary deposits, notary requests | G84, G85 |
 | [`gotchas/neofs.md`](gotchas/neofs.md) | NeoFS containers, objects, the REST and S3 gateways, fees, static sites | G108, G109, G110, G144, G147, G148, G176, G177, G178, G179, G180, G188 |
 | [`gotchas/dapp-wallets.md`](gotchas/dapp-wallets.md) | a web page or app that talks to an N3 wallet (NEP-21 or WalletConnect), NNS names | G8, G38, G39, G40, G41, G101, G102, G106, G123, G129, G135, G136, G137, G145, G146, G182 |
-| [`gotchas/neox.md`](gotchas/neox.md) | any Neo X (EVM) contract, script or client; session wallets (and emptying them), x402 payments, agent registration tools | G14, G16, G35, G36, G37, G59, G60, G75, G76, G79, G97, G99, G103, G104, G119, G124, G125, G138, G161, G167, G168, G169, G170, G171, G173, G174, G175, G184, G192 |
+| [`gotchas/neox.md`](gotchas/neox.md) | any Neo X (EVM) contract, script or client; session wallets (and emptying them), x402 payments, agent registration tools | G14, G16, G35, G36, G37, G59, G60, G75, G76, G79, G97, G99, G103, G104, G119, G124, G125, G138, G161, G167, G168, G169, G170, G171, G173, G174, G175, G184, G192, G202 |
 | [`gotchas/bridge.md`](gotchas/bridge.md) | bridge deposits, withdrawals, claims, the token/message bridges, the Neo Oracle Gateway (oracle data for Neo X contracts), the local bridge devnet | G43, G44, G45, G46, G57, G73, G107, G113, G114, G115, G116, G117, G134, G197, G198 |
 | [`gotchas/meshline.md`](gotchas/meshline.md) | Meshline: encrypted chat, groups or channels on N3 identities, its SDKs or registry | G153, G154, G155, G157, G166 |
 | [`gotchas/game-engines.md`](gotchas/game-engines.md) | a game client (Godot C# or GDScript, other .NET game runtimes) talking to N3 or Neo X | G162, G163 |

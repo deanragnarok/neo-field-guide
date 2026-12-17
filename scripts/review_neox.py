@@ -27,6 +27,8 @@ version. Rules (SWC ids where there is one):
                                  the message's sender (getEvmMessage metadata) (G113)
   ORACLE-GW-UNCHECKED    medium  reads a Neo Oracle Gateway answer (getOracleResult) without checking both `exists` and
                                  responseCode == 0: a missing answer reads as "" and code 0, a failed one as "" (G197, G198)
+  ORACLE-GW-NO-DEADLINE  low     reads a Gateway answer in a file with no `block.timestamp` comparison: a request answered
+                                 days late (stalled relay) is still used, and a retry plus the late original both count (G197)
 """
 from __future__ import annotations
 
@@ -166,6 +168,13 @@ def check_oracle_gateway(path, src: str):
         return   # the Gateway's own source or an interface only
     code_ok = re.search(r"(?i:\w*code\w*)\s*[!=]=\s*0\b|\b0\s*[!=]=\s*(?i:\w*code\w*)", src)
     exists_ok = re.search(r"\b(?:exists|found|has\w*)\b", src) and re.search(r"require\s*\(|if\s*\(|revert\b", src)
+    if not re.search(r"block\.timestamp\s*[<>]=?|[<>]=?\s*block\.timestamp", src):
+        call = re.search(r"\.\s*getOracleResult\s*\(", src) or m
+        yield Finding("ORACLE-GW-NO-DEADLINE", "low", str(path), line_of(src, call.start()),
+                      "reads a Neo Oracle Gateway answer with no deadline check: after a relay stall the answer arrives "
+                      "days late (the N3 oracle fetches the URL when the request executes, not when you sent it), and a "
+                      "retry plus the late original are both answered. Store a deadline per request id; when read after "
+                      "it, delete the entry and ignore the answer; settle each round once (G197).")
     if code_ok and exists_ok:
         return
     missing = " and ".join(x for x, ok in (("`exists`", exists_ok), ("responseCode == 0", code_ok)) if not ok)

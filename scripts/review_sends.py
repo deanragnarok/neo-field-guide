@@ -39,6 +39,10 @@ Rules:
   APPLOG-TRIGGER         low     `getapplicationlog` called with the trigger filter "All" or "System": C# nodes
                                  (neo-cli 3.10.2 and 3.11.3) return an empty `executions` list, NeoGo refuses
                                  "System"; a waiter that reads "no executions" as "not executed" sends again (G200)
+  MULTITRANSFER-ARGS     low     `neo-go wallet nep17 multitransfer` given several recipients in one argument (a
+                                 quoted variable set to a space- or newline-joined list, or any unquoted variable in
+                                 a zsh script) or a flag after the recipients: neo-go refuses it with "invalid amount:
+                                 invalid decimal format" / "send format must be…", which reads like an amount bug (G201)
 """
 from __future__ import annotations
 
@@ -397,6 +401,53 @@ def check_applog_trigger(path, text: str):
                       "empty `executions` list as \"not executed\" (G200, G195).")
 
 
+MULTITRANSFER = re.compile(r"nep17\s+multitransfer\b")
+MT_TOKEN = re.compile(r'"(?:\\.|[^"\\])*"|\'[^\']*\'|\S+')
+MT_VAR = re.compile(r'^\$\{?(\w+)\}?$')
+MT_BOOL = {"--force", "--await", "--help", "-h"}  # neo-go v0.124.0 flags that take no value
+MT_LIST = re.compile(r"\S+:\S+:\S+(?:\s|\\n)+\S+:\S+:\S+")
+
+
+def is_zsh(path, text: str) -> bool:
+    return str(path).endswith(".zsh") or bool(re.match(r"#!\s*/\S*(?:env\s+)?zsh\b|#!/usr/bin/env zsh", text))
+
+
+def check_multitransfer(path, text: str):
+    """G201: multitransfer takes one `token:addr:amount` per argument, flags first."""
+    p, zsh = str(path), is_zsh(path, text)
+    for start, _head, cmd in shell_commands(text, MULTITRANSFER):
+        cmd = re.split(r"\s(?:[|&;]|\d?>)", cmd.replace("\\\n", " "))[0]
+        toks = MT_TOKEN.findall(cmd)[2:]
+        seen, prev, why = False, "", None
+        for t in toks:
+            if t == "--":
+                break
+            if t.startswith("-"):
+                if seen:
+                    why = (f"the flag `{t}` comes after the recipients, so neo-go reads it as a recipient "
+                           "(\"send format must be '<token>:<addr>:<amount>'\")")
+                    break
+            elif not (prev.startswith("-") and "=" not in prev and prev not in MT_BOOL):
+                quoted = t.startswith('"')
+                m = MT_VAR.match(t[1:-1] if quoted else t)
+                if t.count(":") >= 2 or m or t.startswith('"$('):
+                    seen = True
+                if m and (quoted or zsh):
+                    val = assignment(text, m.group(1), start)
+                    joined = val is not None and (MT_LIST.search(val) or "$(" in val)
+                    if joined or (zsh and not quoted and val is not None and not val.lstrip().startswith("(")):
+                        why = (f"`{t}` passes the whole list as one argument"
+                               + ("" if quoted else " (zsh doesn't split an unquoted variable)")
+                               + ", and neo-go reads everything after the second `:` as the amount "
+                               "(\"invalid amount: invalid decimal format\")")
+                        break
+            prev = t
+        if why:
+            yield Finding("MULTITRANSFER-ARGS", "low", p, line_of(text, start),
+                          f"`nep17 multitransfer`: {why}. Give each `token:addr:amount` its own argument (an array, "
+                          "`\"${LIST[@]}\"`) and put every flag before the first recipient (G201).")
+
+
 def check(paths):
     for f in iter_files(paths, {".json"}):
         if f.name.endswith(".neo-invoke.json"):
@@ -411,6 +462,7 @@ def check(paths):
         yield from check_neoxp_args(f, text)
         yield from check_worknet(f, text)
         yield from check_applog_trigger(f, text)
+        yield from check_multitransfer(f, text)
 
 
 if __name__ == "__main__":

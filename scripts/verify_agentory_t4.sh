@@ -4,11 +4,14 @@
 #     saves the generated key to .agent-key (mode 600, gitignored) and points .env at it (G170);
 #     generating again into the same folder refuses instead of overwriting the key;
 #  2. `npm run preflight` (read-only) on T4: the signer is the printed address, and it warns about the
-#     YOUR_PUBLIC_HOST placeholder endpoint (G173);
+#     YOUR_PUBLIC_HOST placeholder endpoint (G173); then (checked 2026-12-18) the key is moved out of the
+#     project to an absolute PRIVATE_KEY_FILE: preflight signs as the same address, no project file holds the key,
+#     and the generator wrote no Dockerfile/.dockerignore (G170);
 #  3. on an Anvil fork of T4 (real registry, free gas): register refuses the placeholder before sending anything;
 #     with services edited, register against a local stand-in for Agentory's API (probes/agentory/fake-agentory-api.mjs)
 #     refuses four wrong challenges without signing and signs the right one (G171);
-#  4. the generated A2A server without OPENAI_API_KEY answers A2A v0.3 messages (probes/agentory/a2a-check.mjs, G174).
+#  4. the generated A2A server without OPENAI_API_KEY and with no signing key reachable answers A2A v0.3 messages
+#     (probes/agentory/a2a-check.mjs, G174, G170).
 # A real registration (2 T4 transactions, public on Agentory staging) is in recipes/neox-agentory-register.md.
 #   AGENTORY_CLI=<built checkout> bash scripts/verify_agentory_t4.sh
 #   Without AGENTORY_CLI it clones github.com/AxLabs/agentory-cli at a59d7e3 and runs `npm ci && npm run build`.
@@ -56,6 +59,16 @@ grep -q 'Chain ID: *12227332' preflight.log && grep -q 'Next action: *register' 
 grep -q "Signer: *$ADDR" preflight.log && ok "signer is the address the CLI printed (saved key is the right one)" || bad "signer != printed address"
 grep -q 'YOUR_PUBLIC_HOST placeholder' preflight.log && grep -q 'register refuses' preflight.log && ok "preflight warns about the placeholder endpoint (G173)" || bad "no placeholder warning"
 
+echo "== 2b. Move the key out of the project folder (G170: the folder is what gets deployed)"
+[ ! -e Dockerfile ] && [ ! -e .dockerignore ] && ok "generator writes no Dockerfile/.dockerignore (nothing excludes .agent-key outside git)" \
+  || echo "note: the generator now writes a Dockerfile or .dockerignore; check that it excludes .agent-key and .env"
+mkdir -p "$WORK/keys" && chmod 700 "$WORK/keys" && mv .agent-key "$WORK/keys/agent.key"
+sed -i.bak "s#^PRIVATE_KEY_FILE=.*#PRIVATE_KEY_FILE=$WORK/keys/agent.key#" .env && rm -f .env.bak
+npm run --silent preflight >preflight-moved.log 2>&1
+grep -q "Signer: *$ADDR" preflight-moved.log && ok "with an absolute PRIVATE_KEY_FILE outside the project, the signer is unchanged" || bad "preflight after moving the key"
+grep -rqi -f <(sed 's/^0x//' "$WORK/keys/agent.key" | tr -d '\n') --exclude-dir=node_modules . && bad "the key is still in a file in the project" \
+  || ok "no file in the project holds the key"
+
 echo "== 3. Anvil fork of T4: placeholder refusal (G173) and challenge checks (G171)"
 if command -v anvil >/dev/null && command -v cast >/dev/null; then
   A=http://127.0.0.1:$ANVIL_PORT
@@ -85,10 +98,11 @@ else
   echo "SKIP step 3: anvil/cast not found (install Foundry)"
 fi
 
-echo "== 4. A2A server without OPENAI_API_KEY (G174)"
+echo "== 4. A2A server without OPENAI_API_KEY (G174) and without the signing key in reach (G170)"
 lsof -t -iTCP:"$PORT" -sTCP:LISTEN >/dev/null 2>&1 && { bad "port $PORT already in use"; exit 1; }
-cd "$WORK/agent" && PORT=$PORT PUBLIC_URL=https://agent.example.org OPENAI_API_KEY= npx tsx src/a2a-server.ts >a2a.log 2>&1 & PIDS+=($!)
+cd "$WORK/agent" && [ ! -e .agent-key ] || bad ".agent-key is back in the project"
+PRIVATE_KEY_FILE=/nonexistent/agent.key PRIVATE_KEY= PORT=$PORT PUBLIC_URL=https://agent.example.org OPENAI_API_KEY= npx tsx src/a2a-server.ts >a2a.log 2>&1 & PIDS+=($!)
 for i in $(seq 1 60); do curl -s -o /dev/null "http://127.0.0.1:$PORT/.well-known/agent-card.json" && break; sleep 0.5; done
 node "$REPO/scripts/probes/agentory/a2a-check.mjs" "http://127.0.0.1:$PORT" https://agent.example.org && ok "A2A checks" || bad "A2A checks"
-echo "work folder: $WORK (the unfunded key is in agent/.agent-key; delete the folder when done)"
+echo "work folder: $WORK (the unfunded key is in keys/agent.key; delete the folder when done)"
 [ $fails -eq 0 ] && echo "ALL PASS" || { echo "$fails check(s) failed"; exit 1; }

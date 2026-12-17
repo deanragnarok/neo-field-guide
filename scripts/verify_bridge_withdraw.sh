@@ -3,7 +3,8 @@
 #   1. npm ci + typecheck
 #   2. N3 address -> _to: CLI vs neo-go util convert (G71, G73)
 #   3. Live T4, eth_call only (dummy sender + balance override): OK, rounding, InvalidAmount (G44),
-#      AmountBelowMinAmount, AmountExceedsMaxAmount, MaxFeeExceeded, contract recipient warning (G43)
+#      AmountBelowMinAmount, AmountExceedsMaxAmount, MaxFeeExceeded, contract recipient warning (G43), relay check
+#      (N3 nativeWithdrawalNonce vs Neo X withdrawal nonce: caught up, or a warning with the gap; added 2026-12-18)
 #   4. MainNet guard: --send on MainNet without --allow-mainnet is refused before anything is sent
 #   5. Anvil fork of T4: real withdrawNative from an unlocked Anvil dev account; NativeWithdrawal
 #      event to/amount, bridge withdrawal nonce +1, withdrawalHash == keccak(nonce, to, amount)
@@ -59,6 +60,8 @@ expect 'AmountExceedsMaxAmount' --amount 200000
 expect 'MaxFeeExceeded' --amount 0.2 --max-fee 0.005
 GASADDR=$(cd "$WORK/cli" && node --input-type=module -e "import {wallet} from '@cityofzion/neon-core'; console.log(wallet.getAddressFromScriptHash('${GAS_N3#0x}'))")
 grep -q 'recipient is a CONTRACT (GasToken)' <<<"$(W --to "$GASADDR" --amount 0.2)" && pass "contract recipient ($GASADDR = GAS) → claimable warning (G43)" || fail "no contract warning for $GASADDR"
+RELAY=$(W --to "$N3" --amount 0.2 | grep -E '^(relay  |WARNING  +relay is)')
+[ -n "$RELAY" ] && pass "relay check: ${RELAY#relay            }" || fail "no relay line (N3 nativeWithdrawalNonce vs Neo X withdrawal nonce)"
 
 echo "== 4. MainNet guard"
 OUT=$(W --to $N3 --amount 0.2 --rpc $MAINNET --from $DEV --send)

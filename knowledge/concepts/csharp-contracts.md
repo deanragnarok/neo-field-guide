@@ -253,7 +253,7 @@ neoxp checkpoint create before-test
 - [ ] `onNEP17Payment` / `onNEP11Payment`: check `Runtime.CallingScriptHash` is the token you expect. Anyone can call these methods directly.
 - [ ] Oracle callbacks: check `Runtime.CallingScriptHash == Oracle.Hash`. Don't `CheckWitness(user)` there: it's false for a normal `CalledByEntry` request (G74). Authorise in the request method and store who asked. Size `gasForResponse` for the callback plus the response netfee (G72).
 - [ ] Arithmetic: build with `CheckForOverflowUnderflow` or use `SafeMath`.
-- [ ] Unbounded loops over storage (`Find`) can run out of gas. Paginate.
+- [ ] Unbounded loops over storage (`Find`) can run out of gas. Paginate, or cap the getter (`max ≤ 200`) and let clients read the whole list off-chain with RPC `findstorage` over its prefix (`concepts/indexing.md` §2: key order, paging with `next`). Return a capped `List`, not the iterator: public RPCs have no sessions (G186).
 - [ ] Randomness: `Runtime.GetRandom()` is deterministic per transaction and known to consensus nodes. Use commit-reveal for anything valuable.
 - [ ] `Runtime.Time` is the block timestamp (ms) and can be nudged slightly by the primary node. Don't use it for tight deadlines or entropy.
 - [ ] `ContractPermission` as narrow as possible. Signer scopes in client code: `CalledByEntry` / `CustomContracts`, never `Global`.

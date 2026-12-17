@@ -1,6 +1,6 @@
 # Recipe: withdraw GAS from Neo X to N3 (TypeScript CLI)
 
-**Status:** ✅ Tested 2026-11-24 up to the Neo X transaction: live T4 simulation (all revert paths) and a real `withdrawNative` on an Anvil fork of T4. **Real T4 send ✅ 2026-12-03** (`--keystore`, §5), but the T4 → N3 TestNet relay didn't deliver within 47 min. The N3 side (crediting, byte order, contract claims) is run-verified on the local devnet: `recipes/neox-bridge-devnet.md`.
+**Status:** ✅ Tested 2026-11-24 up to the Neo X transaction: live T4 simulation (all revert paths) and a real `withdrawNative` on an Anvil fork of T4. **Real T4 send ✅ 2026-12-03** (`--keystore`, §5) and **N3 TestNet credit ✅**: the 0.1 GAS reached the N3 account when the relay resumed after its post-Huyao stall (2026-12-17, 14 days later; checked 2026-12-18). The N3 side (crediting, byte order, contract claims) is run-verified on the local devnet: `recipes/neox-bridge-devnet.md`.
 **Tested on:** macOS arm64 · Node 24 · viem **2.58.4** · @cityofzion/neon-core **5.10.1** · tsx 4.23.15 · TypeScript 7.0.2 · Foundry 1.10.0 (Anvil, cast) · neo-go v0.123.0 (address cross-check only).
 **Automated check:** `bash scripts/verify_bridge_withdraw.sh` (~35 s after npm downloads; needs internet).
 **Template:** `templates/neox-bridge-withdraw-cli/`. Background: `knowledge/concepts/bridge.md` §4, §4a.
@@ -41,6 +41,7 @@ The printed `cast send` flags were checked on an Anvil T4 fork (`--unlocked --fr
 | `--max-fee 0.005` | `MaxFeeExceeded(5e15, 1e16)` |
 | `--to` = an N3 contract (GAS: `NepwUjd9GhqgNkrfXaxj9mmsFhFzGoFuWM`) | warning: GAS becomes a claimable on N3 (G43); the Neo X side doesn't revert |
 | bad address checksum | rejected before any RPC |
+| every run (T4 + `--n3-rpc` default) | `relay caught up (Neo X withdrawal nonce 571 = N3 571)` (2026-12-18), or `WARNING relay is N withdrawal(s) behind` when N3 lags |
 
 Simulating without an account: `eth_call` with a **state override** that gives a dummy sender a balance. It must cover `value` **plus the node's gas cap × maxFeePerGas** (50,000,000 × 60 gwei = 3 GAS on T4), or the call fails with `insufficient funds` (G79). The CLI overrides `value + 100 GAS`.
 
@@ -67,8 +68,7 @@ npx tsx withdraw.ts --to <N3 address> --amount 0.1 --keystore <name> --send
 ```
 It simulates first, then `cast send --account <name>` signs (with `--password-file ~/.foundry/password-files/<name>` if present, else cast prompts). Scripted: `NEOX_ACCOUNT=<name> bash scripts/verify_bridge_withdraw.sh` (step 6 polls the N3 balance for 15 min).
 
-**Run 2026-12-03** (`t4-account` → `<maintainer's NeoLine address>`, 0.1 GAS): tx `(tx omitted)`, block 11,418,831, 61,819 gas at 40 gwei = 0.00247276 GAS, plus 0.1 + 0.01 bridge fee = **0.11247276 GAS** spent; event nonce 565, `to` `0xec0e4523…e0c8`, 10,000,000 datoshi. **Not relayed to N3 TestNet within 47 minutes** (N3 `nativeWithdrawalNonce` stayed 564; the previous T4 withdrawal was 10 days earlier). See `bridge.md` §4b. Watch `nativeWithdrawalNonce` on N3 NeoXBridge `0x2ba94444d43c9a084a5660982a9f95f43f07422e` rather than assuming 1–2 minutes.
+**Run 2026-12-03** (`t4-account` → `<maintainer's NeoLine address>`, 0.1 GAS): tx `(tx omitted)`, block 11,418,831, 61,819 gas at 40 gwei = 0.00247276 GAS, plus 0.1 + 0.01 bridge fee = **0.11247276 GAS** spent; event nonce 565, `to` `0xec0e4523…e0c8`, 10,000,000 datoshi. **Credited on N3 TestNet 14 days later**, in block 21,923,721 (2026-12-17 03:39 UTC, tx `(tx omitted)`): events `NativeWithdrawalRootUpdate` (565), GAS `Transfer` bridge → `<maintainer's NeoLine address>` 10,000,000 datoshi, `NativeWithdrawal` (565, same account, same amount). A plain account is paid directly; nothing to claim. The wait was the post-Huyao relay stall (`bridge.md` §1 box). Watch `nativeWithdrawalNonce` on N3 NeoXBridge `0x2ba94444d43c9a084a5660982a9f95f43f07422e` rather than assuming 1–2 minutes.
 
 ## Not verified
-- The relay and the N3 credit (devnet or T4 → N3 TestNet).
 - `claimNative(nonce)` on N3 for a contract recipient.

@@ -30,6 +30,12 @@ const N3_RPC: Record<number, string> = {
   [neoxMainnet.id]: "https://mainnet1.neo.coz.io:443",
 };
 
+// N3 NeoXBridge on the paired network (concepts/bridge.md §2), for the relay check
+const N3_BRIDGE: Record<number, string> = {
+  [neoxT4.id]: "0x2ba94444d43c9a084a5660982a9f95f43f07422e",
+  [neoxMainnet.id]: "0xbb19cfc864b73159277e1fd39694b3fd5fc613d2",
+};
+
 const abi = parseAbi([
   "function nativeBridge() view returns (bool paused, (uint256 nonce, bytes32 root) depositState, (uint256 nonce, bytes32 root) withdrawalState, (uint256 fee, uint256 minAmount, uint256 maxAmount, uint256 maxDeposits, uint256 decimalScalingFactor) config)",
   "function bridgePaused() view returns (bool)",
@@ -55,7 +61,7 @@ const flag = (k: string) => argv.includes(`--${k}`);
 const n3Address = opt("to");
 const amountText = opt("amount");
 if (!n3Address || !amountText) {
-  console.error("usage: withdraw.ts --to <N3 address> --amount <GAS> [--rpc URL] [--n3-rpc URL] [--from 0x… | --keystore name] [--send] [--max-fee GAS] [--no-round] [--allow-mainnet]");
+  console.error("usage: withdraw.ts --to <N3 address> --amount <GAS> [--rpc URL] [--n3-rpc URL] [--n3-bridge 0x…] [--from 0x… | --keystore name] [--send] [--max-fee GAS] [--no-round] [--allow-mainnet]");
   process.exit(2);
 }
 const rpc = opt("rpc") ?? "https://testnet.rpc.banelabs.org/";
@@ -126,6 +132,20 @@ if (n3rpc) {
     if (j.result) console.log(`WARNING          N3 recipient is a CONTRACT (${j.result.manifest?.name}): the GAS won't arrive by itself; someone must call NeoXBridge.claimNative(nonce) on N3 (G43)`);
     else console.log(`N3 recipient     not a contract on ${n3rpc} (normal account)`);
   } catch (e) { console.log(`N3 check         skipped (${(e as Error).message})`); }
+  // ---- 4b. Is the relay keeping up? N3 nativeWithdrawalNonce vs Neo X withdrawalState.nonce (bridge.md §1 box)
+  const n3bridge = opt("n3-bridge") ?? N3_BRIDGE[chainId];
+  if (n3bridge) {
+    try {
+      const r = await fetch(n3rpc, { method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: Date.now(), method: "invokefunction", params: [n3bridge, "nativeWithdrawalNonce", []] }) });
+      const j: any = await r.json();
+      if (j.result?.state !== "HALT") throw new Error(j.error?.message ?? j.result?.exception ?? "no result");
+      const n3nonce = BigInt(j.result.stack[0].value);
+      const gap = withdrawalState.nonce - n3nonce;
+      if (gap > 0n) console.log(`WARNING          relay is ${gap} withdrawal(s) behind (Neo X nonce ${withdrawalState.nonce}, N3 ${n3nonce}): re-check in a few minutes; if the gap doesn't close, the relay is stalled and this withdrawal waits until it resumes (not lost: 14 days on TestNet after Huyao, bridge.md §1 box)`);
+      else console.log(`relay            caught up (Neo X withdrawal nonce ${withdrawalState.nonce} = N3 ${n3nonce})`);
+    } catch (e) { console.log(`relay check      skipped (${(e as Error).message})`); }
+  }
 }
 
 // ---- 5. Fees for the Neo X tx (G7, G60)

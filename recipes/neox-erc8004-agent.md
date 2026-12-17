@@ -52,6 +52,21 @@ The agentURI must resolve to a JSON file with `"type": "https://eips.ethereum.or
 - `getSummary` needs a non-empty client list (`clientAddresses required`) and **truncates to the most common `valueDecimals`** (95 + 98.75 → 96, 0 decimals). See G97.
 - `agentId` starts at **0** (G97).
 
+## 5a. Reputation events (for indexers, and for stand-ins in your own tests)
+From the verified `ReputationRegistryUpgradeable` (`getVersion()` = `"2.0.0"`) behind the T4 proxy `0x8004B663…8713`, implementation `0xEe43505b156f7fbc9c0b2b60e3c3c33eafe6ea4e` on xt4scan (Solidity 0.8.24, optimizer 200, `viaIR: true`, EVM shanghai):
+```solidity
+event NewFeedback(uint256 indexed agentId, address indexed clientAddress, uint64 feedbackIndex, int128 value,
+    uint8 valueDecimals, string indexed indexedTag1, string tag1, string tag2, string endpoint,
+    string feedbackURI, bytes32 feedbackHash);
+// topic0 0x6a4a61743519c9d648a14e6493f47dbe3ff1aa29e7785c96c8326a205e58febc
+event FeedbackRevoked(uint256 indexed agentId, address indexed clientAddress, uint64 indexed feedbackIndex);
+event ResponseAppended(uint256 indexed agentId, address indexed clientAddress, uint64 feedbackIndex,
+    address indexed responder, string responseURI, bytes32 responseHash);
+```
+- `giveFeedback` emits `tag1` twice: once as `indexedTag1`, where the log holds only `keccak256(tag1)` (topic 3), and once in the data as plain text. Filter by tag with `topics[3] = keccak256(bytes(tag))`, and read the text from the data.
+- `feedbackIndex` counts per (agent, client) from 1; `clientAddress` is `msg.sender`.
+- **A stand-in that emits this event straight from `giveFeedback`'s arguments doesn't compile without via_ir** ("Stack too deep": eleven event fields plus eight arguments and the index). Either compile with `via_ir = true` (Foundry; the real contract does), or store the struct first and emit from a small `private` function that takes the stored struct (`Feedback storage f`) and the three remaining strings, which builds with the legacy pipeline. `scripts/probes/erc8004-newfeedback/run.sh` shows all three (fails as written, builds with `--via-ir`, builds when split) and tests that the split version's log matches the registry's topic0, indexed fields and data. Checked 2026-12-17 with Foundry 1.10.1, solc 0.8.24, forge-std 1.17.0.
+
 ## 6. On T4 for real
 Needs two funded T4 accounts (owner and client: self-feedback is refused). `agent.ts` takes `keystore:<name>` in place of an address: it still simulates every call with viem, then hands the same calldata to `cast send --account <name>` (with `--password-file ~/.foundry/password-files/<name>` if that file exists, else cast prompts). The script never sees a key or a password.
 ```bash

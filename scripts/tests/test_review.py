@@ -514,6 +514,29 @@ class Pages(unittest.TestCase):
         ev = {"server/P.cs": 'var log = gr["logs"].FirstOrDefault(l => l == x);\nif (log is null) throw new Http(500, "grant failed on chain");\n'}
         self.assertEqual(run(review_web, ev), [])
 
+    def test_agent_key_in_deploy(self):
+        key = "0x" + "ab" * 32 + "\n"
+        pkg = '{"scripts": {"start:a2a": "tsx src/a2a-server.ts"}}'
+        env = "PRIVATE_KEY_FILE=.agent-key\n"
+        # generated project, no Dockerfile: low on the key file
+        self.assertEqual(run(review_web, {"agent/.agent-key": key, "agent/.env": env, "agent/package.json": pkg}),
+                         [("AGENT-KEY-IN-DEPLOY", "low", "agent/.agent-key", 1)])
+        # Dockerfile without .dockerignore: medium
+        df = {"agent/.agent-key": key, "agent/.env": env, "agent/Dockerfile": "FROM node:22\nCOPY . .\n"}
+        self.assertEqual(run(review_web, df), [("AGENT-KEY-IN-DEPLOY", "medium", "agent/.agent-key", 1)])
+        # .dockerignore that excludes it (glob, leading slash), and one that re-includes it
+        for ign in (".agent-key\n.env\n", "/.agent-key\n", ".agent-*\n", "**/.agent-key\n"):
+            self.assertEqual(run(review_web, {**df, "agent/.dockerignore": ign}), [], ign)
+        self.assertEqual(rules(run(review_web, {**df, "agent/.dockerignore": "*\n!.agent-key\n"})), ["AGENT-KEY-IN-DEPLOY"])
+        # key moved out: absolute PRIVATE_KEY_FILE, no key file in the folder
+        moved = {"agent/.env": "PRIVATE_KEY_FILE=/home/me/keys/agent.key\n", "agent/package.json": pkg, "agent/Dockerfile": "FROM node:22\n"}
+        self.assertEqual(run(review_web, moved), [])
+        # relative PRIVATE_KEY_FILE to another name inside the folder, with Dockerfile: flagged on that file
+        own = {"agent/keys/k.txt": key, "agent/.env": "PRIVATE_KEY_FILE=keys/k.txt\n", "agent/Dockerfile": "FROM node:22\n"}
+        self.assertEqual(run(review_web, own), [("AGENT-KEY-IN-DEPLOY", "medium", "agent/keys/k.txt", 1)])
+        # a key file in a folder that is neither an agent server nor a Docker build: nothing
+        self.assertEqual(run(review_web, {"tool/.agent-key": key, "tool/package.json": '{"scripts": {"register": "x"}}'}), [])
+
     def test_key_in_repo_nep6_and_wallet_config(self):
         nep6 = {"wallets/w.json": '{"accounts": [{"address": "NX", "key": "6PYLHmDf6AjF4AsVtosmxHuPYeuyJL3SLuw7J1U8i7HxKAnYNsp61HYRfF", "label": "a"}]}'}
         self.assertEqual(run(review_web, nep6), [("KEY-IN-REPO", "medium", "wallets/w.json", 1)])
@@ -766,6 +789,31 @@ class Sends(unittest.TestCase):
               "w.py": 'r = rpc(url, "getapplicationlog", [h, "OnPersist"])\n'}
         self.assertEqual(run(review_sends, ok), [])
 
+    def test_agent_uri_neofs_testnet_g202(self):
+        t5 = "https://rest.t5.fs.neo.org/v1/objects/C/by_attribute/FilePath/agent.json"
+        bad = {"agent.config.json": '{"metadataStorage": "uri", "metadataUri": "%s"}\n' % t5,  # review-ok: AGENT-URI-NEOFS-TESTNET the test input
+               "set.mjs": 'const uri = "%s";\nawait wallet.writeContract({ functionName: "setAgentURI", args: [id, uri] });\n' % t5}  # review-ok: AGENT-URI-NEOFS-TESTNET the test input
+        self.assertEqual(sorted(f[2] for f in run(review_web, bad) if f[0] == "AGENT-URI-NEOFS-TESTNET"), ["agent.config.json", "set.mjs"])
+        ok = {"agent.config.json": '{"metadataStorage": "uri", "metadataUri": "https://agents.example.org/a.json"}\n',
+              "page.js": 'const site = "%s";\n' % t5,
+              "set.mjs": 'await wallet.writeContract({ functionName: "setAgentURI", args: [id, "https://rest.fs.neo.org/v1/objects/C/by_id/O"] });\n'}
+        self.assertEqual([f for f in run(review_web, ok) if f[0] == "AGENT-URI-NEOFS-TESTNET"], [])
+
+    def test_multitransfer_args_g201(self):
+        # G201: neo-go v0.124.0 refused these on a privnet (scripts/probes/neogo-multitransfer/run.sh).
+        bad = {"a.sh": 'LIST="GAS:$A:1 GAS:$B:1"\nneo-go wallet nep17 multitransfer -r "$R" --from "$F" --force "$LIST"\n',  # review-ok: MULTITRANSFER-ARGS the test input
+               "b.sh": 'neo-go wallet nep17 multitransfer -r "$R" --from "$F" GAS:$A:1 GAS:$B:1 --force\n',  # review-ok: MULTITRANSFER-ARGS the test input
+               "c.zsh": 'LIST="GAS:$A:1 GAS:$B:1"\nneo-go wallet nep17 multitransfer -r $R --from $F --force $LIST\n',  # review-ok: MULTITRANSFER-ARGS the test input
+               "d.sh": 'LIST="$(cat recipients.txt)"\nneo-go wallet nep17 multitransfer -r "$R" --from "$F" --force "$LIST"\n',  # review-ok: MULTITRANSFER-ARGS the test input
+               "e.md": "Run `neo-go wallet nep17 multitransfer -r $R --from $F GAS:A:1 GAS:B:2 --await`.\n"}  # review-ok: MULTITRANSFER-ARGS the test input
+        self.assertEqual(sorted(f[2] for f in run(review_sends, bad) if f[0] == "MULTITRANSFER-ARGS"),
+                         ["a.sh", "b.sh", "c.zsh", "d.sh", "e.md"])
+        ok = {"a.sh": 'ONE="GAS:$A:1"\nneo-go wallet nep17 multitransfer -r "$R" --wallet-config w.yml --from "$F" --force --await "$ONE"\n',
+              "b.sh": 'neo-go wallet nep17 multitransfer -r "$R" --from $MS --force --out tx.json \\\n  NEO:$A:10 GAS:$B:2 >mt.log 2>&1\n',
+              "c.zsh": 'LIST=(GAS:$A:1 GAS:$B:1)\nneo-go wallet nep17 multitransfer -r $R --from $F --force "${LIST[@]}" -- "$F:Global"\n',
+              "d.sh": 'LIST="GAS:$A:1 GAS:$B:1"\nneo-go wallet nep17 multitransfer -r "$R" --from "$F" --force $LIST\n'}
+        self.assertEqual([f for f in run(review_sends, ok) if f[0] == "MULTITRANSFER-ARGS"], [])
+
     def test_forge_flag_after_constructor_args(self):
         # G184: forge 1.10.1 deployed T("x", "--json") from `--constructor-args x --json`.
         bad = "forge create src/T.sol:T --rpc-url $R --account deployer --broadcast --constructor-args x --json\n"  # review-ok: FORGE-ARGS-NOT-LAST the test input
@@ -895,6 +943,7 @@ class Solidity(unittest.TestCase):
         self.assertEqual(rules(run(review_neox, {"src/Target.sol": ok})), ["BRIDGE-MSG-ORIGIN"])
 
     def test_oracle_gateway_read_g197(self):
+        nt = lambda found: [f for f in found if f[0] != "SOL-TIMESTAMP"]   # the deadline's block.timestamp (info)
         head = """pragma solidity ^0.8.31;
             interface IOracleProxy { function getOracleResult(uint256) external view returns (string memory, uint256, bool); }
             contract Wind {
@@ -907,12 +956,16 @@ class Solidity(unittest.TestCase):
                     pending[id] = false; wind = r;
                 }
             }"""
-        bad = head.replace("BODY", "")
-        self.assertEqual(rules(run(review_neox, {"src/Wind.sol": bad})), ["ORACLE-GW-UNCHECKED"])
-        half = head.replace("BODY", 'require(exists, "no answer yet");')
-        self.assertEqual(rules(run(review_neox, {"src/Wind.sol": half})), ["ORACLE-GW-UNCHECKED"])
-        good = head.replace("BODY", 'require(exists, "no answer yet"); if (code != 0) { pending[id] = false; return; }')
-        self.assertEqual(run(review_neox, {"src/Wind.sol": good}), [])
+        dl = 'if (block.timestamp > deadline[id]) { pending[id] = false; return; }\n'
+        bad = head.replace("BODY", dl)
+        self.assertEqual(rules(nt(run(review_neox, {"src/Wind.sol": bad}))), ["ORACLE-GW-UNCHECKED"])
+        half = head.replace("BODY", dl + 'require(exists, "no answer yet");')
+        self.assertEqual(rules(nt(run(review_neox, {"src/Wind.sol": half}))), ["ORACLE-GW-UNCHECKED"])
+        good = head.replace("BODY", dl + 'require(exists, "no answer yet"); if (code != 0) { pending[id] = false; return; }')
+        self.assertEqual(nt(run(review_neox, {"src/Wind.sol": good})), [])
+        # checked answer but no deadline: a late answer is still used (G197)
+        late = head.replace("BODY", 'require(exists, "no answer yet"); if (code != 0) { pending[id] = false; return; }')
+        self.assertEqual(nt(run(review_neox, {"src/Wind.sol": late})), [("ORACLE-GW-NO-DEADLINE", "low", "src/Wind.sol", 8)])
         # the interface alone (or the Gateway's own source) is not a read
         iface = "pragma solidity ^0.8.31;\ninterface IOracleProxy { function getOracleResult(uint256) external view returns (string memory, uint256, bool); }"
         self.assertEqual(run(review_neox, {"src/I.sol": iface}), [])

@@ -31,6 +31,12 @@ Rules:
                              (Agentory CLI 1.4.3+ refuses only YOUR_PUBLIC_HOST; G173) (§6.7): an `endpoint:`/`image:` on `YOUR_PUBLIC_HOST` or an example domain
                              (example.com/.org/.net, *.example), or any such URL in a file that builds a registration
                              file (`registration-v1`, or `services:` next to `active: true|false`)
+  AGENT-URI-NEOFS-TESTNET low  an ERC-8004 agent URI on the NeoFS TestNet gateway (`metadataUri` in an Agentory
+                             config, or a `rest.t5.fs.neo.org` URL in a file that calls `setAgentURI`): Agentory
+                             staging didn't read such a file for a T4 agent; use another host or a data: URI (G202) (§6.7)
+  AGENT-KEY-IN-DEPLOY medium/low  an agent's signing key inside its project folder (`.agent-key`, or a relative
+                             PRIVATE_KEY_FILE in .env): medium with a Dockerfile whose .dockerignore doesn't exclude it,
+                             low in an A2A/MCP server project; .gitignore covers only git (G170) (§6.7)
   WALLET-ON-SHARED-ORIGIN high  a page that connects a wallet (NEP-21/NeoLine, EIP-1193/EIP-6963, WalletConnect) or
                              keeps keys in the origin's storage (Meshline `@meshline/sdk`/`storage-browser`,
                              `Nep6AccountSigner`, onesig session wallets)
@@ -623,6 +629,82 @@ def check_shared_origin(files_text: dict, root):
                 break
 
 
+AGENT_URI_T5 = re.compile(r"[\"']?metadataUri[\"']?\s*[:=]\s*[\"'`]https?://rest\.t5\.fs\.neo\.org")
+T5_URL = re.compile(r"[\"'`]https?://rest\.t5\.fs\.neo\.org[^\"'`\s]*")
+
+
+def check_agent_uri(path, text: str):
+    """G202: Agentory staging didn't read a T4 agent's registration file on the NeoFS TestNet gateway."""
+    if path.suffix == ".md":
+        return
+    hits = [m.start() for m in AGENT_URI_T5.finditer(text)]
+    if not hits and re.search(r"\bsetAgentURI\b", text):
+        hits = [m.start() for m in T5_URL.finditer(text)]
+    for at in hits[:1]:
+        yield Finding("AGENT-URI-NEOFS-TESTNET", "low", str(path), line_of(text, at),
+                      "an agent registration URI on the NeoFS TestNet gateway: Agentory staging didn't read such a file "
+                      "for a T4 agent, even when it loaded (observed 2026-12-17). Use another https host, a NeoFS "
+                      "MainNet object or a data: URI, and publish the file before setAgentURI (G202).")
+
+
+# ---------- G170: an agent's signing key inside the folder that gets deployed ----------
+def _dockerignored(ignore_text: str, name: str) -> bool:
+    """True if a .dockerignore excludes the top-level file `name` (last matching pattern wins, `!` re-includes)."""
+    import fnmatch
+    hit = False
+    for line in ignore_text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        neg = line.startswith("!")
+        pat = line[1:].strip() if neg else line
+        pat = pat.lstrip("/").removeprefix("**/").rstrip("/")
+        if fnmatch.fnmatch(name, pat):
+            hit = not neg
+    return hit
+
+
+def check_agent_key_deploy(root):
+    """AGENT-KEY-IN-DEPLOY: a key file (Agentory CLI's .agent-key, or a relative PRIVATE_KEY_FILE in .env) inside a
+    project folder. With a Dockerfile whose .dockerignore doesn't exclude it: medium; with an agent server and no
+    Dockerfile: low (rsync/scp/PaaS/NeoFS uploads of the folder ship it too)."""
+    import os, pathlib
+    from review_lib import SKIP_DIRS
+    root = pathlib.Path(root)
+    if not root.is_dir():
+        return
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
+        dp = pathlib.Path(dirpath)
+        keys = []
+        if ".agent-key" in filenames:
+            keys.append(".agent-key")
+        if ".env" in filenames:
+            m = re.search(r"(?m)^\s*(?:export\s+)?PRIVATE_KEY_FILE\s*=\s*[\"']?([^\s\"'#]+)", read(dp / ".env"))
+            if m and not m.group(1).startswith(("/", "~", "$")) and (dp / m.group(1)).resolve().is_relative_to(dp.resolve()):
+                rel = os.path.normpath(m.group(1))
+                if rel not in keys:
+                    keys.append(rel)
+        if not keys:
+            continue
+        ignore = read(dp / ".dockerignore") if (dp / ".dockerignore").is_file() else ""
+        for k in keys:
+            where = dp / k if (dp / k).exists() else dp / ".env"
+            if (dp / "Dockerfile").is_file():
+                if not _dockerignored(ignore, k):
+                    yield Finding("AGENT-KEY-IN-DEPLOY", "medium", str(where), 1,
+                                  f"the signing key `{k}` is in a folder with a Dockerfile, and no .dockerignore excludes it: "
+                                  "`docker build` copies it into the image, and whoever can pull the image owns the agent "
+                                  "(its NFT and any GAS on the key) (G170). .gitignore covers only git. Move the key out "
+                                  "(absolute PRIVATE_KEY_FILE, backup offline) or list it and .env in .dockerignore.")
+            elif re.search(r"start:a2a|start:mcp|a2a-server|mcp-server", read(dp / "package.json") if (dp / "package.json").is_file() else ""):
+                yield Finding("AGENT-KEY-IN-DEPLOY", "low", str(where), 1,
+                              f"the signing key `{k}` is inside the agent's project, which is also the folder you deploy as its "
+                              "server: rsync/scp, a PaaS or NeoFS upload ships it (.gitignore covers only git), and the "
+                              "server doesn't need it (G170). After registering, move it out to an absolute PRIVATE_KEY_FILE "
+                              "path and keep a backup offline.")
+
+
 def check(paths):
     import pathlib
     for root in paths:
@@ -632,6 +714,7 @@ def check(paths):
         files_text = {f: (str(f.relative_to(root)) if root.is_dir() else f.name, read(f)) for f in files}
         yield from check_shared_origin(files_text, root)
         yield from check_project_level(files_text, root)
+        yield from check_agent_key_deploy(root)
         for f in files:
             text = read(f)
             rel = str(f.relative_to(root)) if root.is_dir() else f.name
@@ -643,6 +726,7 @@ def check(paths):
             yield from check_neox(f, rel, text, project_text)
             yield from check_evm_sweep(f, text)
             yield from check_agent_wallets(f, rel, text, project_text)
+            yield from check_agent_uri(f, text)
             yield from check_rpc_single(f, rel, text)
             yield from check_unknown_failed(f, rel, text)
             yield from check_bridge_to(f, text)
