@@ -1011,7 +1011,32 @@ class Solidity(unittest.TestCase):
         self.assertEqual(hp("external payable", 'require(msg.value == total, "fee");', "msg.value"), [])
         self.assertEqual(hp("external", 'require(msg.sender == owner, "owner");', "total"), [])
         self.assertEqual(hp("external onlyOwner", "", "total"), [])
-        self.assertEqual(hp("internal", "", "total"), [])
+        self.assertEqual(hp("internal", "", "total"), [])   # nothing public reaches it
+        # a player check is not an owner check
+        hit = [("ORACLE-GW-HOUSE-PAYS", "medium", "src/Req.sol", 10)]
+        self.assertEqual(hp("external", 'require(msg.sender == player[r], "player");', "total"), hit)
+        self.assertEqual(hp("external", 'require(msg.sender == ownerOf(id), "holder");', "total"), hit)
+        self.assertEqual(hp("external onlyPlayer", "", "total"), hit)
+        self.assertEqual(hp("external", "if (msg.sender != owner) revert();", "total"), [])
+        # through internal helpers
+        def via(entry):
+            src = head.replace("function ask", entry + " function ask").replace("HEAD", "internal")
+            src = src.replace("GUARD", "").replace("VALUE", "total")
+            return [f[0] for f in run(review_neox, {"src/Req.sol": src}) if f[0] in ("ORACLE-GW-HOUSE-PAYS", "ORACLE-GW-CALLER-QUERY")]
+        self.assertEqual(via('function play() external { _mid(); } function _mid() internal { ask(""); }'), ["ORACLE-GW-HOUSE-PAYS"])
+        self.assertEqual(via('function play() external onlyOwner { ask(""); }'), [])
+        self.assertEqual(via('function play() external payable { require(msg.value == total); ask(""); }'), [])
+
+    def test_oracle_gateway_caller_query_g197(self):
+        def q(sig, guard=""):
+            src = "pragma solidity ^0.8.31;\ncontract R { address owner;\n" + sig + " { " + guard + \
+                  " gw.initiateOracleCall{value: msg.value}(f, build(), g, e, r, mb.sendingFee(), false); } }"
+            return [f for f in run(review_neox, {"src/R.sol": src}) if f[0] == "ORACLE-GW-CALLER-QUERY"]
+        hit = [("ORACLE-GW-CALLER-QUERY", "medium", "src/R.sol", 3)]
+        self.assertEqual(q("function ask(string calldata url, string calldata filter) external payable"), hit)
+        self.assertEqual(q("function ask(bytes memory call_) public payable"), hit)
+        self.assertEqual(q("function ask(uint256 round) external payable"), [])
+        self.assertEqual(q("function ask(string calldata url) external payable", "if (msg.sender != owner) revert();"), [])
 
 
 class SkippedFolders(unittest.TestCase):

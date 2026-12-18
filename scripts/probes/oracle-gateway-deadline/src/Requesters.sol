@@ -11,9 +11,11 @@ contract HouseFundedRequester {
     function request() external returns (uint256) { return gw.initiateOracleCall{value: gw.fee()}(); }
 }
 
-/// G197 Fix: the caller pays the exact required sum (G198: excess is kept by the Gateway), one open request per
-/// round (a retry only after the previous one's deadline), and an owner-set pause that an off-chain nonce check
-/// (scripts/check_bridge_relay.sh) flips while N3 lags.
+/// G197 Fix: the caller pays the exact required sum (G198: excess is kept by the Gateway) and supplies nothing else:
+/// URL, filter and gas values are built here from the round's own data. One open request per round; an owner-set
+/// pause that an off-chain check (scripts/check_bridge_relay.sh) flips while N3 lags. Anyone may settle.
+/// No re-roll: once an answer exists for the open request there is never a second one. Read after the deadline it
+/// voids the round (refund the stakes), because the contract can't tell a late answer from one nobody settled.
 contract CallerPaysRequester {
     uint256 public constant WINDOW = 15 minutes;
     MockGateway public immutable gw;
@@ -21,6 +23,9 @@ contract CallerPaysRequester {
     bool public paused;
     uint64 public round;
     uint64 public openDeadline;          // deadline of the round's open request; 0 = none
+    uint256 public openId;
+    mapping(uint64 => string) public value;
+    mapping(uint64 => bool) public voided;
     constructor(MockGateway g) { gw = g; owner = msg.sender; }
 
     function setPaused(bool p) external { require(msg.sender == owner, "not owner"); paused = p; }
@@ -28,8 +33,23 @@ contract CallerPaysRequester {
     function request() external payable returns (uint256 id) {
         require(!paused, "paused");
         require(msg.value == gw.fee(), "send the exact fee");
-        require(block.timestamp > openDeadline, "request open");
+        if (openDeadline != 0) {
+            require(block.timestamp > openDeadline, "request open");
+            (, , bool exists) = gw.getOracleResult(openId);
+            require(!exists, "answered: settle");
+        }
         openDeadline = uint64(block.timestamp + WINDOW);
         id = gw.initiateOracleCall{value: msg.value}();
+        openId = id;
+    }
+
+    function settle() external {
+        require(openDeadline != 0, "nothing open");
+        (string memory r, uint256 code, bool exists) = gw.getOracleResult(openId);
+        require(exists, "no answer yet");
+        if (block.timestamp > openDeadline || code != 0) voided[round] = true;
+        else value[round] = r;
+        openDeadline = 0;
+        round++;
     }
 }

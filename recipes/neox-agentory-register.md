@@ -118,9 +118,11 @@ Use this when the file needs fields the CLI's document doesn't have (it writes o
      domain: {name:"ERC8004IdentityRegistry", version:"1", chainId:12227332, verifyingContract:$reg},
      message: {agentId:$id, newWallet:$w, owner:$o, deadline:$d}}')"
    ```
+   On the owner's machine, the owner key from step 1 has to be in a Foundry keystore first: `cast wallet import owner --interactive` (it prompts for the key, so it stays out of the shell history). Do this before signing. Without the two fee flags T4 can refuse the transaction (G7) while the 5 minutes run out.
+
    Copy the printed signature (not the key) to the owner's machine and send it from there before the deadline:
    ```sh
-   cast send $REG 'setAgentWallet(uint256,address,uint256,bytes)' $ID $PLAY $DEADLINE <signature> --account owner --rpc-url https://neoxt4seed1.ngd.network
+   cast send $REG 'setAgentWallet(uint256,address,uint256,bytes)' $ID $PLAY $DEADLINE <signature> --account owner --priority-gas-price 20gwei --gas-price 40gwei --rpc-url https://neoxt4seed1.ngd.network
    cast call $REG 'getAgentWallet(uint256)(address)' $ID --rpc-url https://neoxt4seed1.ngd.network   # → the playing wallet
    ```
    MainNet: chain ID 47763 and the MainNet registry. Transferring the NFT clears the agent wallet; repeat this after a transfer. Checked on an Anvil fork of T4 with `scripts/probes/agentory/set-agent-wallet-fork.sh` (2026-12-19), which also shows the refusals (sender not the owner, deadline too far, wrong signer).

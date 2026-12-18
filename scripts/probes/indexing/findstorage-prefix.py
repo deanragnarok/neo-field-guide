@@ -72,7 +72,7 @@ def scan_states(url, contract, prefix):
         pages += 1
         entries += [(base64.b64decode(e["key"]), base64.b64decode(e["value"])) for e in r["results"]]
         if not r.get("truncated"):
-            return entries, pages, height
+            return entries, pages, height, root
         nxt = r["results"][-1]["key"]
         if nxt == start:
             raise RuntimeError(f"{url} findstates: start doesn't advance")
@@ -85,7 +85,7 @@ def main():
         return 2
     contract = sys.argv[1] if sys.argv[1].startswith("0x") else int(sys.argv[1])
     prefix = bytes.fromhex(sys.argv[2])
-    ok, seen = True, {}
+    ok, seen, roots = True, {}, {}
 
     def check(cond, msg):
         nonlocal ok
@@ -110,7 +110,8 @@ def main():
         bad = rpc(url, "findstorage", [contract, base64.b64encode(prefix).decode(), 0])
         check("error" in bad, f"integer start 0 refused ({(bad.get('error') or {}).get('message', 'accepted')[:60]})")
         try:
-            st, st_pages, st_height = scan_states(url, contract, prefix)
+            st, st_pages, st_height, roots[url] = (*(r := scan_states(url, contract, prefix))[:3], (r[2], r[3]))
+            print(f"  note validated root is {rpc(url, 'getblockcount', [])['result'] - 1 - st_height} block(s) behind this node's head after the read")
             check(True, f"findstates at validated root {st_height}: {len(st)} entries in {st_pages} page(s)")
             if height is not None and st_height == height:
                 check(st == entries, "findstates and findstorage agree at the same height")
@@ -119,6 +120,11 @@ def main():
         except RuntimeError as e:
             print(f"  note {e} (needs StateService on C#; NeoGo with state roots)")
         seen[url] = entries
+    for src, (h, root) in roots.items():   # one node's root is only its word: ask the others for the same index
+        for url in seen:
+            if url != src:
+                got = rpc(url, "getstateroot", [h]).get("result") or {}
+                check(got.get("roothash") == root, f"{url} has the same state root at {h} as {src}")
     first = next(iter(seen.values()))
     check(all(v == first for v in seen.values()), f"all {len(seen)} nodes returned the same entries")
     print("PASS" if ok else "FAIL")

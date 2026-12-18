@@ -4,6 +4,7 @@ pragma solidity ^0.8.31;
 import {Test} from "forge-std/Test.sol";
 import {MockGateway} from "../src/MockGateway.sol";
 import {HouseFundedRequester, CallerPaysRequester} from "../src/Requesters.sol";
+import {GuardedReader} from "../src/Readers.sol";
 
 contract RequestersTest is Test {
     uint256 constant FEE = 1.065 ether;   // MainNet total with gasForOracle 0.2, exec 0.5, return 0.5 (G198, 2026-12-18)
@@ -44,5 +45,36 @@ contract RequestersTest is Test {
         vm.prank(stranger); vm.expectRevert(bytes("paused")); c.request{value: FEE}();
         c.setPaused(false);
         vm.prank(stranger); c.request{value: FEE}();
+    }
+
+    // The deadline-in-the-read pattern alone: the loser leaves a bad answer unsettled and buys a new one.
+    function test_guarded_reader_allows_reroll() public {
+        gw.setFee(0);
+        GuardedReader g = new GuardedReader(gw);
+        uint256 a = g.request();
+        gw.answer(a, "[1.0]", 0);                    // in time, public, nobody settles
+        vm.warp(block.timestamp + 16 minutes);
+        uint256 b = g.request();
+        gw.answer(b, "[27.4]", 0); g.settle(b);
+        assertEq(g.value(), "[27.4]");               // second value for the same round
+    }
+
+    function test_caller_pays_no_reroll() public {
+        CallerPaysRequester c = new CallerPaysRequester(gw);
+        vm.prank(stranger); uint256 a = c.request{value: FEE}();
+        gw.answer(a, "[1.0]", 0);
+        vm.warp(block.timestamp + 16 minutes);
+        vm.prank(stranger); vm.expectRevert(bytes("answered: settle")); c.request{value: FEE}();
+        c.settle();
+        assertTrue(c.voided(0)); assertEq(c.value(0), ""); assertEq(c.round(), 1);
+    }
+
+    function test_caller_pays_anyone_settles_in_time() public {
+        CallerPaysRequester c = new CallerPaysRequester(gw);
+        vm.prank(stranger); uint256 a = c.request{value: FEE}();
+        vm.expectRevert(bytes("no answer yet")); c.settle();
+        gw.answer(a, "[27.4]", 0);
+        vm.prank(address(0xCAFE)); c.settle();
+        assertEq(c.value(0), "[27.4]"); assertFalse(c.voided(0));
     }
 }

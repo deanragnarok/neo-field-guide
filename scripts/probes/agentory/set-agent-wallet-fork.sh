@@ -55,7 +55,7 @@ reverts 'invalid wallet sig' cast send $REG 'setAgentWallet(uint256,address,uint
 
 # 2. the real thing
 S=$(sig_for $PLAY_K $((NOW + 240)))
-cast send $REG 'setAgentWallet(uint256,address,uint256,bytes)' $ID $PLAY $((NOW + 240)) $S --private-key $OWNER_K --rpc-url "$RPC" >/dev/null && ok "2 owner sends setAgentWallet with the playing wallet's signature" || bad "2 setAgentWallet"
+cast send $REG 'setAgentWallet(uint256,address,uint256,bytes)' $ID $PLAY $((NOW + 240)) $S --private-key $OWNER_K --priority-gas-price 20gwei --gas-price 40gwei --rpc-url "$RPC" >/dev/null && ok "2 owner sends setAgentWallet with the playing wallet's signature" || bad "2 setAgentWallet"
 [ "$(cast call $REG 'getAgentWallet(uint256)(address)' $ID --rpc-url "$RPC")" = "$PLAY" ] && ok "2 getAgentWallet = playing wallet" || bad "2 getAgentWallet"
 [ "$(cast call $REG 'ownerOf(uint256)(address)' $ID --rpc-url "$RPC")" = "$OWNER" ] && ok "2 ownerOf still the owner" || bad "2 ownerOf"
 cast send $REG 'setAgentURI(uint256,string)' $ID 'https://example.invalid/x.json' --private-key $PLAY_K --rpc-url "$RPC" >/dev/null 2>&1 && bad "3d playing wallet changed the URI" || ok "3d playing wallet can't setAgentURI"

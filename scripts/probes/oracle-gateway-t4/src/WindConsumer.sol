@@ -84,6 +84,9 @@ contract WindConsumer {
         return NeoSerializerLib.serializeCall(N3_GATEWAY, "requestOracleData", NeoSerializerLib.CALL_FLAGS_ALL, args);
     }
 
+    /// Owner only, and that is what makes the `url` and `filter` parameters safe. If you open this to players, remove
+    /// both parameters and build them here: whoever picks the URL writes the answer. Also refuse a new request once
+    /// the old one has an answer, or a loser can wait out the deadline and buy another (G197, CallerPaysRequester).
     function requestWind(string calldata url, string calldata filter) external payable returns (uint256 requestId) {
         if (msg.sender != owner) revert NotOwner();
         if (pending && block.timestamp <= requestedAt + DEADLINE) revert StillPending(pendingId, requestedAt + DEADLINE);

@@ -7,9 +7,14 @@
 #   token   each registered pair (N3 getRegisteredTokens), both directions
 # A destination behind its origin means items are waiting. A gap that doesn't close within a few minutes means
 # the relay is stalled (concepts/bridge.md §1 box): don't send withdrawals, messages or Neo Oracle Gateway requests.
+# Equal nonces mean NOTHING IS WAITING, not that the relay works: if it stopped and nobody has sent since, every pair
+# is equal. Around a hard fork, stop sending expiring items (messages, Gateway requests) before the fork block and
+# resume only after something sent after it has crossed (a small native withdrawal waits, it doesn't expire).
+# For a keeper that pauses Gateway requests: GATEWAY=1 checks only the two rows they use (native and message,
+# Neo X -> N3). Exit 1 or 2 -> pause; unpause only on exit 0 (and, after a fork, a crossed canary).
 # Usage: bash scripts/check_bridge_relay.sh [testnet|mainnet]     (default testnet = Neo X T4 + N3 TestNet)
 #        WAIT=120 bash scripts/check_bridge_relay.sh               re-check once after 120 s if there is a gap
-# Exit: 0 all in sync, 2 a gap remains (after WAIT if set), 1 RPC error. Needs cast (Foundry) and python3.
+# Exit: 0 nothing waiting, 2 a gap remains (after WAIT if set), 1 RPC error. Needs cast (Foundry) and python3.
 set -uo pipefail
 NET=${1:-testnet}
 case "$NET" in
@@ -45,11 +50,13 @@ check() {
   local nb wx dx; nb=$(cast call $XBRIDGE "nativeBridge()(bool,(uint256,bytes32),(uint256,bytes32),(uint256,uint256,uint256,uint256,uint256))" -r "$X") || return 1
   dx=$(echo "$nb" | sed -n 2p | tr -d '(' | cut -d, -f1); wx=$(echo "$nb" | sed -n 3p | tr -d '(' | cut -d, -f1)
   row "native  Neo X -> N3" "$wx" "$(n3 $N3BRIDGE nativeWithdrawalNonce)" || return 1
-  row "native  N3 -> Neo X" "$(n3 $N3BRIDGE nativeDepositNonce)" "$dx" || return 1
+  [ -n "${GATEWAY:-}" ] || row "native  N3 -> Neo X" "$(n3 $N3BRIDGE nativeDepositNonce)" "$dx" || return 1
   row "message Neo X -> N3" "$(xnonce $XMSG 'evmToNeoState()(uint256,bytes32)')" "$(n3 $N3MSG evmToNeoNonce)" || return 1
+  [ -n "${GATEWAY:-}" ] && return 0
   row "message N3 -> Neo X" "$(n3 $N3MSG neoToEvmNonce)" "$(xnonce $XMSG 'neoToEvmState()(uint256,bytes32)')" || return 1
-  local tok disp tb xt td tw
-  for tok in $(n3 $N3BRIDGE getRegisteredTokens); do
+  local toks tok disp tb xt td tw
+  toks=$(n3 $N3BRIDGE getRegisteredTokens) || { echo "  token list: RPC error"; return 1; }
+  for tok in $toks; do
     disp=0x$(python3 -c "print(bytes.fromhex('$tok')[::-1].hex())")           # stored order -> display order
     tb=$(python3 - "$N3" "$N3BRIDGE" "$disp" <<'PY'
 import json, sys, urllib.request, base64
@@ -70,7 +77,8 @@ PY
 }
 row() {  # row <label> <origin nonce> <destination nonce>
   [ -n "$2" ] && [ -n "$3" ] || { echo "  $1: RPC error"; return 1; }
-  if [ "$2" = "$3" ]; then printf "  %-28s in sync   (%s = %s)\n" "$1" "$2" "$3"
+  if [ "$2" = "$3" ]; then printf "  %-28s nothing waiting (%s = %s)\n" "$1" "$2" "$3"
+  elif [ "$2" -lt "$3" ]; then printf "  %-28s nothing waiting (origin %s, destination %s: it moved between the two reads)\n" "$1" "$2" "$3"
   else printf "  %-28s WAITING   origin %s, destination %s (%s behind)\n" "$1" "$2" "$3" "$(( $2 - $3 ))"; GAP=1; fi
 }
 
@@ -79,5 +87,5 @@ check || { echo "RPC error"; exit 1; }
 if [ "$GAP" = 1 ] && [ -n "${WAIT:-}" ]; then
   echo "gap seen; checking again in ${WAIT}s"; sleep "$WAIT"; check || { echo "RPC error"; exit 1; }
 fi
-[ "$GAP" = 0 ] && { echo "all in sync"; exit 0; }
+[ "$GAP" = 0 ] && { echo "nothing waiting (this does not prove the relay is running, see the header)"; exit 0; }
 echo "gap remains: if it doesn't close within minutes the relay is stalled; don't send Neo X -> N3 items"; exit 2
