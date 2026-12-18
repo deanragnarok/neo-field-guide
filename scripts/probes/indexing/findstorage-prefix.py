@@ -10,6 +10,12 @@ false on the last page. Also checks that an integer start (`0`) is refused (Neo 
 and finally that every node returned the same entries. Exit 0 when all checks pass.
 Then (G203) it asks once more with the last page's `next` and prints what comes back: no entries on every node,
 but `next` is "" on NeoGo and the start key again on C#, so a loop that stops on an empty `next` never ends on C#.
+
+Guards a real client needs (G203): the scan stops with an error if a truncated page's `next` doesn't move past the
+start it was given, and it records `getblockcount` before and after: each page is read at whatever height the node
+is at, so if the height moved the scan is repeated (up to 3 times) and the result is marked "not at one block".
+Finally it reads the same prefix with `findstates` at the node's validated state root (one fixed height; start key
+exclusive, at most 100 entries a page) and, when `findstorage` saw no block change, checks both agree.
 """
 import base64
 import json
@@ -37,7 +43,40 @@ def scan(url, contract, prefix):
         entries += [(base64.b64decode(e["key"]), base64.b64decode(e["value"])) for e in r["results"]]
         if not r.get("truncated"):
             return entries, pages, r
+        if not r.get("next") or r["next"] == start:   # a node that never advances would loop forever (G203)
+            raise RuntimeError(f"{url}: truncated page whose next doesn't advance ({r.get('next')!r})")
         start = r["next"]
+
+
+def scan_one_height(url, contract, prefix, tries=3):
+    """findstorage pages come from different heights; repeat until the block count didn't move during a scan."""
+    for _ in range(tries):
+        before = rpc(url, "getblockcount", [])["result"]
+        entries, pages, last = scan(url, contract, prefix)
+        after = rpc(url, "getblockcount", [])["result"]
+        if before == after:
+            return entries, pages, last, before - 1
+    return entries, pages, last, None
+
+
+def scan_states(url, contract, prefix):
+    """findstates at the validated state root: every page from one height. Start key is exclusive."""
+    height = rpc(url, "getstateheight", [])["result"]["validatedrootindex"]
+    root = rpc(url, "getstateroot", [height])["result"]["roothash"]
+    p64, start, entries, pages = base64.b64encode(prefix).decode(), "", [], 0
+    while True:
+        res = rpc(url, "findstates", [root, contract, p64, start, 100])
+        if "error" in res:
+            raise RuntimeError(f"{url} findstates: {res['error']}")
+        r = res["result"]
+        pages += 1
+        entries += [(base64.b64decode(e["key"]), base64.b64decode(e["value"])) for e in r["results"]]
+        if not r.get("truncated"):
+            return entries, pages, height
+        nxt = r["results"][-1]["key"]
+        if nxt == start:
+            raise RuntimeError(f"{url} findstates: start doesn't advance")
+        start = nxt
 
 
 def main():
@@ -56,7 +95,9 @@ def main():
     for url in sys.argv[3:]:
         agent = rpc(url, "getversion", [])["result"]["useragent"]
         print(f"{url} {agent}")
-        entries, pages, last = scan(url, contract, prefix)
+        entries, pages, last, height = scan_one_height(url, contract, prefix)
+        print(f"  {'ok ' if height is not None else 'note'} findstorage scan " + (f"at one block ({height})" if height is not None
+              else "NOT at one block: the height moved during each of 3 scans, entries may mix heights"))
         keys = [k for k, _ in entries]
         check(all(k.startswith(prefix) for k in keys), f"{len(keys)} entries in {pages} page(s), all keys start with {prefix.hex()}")
         check(keys == sorted(keys), "keys in ascending byte order")
@@ -68,6 +109,15 @@ def main():
               + (" (the same start key: a `while (next)` loop never ends here)" if again["next"] and again["next"] == (last.get("next") or base64.b64encode(prefix).decode()) else ""))
         bad = rpc(url, "findstorage", [contract, base64.b64encode(prefix).decode(), 0])
         check("error" in bad, f"integer start 0 refused ({(bad.get('error') or {}).get('message', 'accepted')[:60]})")
+        try:
+            st, st_pages, st_height = scan_states(url, contract, prefix)
+            check(True, f"findstates at validated root {st_height}: {len(st)} entries in {st_pages} page(s)")
+            if height is not None and st_height == height:
+                check(st == entries, "findstates and findstorage agree at the same height")
+            else:
+                print(f"  note findstates height {st_height} vs findstorage {height}: not compared")
+        except RuntimeError as e:
+            print(f"  note {e} (needs StateService on C#; NeoGo with state roots)")
         seen[url] = entries
     first = next(iter(seen.values()))
     check(all(v == first for v in seen.values()), f"all {len(seen)} nodes returned the same entries")

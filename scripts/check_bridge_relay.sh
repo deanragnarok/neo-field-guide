@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# Is the N3 <-> Neo X bridge relay keeping up? Compares every nonce pair on both chains (read-only, no keys):
+#   native  Neo X -> N3  withdrawals   Neo X nativeBridge().withdrawalState.nonce  vs  N3 nativeWithdrawalNonce
+#   native  N3 -> Neo X  deposits      N3 nativeDepositNonce                       vs  Neo X depositState.nonce
+#   message Neo X -> N3                Neo X evmToNeoState().nonce                  vs  N3 evmToNeoNonce
+#   message N3 -> Neo X                N3 neoToEvmNonce                             vs  Neo X neoToEvmState().nonce
+#   token   each registered pair (N3 getRegisteredTokens), both directions
+# A destination behind its origin means items are waiting. A gap that doesn't close within a few minutes means
+# the relay is stalled (concepts/bridge.md §1 box): don't send withdrawals, messages or Neo Oracle Gateway requests.
+# Usage: bash scripts/check_bridge_relay.sh [testnet|mainnet]     (default testnet = Neo X T4 + N3 TestNet)
+#        WAIT=120 bash scripts/check_bridge_relay.sh               re-check once after 120 s if there is a gap
+# Exit: 0 all in sync, 2 a gap remains (after WAIT if set), 1 RPC error. Needs cast (Foundry) and python3.
+set -uo pipefail
+NET=${1:-testnet}
+case "$NET" in
+  testnet) X=${NEOX_RPC:-https://testnet.rpc.banelabs.org}; N3=${N3_RPC:-https://rpc.t5.n3.nspcc.ru:20331}
+           N3BRIDGE=0x2ba94444d43c9a084a5660982a9f95f43f07422e ;;
+  mainnet) X=${NEOX_RPC:-https://mainnet-1.rpc.banelabs.org}; N3=${N3_RPC:-https://rpc10.n3.nspcc.ru:10331}
+           N3BRIDGE=0xbb19cfc864b73159277e1fd39694b3fd5fc613d2 ;;
+  *) echo "usage: $0 [testnet|mainnet]"; exit 1 ;;
+esac
+XBRIDGE=0x1212000000000000000000000000000000000004
+XMSG=0x1212000000000000000000000000000000000009
+N3MSG=0xde9cc59df7484ae2f2d2c1ce7a66dccbd5c8bd11   # same hash on both networks (G45)
+
+n3() {  # n3 <contract> <method> [hash160 arg] -> first stack item (integer, or JSON list of stored-order hex)
+  python3 - "$N3" "$@" <<'PY'
+import json, sys, urllib.request, base64
+rpc, h, m = sys.argv[1:4]
+args = [{"type": "Hash160", "value": sys.argv[4]}] if len(sys.argv) > 4 else []
+req = urllib.request.Request(rpc, json.dumps({"jsonrpc": "2.0", "id": 1, "method": "invokefunction",
+      "params": [h, m, args]}).encode(), {"Content-Type": "application/json"})
+r = json.load(urllib.request.urlopen(req, timeout=20))["result"]
+if r["state"] != "HALT": sys.exit(f"{m}: {r['state']} {r.get('exception')}")
+s = r["stack"][0]
+if s["type"] == "Integer": print(s["value"])
+elif s["type"] == "Array": print(" ".join(base64.b64decode(i["value"]).hex() for i in s["value"]))
+else: print(s.get("value"))
+PY
+}
+xnonce() { cast call "$@" -r "$X" 2>/dev/null | head -1 | awk '{print $1}'; }   # first field of the first line
+
+check() {
+  GAP=0
+  local nb wx dx; nb=$(cast call $XBRIDGE "nativeBridge()(bool,(uint256,bytes32),(uint256,bytes32),(uint256,uint256,uint256,uint256,uint256))" -r "$X") || return 1
+  dx=$(echo "$nb" | sed -n 2p | tr -d '(' | cut -d, -f1); wx=$(echo "$nb" | sed -n 3p | tr -d '(' | cut -d, -f1)
+  row "native  Neo X -> N3" "$wx" "$(n3 $N3BRIDGE nativeWithdrawalNonce)" || return 1
+  row "native  N3 -> Neo X" "$(n3 $N3BRIDGE nativeDepositNonce)" "$dx" || return 1
+  row "message Neo X -> N3" "$(xnonce $XMSG 'evmToNeoState()(uint256,bytes32)')" "$(n3 $N3MSG evmToNeoNonce)" || return 1
+  row "message N3 -> Neo X" "$(n3 $N3MSG neoToEvmNonce)" "$(xnonce $XMSG 'neoToEvmState()(uint256,bytes32)')" || return 1
+  local tok disp tb xt td tw
+  for tok in $(n3 $N3BRIDGE getRegisteredTokens); do
+    disp=0x$(python3 -c "print(bytes.fromhex('$tok')[::-1].hex())")           # stored order -> display order
+    tb=$(python3 - "$N3" "$N3BRIDGE" "$disp" <<'PY'
+import json, sys, urllib.request, base64
+rpc, h, t = sys.argv[1:4]
+req = urllib.request.Request(rpc, json.dumps({"jsonrpc": "2.0", "id": 1, "method": "invokefunction",
+      "params": [h, "getTokenBridge", [{"type": "Hash160", "value": t}]]}).encode(), {"Content-Type": "application/json"})
+v = json.load(urllib.request.urlopen(req, timeout=20))["result"]["stack"][0]["value"]
+neox = base64.b64decode(v[3]["value"][0]["value"])[::-1].hex()        # Neo X token, stored order on N3 (§5)
+print(v[1]["value"][0]["value"], v[2]["value"][0]["value"], "0x" + neox)
+PY
+) || return 1
+    set -- $tb; td=$1; tw=$2; xt=$3
+    local sym; sym=$(cast call "$xt" "symbol()(string)" -r "$X" 2>/dev/null | tr -d '"'); sym=${sym:-$xt}
+    local xs; xs=$(cast call $XBRIDGE "tokenBridges(address)(bool,(uint256,bytes32),(uint256,bytes32),(address,uint256,uint256,uint256,uint256,uint256))" "$xt" -r "$X") || return 1
+    row "token   $sym N3 -> Neo X" "$td" "$(echo "$xs" | sed -n 2p | tr -d '(' | cut -d, -f1)" || return 1
+    row "token   $sym Neo X -> N3" "$(echo "$xs" | sed -n 3p | tr -d '(' | cut -d, -f1)" "$tw" || return 1
+  done
+}
+row() {  # row <label> <origin nonce> <destination nonce>
+  [ -n "$2" ] && [ -n "$3" ] || { echo "  $1: RPC error"; return 1; }
+  if [ "$2" = "$3" ]; then printf "  %-28s in sync   (%s = %s)\n" "$1" "$2" "$3"
+  else printf "  %-28s WAITING   origin %s, destination %s (%s behind)\n" "$1" "$2" "$3" "$(( $2 - $3 ))"; GAP=1; fi
+}
+
+echo "bridge relay, $NET, $(date -u +%FT%TZ)   Neo X $X | N3 $N3"
+check || { echo "RPC error"; exit 1; }
+if [ "$GAP" = 1 ] && [ -n "${WAIT:-}" ]; then
+  echo "gap seen; checking again in ${WAIT}s"; sleep "$WAIT"; check || { echo "RPC error"; exit 1; }
+fi
+[ "$GAP" = 0 ] && { echo "all in sync"; exit 0; }
+echo "gap remains: if it doesn't close within minutes the relay is stalled; don't send Neo X -> N3 items"; exit 2

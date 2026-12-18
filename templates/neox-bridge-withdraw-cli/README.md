@@ -15,7 +15,7 @@ What it does, in order:
 |---|---|
 | ✅ Live T4 simulation | All revert paths decoded on live T4: `InvalidAmount` (unrounded), `AmountBelowMinAmount`, `AmountExceedsMaxAmount`, `MaxFeeExceeded`; contract-recipient warning; viem 2.58.4, neon-core 5.10.1, Node 24, 2026-11-24 |
 | ✅ Anvil T4 fork send | `withdrawNative` from Anvil dev account 0: event `to`/`amount` checked, bridge withdrawal nonce +1, `withdrawalHash` recomputed. 61,819 gas |
-| ⏳ Relay to N3 with this CLI | Not run. The N3 side of G73 was run on the bridge devnet with a hand relay (`recipes/neox-bridge-devnet.md`, 2026-12-03: a display-order `_to` was credited, a byte-reversed one went to another account) |
+| ✅ Real T4 → N3 TestNet withdrawal with this CLI | `--keystore t4-account --send`, 0.1 GAS, 2026-12-18: relay check "caught up" before sending, nonce 572 credited on N3 TestNet 9 s after its T4 block (`scripts/verify_bridge_withdraw.sh` step 6; `recipes/neox-bridge-withdraw.md`). A byte-reversed `_to` was only tried on the bridge devnet (`recipes/neox-bridge-devnet.md`, 2026-12-03: it went to another account) |
 
 ## Use
 ```bash

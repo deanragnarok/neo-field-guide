@@ -211,7 +211,7 @@ Testnet funds: the docs say to use the N3 faucet and bridge across. BitGo's docs
 - **Gasless transactions:** governance-funded `GovPaymaster` sponsors ERC-4337 UserOperations, subject to Policy checks.
 - **x402 (agent payments):** Permit2 + `x402ExactPermit2Proxy` settlement contract. Tools around it (Launa, onesig, Agentory): §9c.
 - **Native bridge:** token bridge plus a **message bridge** (EVM→N3 and N3→EVM calls).
-- **Oracles:** Supra, and the Neo Oracle Gateway (calls N3 oracles from Neo X; answers polled, ≈ 1.2 GAS and 1.5–2 min per request on MainNet; not usable on T4 while T4 → N3 withdrawals stall, 2026-12-16; `bridge.md` §10).
+- **Oracles:** Supra, and the Neo Oracle Gateway (calls N3 oracles from Neo X; answers polled, ≈ 1.07 GAS (fees must be exact, G206) and 1.5–2 min per request on MainNet; on T4 a request crossed to N3 but nobody executed it there (2026-12-18, §10); `bridge.md` §10).
 - **Indexing:** The Graph (Subgraph Studio works; Network indexing isn't guaranteed).
 - **System contracts** at `0x1212…` addresses: Governance, Policy, GovReward, Treasury, CommitteeMultiSig, KeyManagement, GovPaymaster. Coinbase is always `0x1212000000000000000000000000000000000003`.
 

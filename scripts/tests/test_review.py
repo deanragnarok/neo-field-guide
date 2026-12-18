@@ -970,6 +970,49 @@ class Solidity(unittest.TestCase):
         iface = "pragma solidity ^0.8.31;\ninterface IOracleProxy { function getOracleResult(uint256) external view returns (string memory, uint256, bool); }"
         self.assertEqual(run(review_neox, {"src/I.sol": iface}), [])
 
+    def test_oracle_gateway_fixed_fee_g206(self):
+        head = """pragma solidity ^0.8.31;
+            interface IGW { function initiateOracleCall(uint256,bytes calldata,uint256,uint256,uint256,uint256,bool) external payable returns (uint256, uint256); }
+            interface IMB { function sendingFee() external view returns (uint256); }
+            contract Req {
+                IGW constant GW = IGW(0xce6138E61e5727a318D0DebEaD99Aff24B929131);
+                IMB constant MB = IMB(0x1212000000000000000000000000000000000009);
+                function ask(bytes calldata c) external payable {
+                    uint256 fee = FEE;
+                    GW.initiateOracleCall{value: msg.value}(0.01 ether, c, 0.2 ether, 0.5 ether, 0.5 ether, fee, false);
+                }
+            }"""
+        fixed = run(review_neox, {"src/Req.sol": head.replace("FEE", "0.1 ether")})
+        self.assertEqual([f for f in fixed if f[0] == "ORACLE-GW-FIXED-FEE"], [("ORACLE-GW-FIXED-FEE", "low", "src/Req.sol", 9)])
+        live = run(review_neox, {"src/Req.sol": head.replace("FEE", "MB.sendingFee()")})
+        self.assertEqual([f for f in live if f[0] == "ORACLE-GW-FIXED-FEE"], [])
+        # the Gateway's own interface declaration is not a call
+        iface = "pragma solidity ^0.8.31;\ninterface IGW { function initiateOracleCall(uint256,bytes calldata,uint256,uint256,uint256,uint256,bool) external payable returns (uint256, uint256); }"
+        self.assertEqual(run(review_neox, {"src/I.sol": iface}), [])
+
+    def test_oracle_gateway_house_pays_g197(self):
+        head = """pragma solidity ^0.8.31;
+            interface IGW { function initiateOracleCall(uint256,bytes calldata,uint256,uint256,uint256,uint256,bool) external payable returns (uint256, uint256); }
+            interface IMB { function sendingFee() external view returns (uint256); }
+            contract Req {
+                IGW constant GW = IGW(0xce6138E61e5727a318D0DebEaD99Aff24B929131);
+                IMB constant MB = IMB(0x1212000000000000000000000000000000000009);
+                uint256 total = 1.065 ether; address owner;
+                function ask(bytes calldata c) HEAD {
+                    GUARD
+                    GW.initiateOracleCall{value: VALUE}(0.01 ether, c, 0.2 ether, 0.5 ether, 0.5 ether, MB.sendingFee(), false);
+                }
+            }"""
+        def hp(head_, guard, value):
+            src = head.replace("HEAD", head_).replace("GUARD", guard).replace("VALUE", value)
+            return [f for f in run(review_neox, {"src/Req.sol": src}) if f[0] == "ORACLE-GW-HOUSE-PAYS"]
+        self.assertEqual(hp("external", "", "total"), [("ORACLE-GW-HOUSE-PAYS", "medium", "src/Req.sol", 10)])
+        self.assertEqual(hp("public", "", "address(this).balance"), [("ORACLE-GW-HOUSE-PAYS", "medium", "src/Req.sol", 10)])
+        self.assertEqual(hp("external payable", 'require(msg.value == total, "fee");', "msg.value"), [])
+        self.assertEqual(hp("external", 'require(msg.sender == owner, "owner");', "total"), [])
+        self.assertEqual(hp("external onlyOwner", "", "total"), [])
+        self.assertEqual(hp("internal", "", "total"), [])
+
 
 class SkippedFolders(unittest.TestCase):
     """review.py skipped every folder named `lib` without a word, so wallet code in web/lib/ got no review."""

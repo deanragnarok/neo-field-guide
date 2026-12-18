@@ -29,6 +29,11 @@ version. Rules (SWC ids where there is one):
                                  responseCode == 0: a missing answer reads as "" and code 0, a failed one as "" (G197, G198)
   ORACLE-GW-NO-DEADLINE  low     reads a Gateway answer in a file with no `block.timestamp` comparison: a request answered
                                  days late (stalled relay) is still used, and a retry plus the late original both count (G197)
+  ORACLE-GW-FIXED-FEE    low     calls the Gateway's initiateOracleCall in a file that never reads MessageBridge.sendingFee():
+                                 a maxMessageFee above the live fee reverts ExactFeeRequired, so fixed amounts break (G206)
+  ORACLE-GW-HOUSE-PAYS   medium  a public/external function calls initiateOracleCall without using msg.value and with no
+                                 owner/role check: anyone can make the contract pay ≈ 1.07 GAS per request, and during a
+                                 relay stall every request whose message expires is lost (G197)
 """
 from __future__ import annotations
 
@@ -159,6 +164,42 @@ def check_bridge_target(path, src: str):
 
 
 GW_READ = re.compile(r"\bgetOracleResult\s*\(")
+GW_SEND = re.compile(r"\.\s*initiateOracleCall\s*[({]")
+
+
+def check_oracle_gateway_fee(path, src: str):
+    """G206: the Gateway forwards maxMessageFee as the message fee, which a contract must pay exactly."""
+    m = GW_SEND.search(src)
+    if not m or re.search(r"\.\s*sendingFee\s*\(", src):
+        return
+    yield Finding("ORACLE-GW-FIXED-FEE", "low", str(path), line_of(src, m.start()),
+                  "calls initiateOracleCall without reading MessageBridge.sendingFee(): the Gateway passes "
+                  "maxMessageFee on as the message fee, and the Neo X MessageBridge reverts ExactFeeRequired when a "
+                  "contract pays more than the live fee (0.035 GAS on T4 and MainNet, 2026-12-18), so a fixed 0.1 GAS "
+                  "breaks every request. Read sendingFee() and nativeBridge().config.fee in the same transaction and "
+                  "pass them exactly; msg.value = exec + return + both fees (G206).")
+
+
+FUNC_HEAD = re.compile(r"\bfunction\s+\w+\s*\([^)]*\)[^{;]*\{")
+GUARD = re.compile(r"\bonly\w+|msg\.sender\s*==|==\s*msg\.sender|_checkOwner\s*\(|hasRole\s*\(|_checkRole\s*\(")
+
+
+def check_oracle_gateway_payer(path, src: str):
+    """G197: a request anyone can trigger that the contract pays for from its own balance can be drained."""
+    for m in GW_SEND.finditer(src):
+        heads = [h for h in FUNC_HEAD.finditer(src, 0, m.start()) if match_brace(src, h.end() - 1) > m.start()]
+        if not heads:
+            continue
+        h = heads[-1]
+        head, body = h.group(0), src[h.end():match_brace(src, h.end() - 1)]
+        if not re.search(r"\b(?:external|public)\b", head) or "msg.value" in body or GUARD.search(head + body):
+            continue
+        yield Finding("ORACLE-GW-HOUSE-PAYS", "medium", str(path), line_of(src, m.start()),
+                      "anyone can call this function and the contract pays the Gateway request from its own balance "
+                      "(≈ 1.07 GAS each on MainNet). During a Neo X → N3 relay stall every request whose message expires "
+                      "is lost, so repeated calls drain the contract. Make the caller pay the exact sum (msg.value == "
+                      "the required total, G198), allow one open request per round, and add an owner pause that your "
+                      "relay check flips while N3 lags (G197).")
 
 
 def check_oracle_gateway(path, src: str):
@@ -201,6 +242,8 @@ def check(paths):
             yield from check_sol(f, text)
             yield from check_bridge_target(f, strip_comments(text, "sol"))
             yield from check_oracle_gateway(f, strip_comments(text, "sol"))
+            yield from check_oracle_gateway_fee(f, strip_comments(text, "sol"))
+            yield from check_oracle_gateway_payer(f, strip_comments(text, "sol"))
         else:
             yield from check_config(f, text)
 

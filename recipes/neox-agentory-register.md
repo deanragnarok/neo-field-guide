@@ -105,8 +105,25 @@ Use this when the file needs fields the CLI's document doesn't have (it writes o
 
 **What the CLI does in `uri` mode (1.4.3, from source):** it checks the URI's syntax only (`https://`, `ipfs://` or `neofs:`, at most 2,048 characters; `data:` is refused) and never uploads, fetches or reads the file. `npm run register` sends `register()` and then `setAgentURI(agentId, metadataUri)` straight away; `npm run verify` only compares the `tokenURI` string. **Agentory reads the file once, when it indexes that `setAgentURI`, and doesn't retry a miss.** The file must list the new `agentId`, which only exists after `register()`, so it can't be in place for the CLI's `setAgentURI`. Plan for a second `setAgentURI` of your own:
 
-1. Config: add `"metadataStorage": "uri"` and `"metadataUri": "https://<your host>/<agent>.json"` to `agent.config.json`. To register from a wallet you already have (e.g. the agent's own wallet), set `"agentWallet": "0x…"`; the CLI then generates no key and writes no `.env`, so create `.env` with `PRIVATE_KEY_FILE=<mode-600 key file>` and `AGENTORY_API_BASE_URL`. The CLI doesn't compare that key with `agentWallet`: `ownerOf` and `getAgentWallet` are whatever key signs.
+1. Config: add `"metadataStorage": "uri"` and `"metadataUri": "https://<your host>/<agent>.json"` to `agent.config.json`. To register from a key you already have, set `"agentWallet": "0x…"`; the CLI then generates no key and writes no `.env`, so create `.env` with `PRIVATE_KEY_FILE=<mode-600 key file outside the project>` and `AGENTORY_API_BASE_URL`. The CLI doesn't compare that key with `agentWallet`: `ownerOf` and `getAgentWallet` are whatever key signs. **Use an owner key that stays off the server**, not the agent's playing wallet: the registrant owns the NFT and can repoint the URI, and a playing wallet has to live on the server. Name the playing wallet afterwards with step 2b.
 2. `npm run preflight`, fund, `npm run register` as in §5. Note the `agentId`.
+   2b. *(Optional)* make `getAgentWallet` the agent's playing wallet without putting the owner key on the server. On the server, the playing wallet signs (Foundry keystore `play`; the deadline may be at most 5 minutes ahead):
+   ```sh
+   REG=0x8004A818BFB912233c491871b3d84c89A494BD9e; ID=42; OWNER=0x…owner; PLAY=0x…playing
+   DEADLINE=$(( $(cast block latest -f timestamp --rpc-url https://neoxt4seed1.ngd.network) + 240 ))
+   cast wallet sign --account play --data "$(jq -n --arg id $ID --arg w $PLAY --arg o $OWNER --arg d $DEADLINE --arg reg $REG '{
+     types: {EIP712Domain: [{name:"name",type:"string"},{name:"version",type:"string"},{name:"chainId",type:"uint256"},{name:"verifyingContract",type:"address"}],
+             AgentWalletSet: [{name:"agentId",type:"uint256"},{name:"newWallet",type:"address"},{name:"owner",type:"address"},{name:"deadline",type:"uint256"}]},
+     primaryType: "AgentWalletSet",
+     domain: {name:"ERC8004IdentityRegistry", version:"1", chainId:12227332, verifyingContract:$reg},
+     message: {agentId:$id, newWallet:$w, owner:$o, deadline:$d}}')"
+   ```
+   Copy the printed signature (not the key) to the owner's machine and send it from there before the deadline:
+   ```sh
+   cast send $REG 'setAgentWallet(uint256,address,uint256,bytes)' $ID $PLAY $DEADLINE <signature> --account owner --rpc-url https://neoxt4seed1.ngd.network
+   cast call $REG 'getAgentWallet(uint256)(address)' $ID --rpc-url https://neoxt4seed1.ngd.network   # → the playing wallet
+   ```
+   MainNet: chain ID 47763 and the MainNet registry. Transferring the NFT clears the agent wallet; repeat this after a transfer. Checked on an Anvil fork of T4 with `scripts/probes/agentory/set-agent-wallet-fork.sh` (2026-12-19), which also shows the refusals (sender not the owner, deadline too far, wrong signer).
 3. Write the file with that id and publish it:
    ```json
    {
@@ -122,7 +139,7 @@ Use this when the file needs fields the CLI's document doesn't have (it writes o
    Fetch it once yourself: it must answer 200 with `application/json`.
 4. Point the agent at it again, from the project folder (uses the project's viem and `PRIVATE_KEY_FILE`; checks ownership, the content type and the `registrations[]` entry, then simulates):
    ```sh
-   PRIVATE_KEY_FILE=.agent-key node /path/to/scripts/probes/agentory/set-agent-uri.mjs https://neoxt4seed1.ngd.network 42 https://<your host>/<agent>.json
+   PRIVATE_KEY_FILE=~/keys/my-agent.key node /path/to/scripts/probes/agentory/set-agent-uri.mjs https://neoxt4seed1.ngd.network 42 https://<your host>/<agent>.json
    # same command + --send to send it; + --data to store the file on chain as a data: URI instead
    ```
 5. Check `https://staging.agentory.xyz/api/agents/neox-t4/<agentId>` after a few minutes: `metadataStatus` should be `decoded` and `registrationJson` should hold your fields.

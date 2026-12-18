@@ -32,6 +32,8 @@
 #   - The gateway sends X-Content-Type-Options: nosniff. A file without a Content-Type
 #     attribute gets a guessed type, and browsers refuse a stylesheet or script served as
 #     text/plain, so every file gets an explicit Content-Type here.
+#   - A storage node can refuse an upload because its chain time is behind the session token's issued-at
+#     (G205); that refusal is retried twice, 30 s apart (NEOFS_RETRY_DELAY), moving st1->st2->st3->st4 on TestNet.
 #   - neofs-cli takes attributes as a comma-separated list, so a path with "," or "=" can't be
 #     passed; the script refuses such files instead of uploading them under a wrong path.
 #
@@ -144,6 +146,34 @@ delete_objects() {  # oids on stdin
   echo "  deleted $n"
 }
 
+# Upload one object (arguments after `object put -r <node>`); the output is left in PUT_OUT.
+# A storage node checks a session token's issued-at against its own "now", which is the timestamp of the
+# last block of its FS chain, not a running clock (neofs-node v0.59.0, VerifySessionTokenMessage). neofs-cli
+# already backdates issued-at by 30 s, but when that block is older still the put is refused with
+# "V2 token is invalid at <node time>, token iat <later time>" (G205). Wait and try again, on the next TestNet
+# storage node when one of st1-st4 is in use; later uploads stay on the node that worked. Only this refusal is
+# retried: the request is rejected before anything is stored, so a retry can't leave a duplicate object.
+RETRY_DELAY="${NEOFS_RETRY_DELAY:-30}"
+next_node() {
+  case "$1" in
+    grpcs://st[1-4].t5.fs.neo.org:8082) local n="${1#grpcs://st}"; n="${n%%.*}"; echo "grpcs://st$(( n % 4 + 1 )).t5.fs.neo.org:8082" ;;
+    *) echo "$1" ;;
+  esac
+}
+PUT_OUT=""
+put_object() {
+  local try nxt
+  for try in 1 2 3; do
+    if PUT_OUT="$(cli object put -r "$RPC" "$@" 2>&1)"; then return 0; fi
+    case "$PUT_OUT" in *"token is invalid at"*) ;; *) return 1 ;; esac
+    [ "$try" = 3 ] && return 1
+    nxt="$(next_node "$RPC")"
+    echo "  $RPC refused the session token (its chain time is behind, G205); retry $try of 2 in ${RETRY_DELAY}s on $nxt" >&2
+    sleep "$RETRY_DELAY"
+    RPC="$nxt"
+  done
+}
+
 if [ "$LIST_ONLY" = 1 ]; then list_objects; exit 0; fi
 if [ "$UNDEPLOY" = 1 ]; then
   LIST="$(list_objects)"
@@ -184,10 +214,11 @@ echo "deploy $DEPLOY of site '$SITE': ${#FILES[@]} files from $DIR to container 
 for p in "${FILES[@]}"; do
   ct="$(content_type "$p")"; path="$(fp "$p")"
   if [ "$DRY_RUN" = 1 ]; then echo "  would put $path ($ct)"; continue; fi
-  args=(object put -r "$RPC" --cid "$CID" --file "$DIR/$p" --no-progress -t 60s
+  args=(--cid "$CID" --file "$DIR/$p" --no-progress -t 60s
         --attributes "FilePath=$path,Content-Type=$ct,SiteName=$SITE,SiteDeploy=$DEPLOY")
   [ -n "$LIFETIME" ] && args+=(--lifetime "$LIFETIME")
-  out="$(cli "${args[@]}" 2>&1)" || { echo "$out" >&2; echo "upload of $path failed; old deploy left in place" >&2; exit 1; }
+  put_object "${args[@]}" || { echo "$PUT_OUT" >&2; echo "upload of $path failed; old deploy left in place" >&2; exit 1; }
+  out="$PUT_OUT"
   oid="$(printf '%s\n' "$out" | sed -n 's/^ *OID: //p')"
   [ -n "$oid" ] || { echo "$out" >&2; echo "no object ID for $path" >&2; exit 1; }
   echo "  put $path ($ct) -> $oid"

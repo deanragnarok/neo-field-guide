@@ -5,6 +5,8 @@
 #     AND the late original (two settles, the stale value wins).
 #   GuardedReader (deadline per request, entry deleted when read after it, one settle per round): ignores the late
 #     answer, uses a retry + late original once, two in-time answers once, an in-time answer normally.
+#   HouseFundedRequester (anyone triggers, contract pays): a stranger drains it during a stall.
+#   CallerPaysRequester (exact msg.value, one open request per round, owner pause): no value, repeat and paused refused.
 # Needs Foundry + git; offline after forge-std is fetched.
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
