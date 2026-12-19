@@ -29,6 +29,10 @@ export function openDb(file) {
     next(feed) { return q.getNext.get(feed)?.next ?? null; },
     blockHash(feed, n) { return q.getBlock.get(feed, n)?.hash ?? null; },
     count(feed) { return q.count.get(feed).n; },
+    /** Transfers in blocks ≥ fromBlock (oldest first): primes the outflow watch after a restart. */
+    since(feed, fromBlock) {
+      return db.prepare(`SELECT block, from_addr AS "from", amount FROM transfers WHERE feed = ? AND block >= ? ORDER BY block`).all(feed, fromBlock);
+    },
     /** Store blocks [from, to] in one transaction: transfers, the last block's hash, cursor = to + 1. */
     commit(feed, from, to, transfers, lastHash) {
       db.exec("BEGIN IMMEDIATE");

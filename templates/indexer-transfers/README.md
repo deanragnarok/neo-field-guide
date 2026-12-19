@@ -14,18 +14,35 @@ curl 'localhost:8080/transfers?address=N…&limit=20&before=<cursor>'   # next p
 ```
 Options: `--to <block>` (backfill and exit), `--db <file>` (default `transfers.db`; several feeds can share one), `--poll <s>` (5), `--concurrency <n>` (N3 blocks fetched in parallel, 8), `--chunk <blocks>` (Neo X first `eth_getLogs` range, 2000), `--read auto|blocknotifications|applog` (N3), `--feed <name>`. Restarting resumes from the database; `--from` only applies to a new feed.
 
+## Outflow alert for accounts you hold keys for
+A service that holds keys for other people (a tipping or chat bot with an account per user, a game server's balances, a payout agent's hot wallet) loses everything at once if its server or credentials are taken, and nobody notices unless something watches the accounts. In the GasBot incident on N3 MainNet (a custodial chat tipping bot), old server credentials were used to drain 504 user accounts in 16 minutes on 2026-11-21; it was found 19 days later when a user reported missing funds (Neo News Today, 2026-12-17). This mode is the "something watches".
+```bash
+# N3: alert when the hot accounts send more than 50 GAS, or when more than 3 of them send anything, within 1,200 blocks (≈ 1 h at 3 s blocks; read `Policy.getMillisecondsPerBlock`, G11)
+node indexer.mjs --chain n3 --rpc <your node> --contract 0xd2a4cff31913016155e38e474a2c06d08be276cf --from <current height> \
+  --watch-file hot-accounts.txt --alert-window 1200 --alert-max-out 5000000000 --alert-max-senders 3 \
+  --alert-file /var/run/payouts/STOP --alert-url https://alerts.example/hook --port 8080
+curl localhost:8080/alerts
+```
+- `--watch N…,N…` and/or `--watch-file <file>` (one address per line, `#` comments). Only transfers **out** of these accounts count, including GAS fee burns (`to` = `null`).
+- `--alert-max-out` is in the token's **integer units** (GAS: 8 decimals, so 50 GAS = `5000000000`). `--alert-max-senders` catches a drain of many accounts with small balances, which a total limit misses.
+- On an alert: an `ALERT fire` line on stderr (also with `--quiet`), the record at `GET /alerts`, a POST of the same JSON to `--alert-url`, and `--alert-file` written. **The file is not removed when the window clears:** make your payout code refuse to send while it exists, and have a person delete it after looking. That turns a drain through your own payout path into a stop; it can't stop someone who holds the keys and signs directly, so the alert is for reaction (move the remaining funds with keys the attacker can't reach, revoke credentials).
+- One feed is one token: run one indexer per token you hold (`--feed` names keep them apart in one database).
+- After a restart the window is rebuilt from the database, so an alert that was firing fires again.
+- The alert sees only final, HALT transfers (the same rows as `/transfers`), so it lags a transfer by one block on N3 and by finality on Neo X.
+
 | File | What |
 |---|---|
 | `indexer.mjs` | Loop + HTTP API. Reads blocks by number from the cursor up to the **final** head (N3 `getblockcount − 1`, Neo X `finalized`); WebSocket (`block_added` / `newHeads`) only wakes it up, polling is the fallback. Checks the stored tip's hash before continuing and stops (exit 3) if it changed |
 | `n3.mjs` | `getblocknotifications` on NeoGo nodes, else `getapplicationlog` for the block (OnPersist/PostPersist: fee burns, GAS mints) and each tx; **HALT executions only** (G142); LE script-hash bytes → `N…` address; mint/burn = `null` |
 | `neox.mjs` | `eth_getLogs` by address + Transfer topic in chunks that halve on range/size errors and grow back; skips ERC-721 (4 topics) and `removed` logs; uses `blockTimestamp` |
 | `db.mjs` | SQLite: `transfers (feed, block, tx, idx, from, to, amount, time)` PK `(feed, tx, idx)`, `blocks`, `cursor`; a block's rows + cursor in **one transaction** (crash-safe, re-insert = no-op via `ON CONFLICT DO NOTHING`) |
+| `watch.mjs` | Outflow alert: rolling window of transfers out of the watched accounts, fires once when the total or the number of distinct senders goes over its limit, clears when it drops back |
 | `rpc.mjs` | JSON-RPC with timeout and retries for network errors/5xx/429; node errors are thrown at once |
-| `test/unit.test.mjs` | 5 tests: decoders (N3 address bytes, mint/burn, malformed; ERC-20 vs ERC-721), range halving against a fake capped node, DB idempotency and rollback |
+| `test/unit.test.mjs` | 8 tests: decoders (N3 address bytes, mint/burn, malformed; ERC-20 vs ERC-721), range halving against a fake capped node, DB idempotency, rollback and paging, the outflow alert (total, senders, once per crossing, clear, restart) |
 
 | Status | Detail |
 |---|---|
-| ✅ Local chains | `scripts/verify_indexer.sh` (2026-12-07, incl. parallel N3 fetch): NeoGo v0.124.0 privnet with WebSocket (transfers visible within 1 s with polling at 60 s; FAULTed tx's transfer not indexed; SIGKILL + transfers while down + restart → caught up, no duplicates; both N3 read paths identical) and Anvil 1.10.1 (only finalized blocks; WebSocket `newHeads`; restart through a proxy capping `eth_getLogs` at 5 blocks; a reorg below the stored tip → exit 3) |
+| ✅ Local chains | `scripts/verify_indexer.sh` (2026-12-07, incl. parallel N3 fetch): NeoGo v0.124.0 privnet with WebSocket (transfers visible within 1 s with polling at 60 s; FAULTed tx's transfer not indexed; SIGKILL + transfers while down + restart → caught up, no duplicates; both N3 read paths identical). Outflow alert (2026-12-20, 2 runs): 3 GAS out stays under a 10 GAS limit, 8 more fires (alert file, `/alerts`, stderr); a second watched account sending fires the distinct-senders limit; SIGKILL + restart rebuilds the window and fires again and Anvil 1.10.1 (only finalized blocks; WebSocket `newHeads`; restart through a proxy capping `eth_getLogs` at 5 blocks; a reorg below the stored tip → exit 3) |
 | ✅ N3 TestNet | GAS backfills through COZ (NeoGo, `getblocknotifications`) and seed1t5 (C# 3.11.3, app logs) give identical rows, incl. tx transfers, fee burns and mints; 500 blocks in 29–38 s with 8 in parallel |
 | ✅ Neo X T4 | 200,000-block backfill of an ERC-20 (`0xd4ac…e443`, 492 transfers) = a direct `eth_getLogs`; same rows through a second RPC with chunk 500, SIGKILL and restart; live follow on `neoxt4wss1` |
 | Not covered | NEP-11/ERC-721 (different payload: add a decoder), MainNet, Postgres (the `commit` contract is the part to keep), a page (the dApp templates can read `/transfers`) |

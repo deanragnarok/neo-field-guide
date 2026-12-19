@@ -520,6 +520,21 @@ The three Neo X templates pass the automated checks and have only owner powers t
   - **Why the banner says "no funds on any network":** an N3 or EVM address is the same on TestNet/T4 and MainNet, and wallet approvals (MetaMask per origin, NeoLine per hostname) aren't limited to one network. "A test account" isn't enough: a user who connects their everyday account with the wallet switched to TestNet is exposed.
   - **What the exception doesn't cover:** the no-MainNet check is about this page's own config only. It gives no protection against other pages on the gateway, which can reuse the approval, switch the wallet to MainNet (`wallet_switchEthereumChain`, NeoLine's network switch) and ask for a real transfer under the trusted origin. The banner is the only defence, so it must say this plainly.
 
+### 8.6 Services that hold keys for other people (custodial bots, game balances, payout agents)
+- **Look for:**
+  - A server that signs from accounts holding other people's funds: a tipping or chat bot with an account per user, in-game balances kept in server-held accounts, a payout or trading agent's hot wallet. All the keys sit behind the same server login, so one stolen credential empties every account.
+  - Nothing watching outgoing transfers from those accounts. Monitoring the contract's events (§9) doesn't see a drain of plain accounts.
+  - Old or shared credentials still valid on that server (SSH keys, cloud or CI tokens, a former admin's access), and keys stored in plain files the login can read.
+  - More value in the hot accounts than the service needs for a day of withdrawals.
+- **Why:** in the GasBot incident on N3 MainNet (a custodial chat tipping bot; Neo News Today, 2026-12-17), older access credentials to the server were used to send funds out of 504 user accounts in 16 minutes on 2026-11-21 (568.68 GAS and 2.51 bNEO, plus about 2 GAS in network fees taken from the same balances). Nobody noticed for 19 days, until a user reported missing funds. The operator says no flaw in its code or in Neo was involved, so a code review alone wouldn't have caught it.
+- **Fix:**
+  - Watch every account the service holds keys for and alert on unusual outflows: `templates/indexer-transfers` with `--watch` (total out and number of distinct accounts sending within a block window). A drain across many small accounts trips the "distinct senders" limit when the total looks small.
+  - Make the payout path refuse to send while an alert is open (the template's `--alert-file`), and have a person clear it.
+  - Keep most of the value in keys that aren't on the server (cold or multisig; an N3 multisig transfer signed by several wallets is shown in `concepts/governance.md` §2), and top the hot accounts up to a daily limit.
+  - Revoke credentials when people leave or a machine is retired, and review who can log in. Keys go in a store the service reads at start-up, not in files any login can read (§5.1, §8.3).
+  - Where it fits, let users hold their own keys: a contract with per-user balances they withdraw themselves (pull payments, §2.3), or session wallets they control (§6.5).
+- **Test:** run the alert against a local chain or TestNet with a low limit: send from one watched account over the limit, then from two accounts, and check that both alert and that the payout code stops while the alert file exists (`scripts/verify_indexer.sh` covers the indexer side).
+
 ---
 
 ## 9. Before MainNet
@@ -532,7 +547,7 @@ The three Neo X templates pass the automated checks and have only owner powers t
 - [ ] Owner key: multisig or hardware wallet. `update` decided: kept with a timelock or multisig, or removed.
 - [ ] Owner powers written down for users (§1.3, §7.7).
 - [ ] Contract addresses in pages and scripts taken from the chain (`n3_contract.py address`, `eth_getCode`).
-- [ ] Monitoring: the contract's events watched (`templates/indexer-transfers`). On Neo X, the bridge nonce if bridging.
+- [ ] Monitoring: the contract's events watched (`templates/indexer-transfers`). On Neo X, the bridge nonce if bridging. Every account the service holds keys for watched for outflows, with an alert that stops payouts (§8.6).
 - [ ] An outside audit for anything that will hold real value. This guide is a floor, not an audit.
 
 ---

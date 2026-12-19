@@ -47,4 +47,7 @@ Checked 2026-12-17, read-only on N3 TestNet with `python3 -I scripts/probes/inde
 - **viem clients:** `getBlockNumber()` is cached (G119); an indexer should use raw RPC or `cacheTime: 0`.
 
 ## 4. Serving
-The template serves `GET /status` (cursor, head, lag, counts, last error) and `GET /transfers?address=&limit=&before=<block>` (newest first, amounts as strings, CORS `*`) from the same process, so a dApp page can list an account's history without scanning logs in the browser. Lag = blocks between the cursor and the final head; alert if it grows.
+The template serves `GET /status` (cursor, head, lag, counts, last error), `GET /alerts` (§5) and `GET /transfers?address=&limit=&before=<block>` (newest first, amounts as strings, CORS `*`) from the same process, so a dApp page can list an account's history without scanning logs in the browser. Lag = blocks between the cursor and the final head; alert if it grows.
+
+## 5. Alerting on outflows from accounts you hold keys for
+If your service holds keys for accounts (a custodial bot, a game server's balances, a payout agent's hot wallet), watch those accounts, not only your contract: `--watch <addresses> --alert-window <blocks> --alert-max-out <units> --alert-max-senders <n>` fires when the total sent out, or the number of distinct watched accounts sending, goes over its limit within the window. It writes `--alert-file` (payout code refuses to send while it exists; a person clears it), POSTs to `--alert-url` and lists alerts at `GET /alerts`. Checked 2026-12-20 on a NeoGo v0.124.0 privnet with `scripts/verify_indexer.sh` (total limit, senders limit, rebuild after SIGKILL). Why it matters and what else to do: `knowledge/security-review.md` §8.6. Details: `templates/indexer-transfers/README.md`.

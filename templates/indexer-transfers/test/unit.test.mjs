@@ -100,3 +100,26 @@ test("N3: read path falls back to app logs when the node changes (failover NeoGo
   const forced = n3Source({ call, contract: "0xd2a4cff31913016155e38e474a2c06d08be276cf", mode: "blocknotifications" });
   await assert.rejects(forced.block(3), /Method not found/);   // forced: report, don't switch
 });
+
+test("Outflow watch: fires on total or on many senders, clears when the window moves on, primes from the DB", async () => {
+  const { outflowWatch, parseWatchList } = await import("../watch.mjs");
+  const out = (block, from, amount) => ({ block, from, to: "Nz", amount });
+  const w = outflowWatch({ watched: ["Na", "Nb", "Nc"], window: 10, maxOut: 100n, maxSenders: 2 });
+  assert.equal(w.add([out(1, "Na", 60n), out(1, "Nx", 1000n), out(1, null, 1000n)], 1), null);   // not watched / mint
+  const f = w.add([out(5, "Na", 41n)], 5);                       // 101 > 100
+  assert.equal(f.fire.total, 101n); assert.equal(f.fire.senders, 1);
+  assert.equal(w.add([out(6, "Na", 1n)], 6), null, "fires once, not on every block");
+  assert.equal(w.add([], 11).clear.total, 42n, "block 1 left the window");
+  assert.equal(w.add([], 16), null);
+  const g = outflowWatch({ watched: ["Na", "Nb", "Nc"], window: 10, maxSenders: 2 });
+  assert.equal(g.add([out(3, "Na", 1n), out(3, "Nb", 1n)], 3), null);
+  assert.equal(g.add([out(4, "Nc", 1n)], 4).fire.senders, 3, "three small drains = alert");
+  assert.throws(() => outflowWatch({ watched: ["Na"], window: 10 }), /limit/);
+  // restart: prime from rows stored in the window, then the same state as before the crash
+  const s = openDb(":memory:");
+  s.commit("f", 1, 4, [{ ...out(3, "Na", 1n), tx: "0x1", idx: 0 }, { ...out(4, "Nb", 1n), tx: "0x2", idx: 0 }, { ...out(4, "Nc", 1n), tx: "0x3", idx: 0 }], "0xh4");
+  const h = outflowWatch({ watched: ["Na", "Nb", "Nc"], window: 10, maxSenders: 2 });
+  assert.equal(h.add(s.since("f", 4 - 10 + 1), 4).fire.senders, 3);
+  assert.deepEqual(parseWatchList("# hot wallets\n0xAbCdEf0000000000000000000000000000000001  # payouts\n", "neox"), ["0xabcdef0000000000000000000000000000000001"]);
+  assert.throws(() => parseWatchList("Nabc", "n3"), /not an N3 address/);
+});

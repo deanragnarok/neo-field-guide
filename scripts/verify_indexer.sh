@@ -4,7 +4,7 @@
 #   2 N3, NeoGo privnet (WebSocket on): GAS transfers, a FAULTed tx that raised a Transfer before failing,
 #     follow mode driven by the WebSocket (`block_added`, polling only every 60 s), API, SIGKILL + transfers
 #     while down + restart (catch-up, no duplicates), the two read paths (getblocknotifications vs app logs)
-#     give identical rows
+#     give identical rows, outflow alerts (--watch: total limit, distinct-senders limit, alert file, restart)
 #   3 Neo X, Anvil (finalized = latest − 2 with --slots-in-an-epoch 1): ERC-20 from templates/neox-foundry-erc20,
 #     follow mode on eth_subscribe newHeads, only finalized blocks indexed, a node that refuses ranges > 5
 #     blocks (proxy) still yields every transfer, SIGKILL + restart, a reorg below the stored tip → the
@@ -12,7 +12,7 @@
 # Local chains only; Anvil's public unlocked dev accounts and NeoGo's public test wallet; no keys read or printed.
 # Logs, databases and API dumps go to the work folder ($OUT_DIR or a temp folder).
 # Needs: Node ≥ 22.13, neo-go + module source, Foundry (anvil/forge/cast), sqlite3, curl.
-# Ports: $NEOGO_RPC_PORT (30333; P2P = port − 10000), $ANVIL_PORT (8545), API 18801–18803, proxy 18810.
+# Ports: $NEOGO_RPC_PORT (30333; P2P = port − 10000), $ANVIL_PORT (8545), API 18801–18804, proxy 18810.
 # Usage: bash scripts/verify_indexer.sh [n3] [neox]   (default both)
 set -uo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -112,6 +112,25 @@ TOP=$(sqlite3 "$DB" "select next-1 from cursor")
 "${IDX[@]}" --chain n3 --rpc "$R" --contract $GAS --from 0 --to "$TOP" --read applog --db "$WORK/n3-applog.db" --quiet
 Q="select block,tx,idx,from_addr,to_addr,amount from transfers where block<=$TOP order by block,tx,idx"
 check "getblocknotifications path = getapplicationlog path ($(sqlite3 "$DB" "select count(*) from transfers where block<=$TOP") rows, blocks 0–$TOP)" '[ "$(sqlite3 "$DB" "$Q" | shasum)" = "$(sqlite3 "$WORK/n3-applog.db" "$Q" | shasum)" ]' "differ"
+# Outflow alert (--watch): live, from the current height. A: owner's total over 10 GAS; B: more than 1 distinct
+# watched sender. Then SIGKILL A, remove its alert file, restart: the window is rebuilt from the DB and fires again.
+H=$(curl -s -X POST "$R" -d '{"jsonrpc":"2.0","id":1,"method":"getblockcount","params":[]}' | jget 'd["result"]')   # next block: nothing sent before the watch counts
+AF="$WORK/alert-a.json"; rm -f "$AF"
+WA=(--chain n3 --rpc "$R" --contract $GAS --from "$H" --db "$WORK/watch-a.db" --port 18803 --poll 1 --watch $OWN --alert-window 100 --alert-max-out 1000000000 --alert-file "$AF")
+"${IDX[@]}" "${WA[@]}" >"$WORK/idx-watch-a.log" 2>&1 & WPA=$!; PIDS+=($WPA)
+"${IDX[@]}" --chain n3 --rpc "$R" --contract $GAS --from "$H" --db "$WORK/watch-b.db" --port 18804 --poll 1 --watch "$OWN,$COM" --alert-window 100 --alert-max-senders 1 >"$WORK/idx-watch-b.log" 2>&1 & WPB=$!; PIDS+=($WPB)
+waitfor 10 '[ "$(api 18803 /status | jget "d[\"lag\"]" 2>/dev/null)" = 0 ] && [ "$(api 18804 /status | jget "d[\"lag\"]" 2>/dev/null)" = 0 ]' || fail "watch indexers did not start"
+gasx $OWN $COM 3 w1 >/dev/null; sleep 3
+check "watch A: owner sent 3 GAS (+ fee burns), under the 10 GAS limit → no alert" '[ ! -e "$AF" ] && [ "$(api 18803 /status | jget "d[\"watch\"][\"firing\"]")" = False ]' "$(api 18803 /alerts)"
+check "watch B: 1 watched sender, limit 1 → no alert" '[ "$(api 18804 /alerts | jget "len(d)")" = 0 ]' "$(api 18804 /alerts)"
+gasx $OWN $COM 8 w2 >/dev/null
+waitfor 10 '[ -e "$AF" ]' && check "watch A: +8 GAS → total over 10 GAS → alert file written, /alerts fire, stderr ALERT line ($(jget 'd["total"]' <"$AF") units, $(jget 'd["transfers"]' <"$AF") outflows incl. fee burns)" '[ "$(jget "d[\"kind\"]" <"$AF")" = fire ] && grep -q "ALERT fire" "$WORK/idx-watch-a.log" && [ "$(api 18803 /alerts | jget "d[-1][\"kind\"]")" = fire ]' "$(cat "$AF")" || fail "watch A: no alert after 11 GAS out"
+gasx $COM $OWN 1 w3 >/dev/null
+waitfor 10 '[ "$(api 18804 /alerts | jget "len(d)" 2>/dev/null)" = 1 ]' && check "watch B: committee sends too → 2 distinct watched senders → alert (senders $(api 18804 /alerts | jget 'd[0]["senders"]'))" '[ "$(api 18804 /alerts | jget "d[0][\"senders\"]")" = 2 ]' "$(api 18804 /alerts)" || fail "watch B: no senders alert ($(api 18804 /alerts))"
+kill -9 $WPA; wait $WPA 2>/dev/null; rm -f "$AF"
+"${IDX[@]}" "${WA[@]}" >"$WORK/idx-watch-a2.log" 2>&1 & WPA=$!; PIDS+=($WPA)
+waitfor 10 '[ -e "$AF" ]' && pass "watch A after SIGKILL + restart: window rebuilt from the DB, alert fired again ($(grep -o 'ALERT fire.*' "$WORK/idx-watch-a2.log" | head -1))" || fail "watch A: no alert after restart"
+kill $WPA $WPB 2>/dev/null; wait $WPA $WPB 2>/dev/null
 kill "${PIDS[0]}" 2>/dev/null; wait "${PIDS[0]}" 2>/dev/null
 fi
 
