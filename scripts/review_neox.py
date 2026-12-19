@@ -32,7 +32,7 @@ version. Rules (SWC ids where there is one):
   ORACLE-GW-FIXED-FEE    low     calls the Gateway's initiateOracleCall in a file that never reads MessageBridge.sendingFee():
                                  a maxMessageFee above the live fee reverts ExactFeeRequired, so fixed amounts break (G206)
   ORACLE-GW-HOUSE-PAYS   medium  a public/external function reaches initiateOracleCall (also through a helper in the same
-                                 file) without msg.value and with no owner/admin check: anyone can make the contract pay
+                                 file), msg.value neither checked nor passed on, no owner/admin check: anyone can make the contract pay
                                  ≈ 1.07 GAS per request, lost if a relay stall outlasts the message (G197)
   ORACLE-GW-CALLER-QUERY medium  such a function takes string/bytes parameters with no owner/admin check: a caller who
                                  picks the URL or filter writes the answer (G197)
@@ -191,32 +191,47 @@ GUARD = re.compile(rf"\bonly\w*(?:owner|admin|role|keeper|operator|governor|gove
 
 
 def gateway_entry_points(src: str):
-    """(call position, parameters, text) per public function that reaches initiateOracleCall, also through helpers."""
+    """(call position, parameters, text, helper names) per public function that reaches initiateOracleCall."""
     funcs = []
     for h in FUNC_HEAD.finditer(src):
         end = match_brace(src, h.end() - 1)
         funcs.append((h.group(1), h.group(2), h.group(3), h.end(), end, src[h.end():end]))
     for call in GW_SEND.finditer(src):
-        todo = [(f, "") for f in funcs if f[3] <= call.start() < f[4]]
+        todo = [(f, "", ()) for f in funcs if f[3] <= call.start() < f[4]]
         seen = set()
         while todo:
-            f, inner = todo.pop()
+            f, inner, helpers = todo.pop()
             if f[3] in seen:
                 continue
             seen.add(f[3])
             text = f[2] + f[5] + inner
             if re.search(r"\b(?:external|public)\b", f[2]):
-                yield call.start(), f[1], text
-            todo += [(g, text) for g in funcs if re.search(rf"(?<![\w.]){f[0]}\s*\(", g[5])]
+                yield call.start(), f[1], text, helpers
+            todo += [(g, text, helpers + (f[0],)) for g in funcs if re.search(rf"(?<![\w.]){f[0]}\s*\(", g[5])]
+
+
+def caller_pays(text: str, helpers=()) -> bool:
+    """msg.value is compared with an amount (not 0), or is what the Gateway call / its helper is given.
+    `bets[x] += msg.value` alone doesn't count: the stake is booked and the contract still pays the request."""
+    num0 = r"0\b(?!\s*[.x])"
+    names = ["msg\\.value"] + [re.escape(a) for a in re.findall(r"\b(\w+)\s*=\s*msg\.value\s*;", text)]
+    v = rf"\b(?:{'|'.join(names)})\b"
+    if re.search(rf"{v}\s*(?:[!=]=|[<>]=?)(?!\s*{num0})", text):
+        return True
+    if any(not re.fullmatch(r"0", m) for m in re.findall(rf"([\w.)\]]+)\s*(?:[!=]=|[<>]=?)\s*{v}", text)):
+        return True
+    if re.search(rf"initiateOracleCall\s*\{{\s*value\s*:\s*{v}", text):
+        return True
+    return any(re.search(rf"(?<![\w.]){re.escape(h)}\s*\([^;]*{v}", text) for h in helpers)
 
 
 def check_oracle_gateway_payer(path, src: str):
     """G197: requests anyone can trigger: who pays, and who picks the URL."""
     pays, query = set(), set()
-    for pos, params, text in gateway_entry_points(src):
+    for pos, params, text, helpers in gateway_entry_points(src):
         if GUARD.search(text):
             continue
-        if "msg.value" not in text:
+        if not caller_pays(text, helpers):
             pays.add(pos)
         if re.search(r"\b(?:string|bytes)\s+(?:calldata|memory)\b", params):
             query.add(pos)
@@ -225,8 +240,8 @@ def check_oracle_gateway_payer(path, src: str):
                       "anyone can trigger this Gateway request and the contract pays for it from its own balance "
                       "(≈ 1.07 GAS each on MainNet). During a Neo X → N3 relay stall every request whose message expires "
                       "is lost, so repeated calls drain the contract. Make the caller pay the exact sum (msg.value == "
-                      "the required total, G198), allow one open request per round, and add an owner pause that your "
-                      "relay check flips while N3 lags (G197).")
+                      "the required total, G198), allow one open request per round, and add a pause that your "
+                      "relay check can only switch on and the owner lifts (G197).")
     for pos in sorted(query):
         yield Finding("ORACLE-GW-CALLER-QUERY", "medium", str(path), line_of(src, pos),
                       "a function anyone can call takes string/bytes parameters and sends a Gateway request: if they "

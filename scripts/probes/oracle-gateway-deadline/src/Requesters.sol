@@ -12,14 +12,16 @@ contract HouseFundedRequester {
 }
 
 /// G197 Fix: the caller pays the exact required sum (G198: excess is kept by the Gateway) and supplies nothing else:
-/// URL, filter and gas values are built here from the round's own data. One open request per round; an owner-set
-/// pause that an off-chain check (scripts/check_bridge_relay.sh) flips while N3 lags. Anyone may settle.
+/// URL, filter and gas values are built here from the round's own data. One open request per round. A keeper
+/// running scripts/check_bridge_relay.sh can only pause; only the owner (a person, key off the server) unpauses, so a
+/// pause set before a hard fork can't be undone by "nothing waiting". Anyone may settle.
 /// No re-roll: once an answer exists for the open request there is never a second one. Read after the deadline it
 /// voids the round (refund the stakes), because the contract can't tell a late answer from one nobody settled.
 contract CallerPaysRequester {
     uint256 public constant WINDOW = 15 minutes;
     MockGateway public immutable gw;
     address public immutable owner;
+    address public keeper;               // server key: may pause, nothing else
     bool public paused;
     uint64 public round;
     uint64 public openDeadline;          // deadline of the round's open request; 0 = none
@@ -28,7 +30,9 @@ contract CallerPaysRequester {
     mapping(uint64 => bool) public voided;
     constructor(MockGateway g) { gw = g; owner = msg.sender; }
 
-    function setPaused(bool p) external { require(msg.sender == owner, "not owner"); paused = p; }
+    function setKeeper(address k) external { require(msg.sender == owner, "not owner"); keeper = k; }
+    function pause() external { require(msg.sender == keeper || msg.sender == owner, "not keeper"); paused = true; }
+    function unpause() external { require(msg.sender == owner, "not owner"); paused = false; }
 
     function request() external payable returns (uint256 id) {
         require(!paused, "paused");

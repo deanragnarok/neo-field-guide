@@ -9,9 +9,11 @@
 # the relay is stalled (concepts/bridge.md §1 box): don't send withdrawals, messages or Neo Oracle Gateway requests.
 # Equal nonces mean NOTHING IS WAITING, not that the relay works: if it stopped and nobody has sent since, every pair
 # is equal. Around a hard fork, stop sending expiring items (messages, Gateway requests) before the fork block and
-# resume only after something sent after it has crossed (a small native withdrawal waits, it doesn't expire).
+# resume by hand, in steps: a small native withdrawal crosses (it waits, it doesn't expire); then one message or one
+# Gateway request of your own completes (a crossed withdrawal doesn't show that messages are executed); then open up.
 # For a keeper that pauses Gateway requests: GATEWAY=1 checks only the two rows they use (native and message,
-# Neo X -> N3). Exit 1 or 2 -> pause; unpause only on exit 0 (and, after a fork, a crossed canary).
+# Neo X -> N3). Exit 1 or 2 -> pause. Exit 0 -> do NOTHING: the keeper never unpauses
+# (its key may only pause), or it would lift a pause set before a fork while nothing is being sent. A person unpauses.
 # Usage: bash scripts/check_bridge_relay.sh [testnet|mainnet]     (default testnet = Neo X T4 + N3 TestNet)
 #        WAIT=120 bash scripts/check_bridge_relay.sh               re-check once after 120 s if there is a gap
 # Exit: 0 nothing waiting, 2 a gap remains (after WAIT if set), 1 RPC error. Needs cast (Foundry) and python3.

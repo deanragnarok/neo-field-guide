@@ -40,11 +40,24 @@ contract RequestersTest is Test {
 
     function test_caller_pays_paused_refused() public {
         CallerPaysRequester c = new CallerPaysRequester(gw);
-        vm.prank(stranger); vm.expectRevert(bytes("not owner")); c.setPaused(true);
-        c.setPaused(true);                           // the nonce check saw N3 lagging
+        address keeper = address(0xCEE9);
+        vm.prank(stranger); vm.expectRevert(bytes("not owner")); c.setKeeper(stranger);
+        c.setKeeper(keeper);
+        vm.prank(stranger); vm.expectRevert(bytes("not keeper")); c.pause();
+        vm.prank(keeper); c.pause();                 // the nonce check saw N3 lagging
         vm.prank(stranger); vm.expectRevert(bytes("paused")); c.request{value: FEE}();
-        c.setPaused(false);
+        c.unpause();
         vm.prank(stranger); c.request{value: FEE}();
+    }
+
+    // The owner pauses before a hard fork. The keeper sees equal nonces ("nothing waiting") and can't lift it.
+    function test_keeper_cannot_lift_the_owners_pause() public {
+        CallerPaysRequester c = new CallerPaysRequester(gw);
+        address keeper = address(0xCEE9); c.setKeeper(keeper);
+        c.pause();
+        vm.prank(keeper); vm.expectRevert(bytes("not owner")); c.unpause();
+        vm.prank(keeper); vm.expectRevert(bytes("not owner")); c.setKeeper(stranger);
+        vm.prank(stranger); vm.expectRevert(bytes("paused")); c.request{value: FEE}();
     }
 
     // The deadline-in-the-read pattern alone: the loser leaves a bad answer unsettled and buys a new one.

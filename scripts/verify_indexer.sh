@@ -4,7 +4,8 @@
 #   2 N3, NeoGo privnet (WebSocket on): GAS transfers, a FAULTed tx that raised a Transfer before failing,
 #     follow mode driven by the WebSocket (`block_added`, polling only every 60 s), API, SIGKILL + transfers
 #     while down + restart (catch-up, no duplicates), the two read paths (getblocknotifications vs app logs)
-#     give identical rows, outflow alerts (--watch: total limit, distinct-senders limit, alert file, restart)
+#     give identical rows, outflow alerts (--watch: total limit, distinct-senders limit, alert file, restart,
+#     payout guard refusing while an alert is open or the indexer is dead)
 #   3 Neo X, Anvil (finalized = latest − 2 with --slots-in-an-epoch 1): ERC-20 from templates/neox-foundry-erc20,
 #     follow mode on eth_subscribe newHeads, only finalized blocks indexed, a node that refuses ranges > 5
 #     blocks (proxy) still yields every transfer, SIGKILL + restart, a reorg below the stored tip → the
@@ -12,7 +13,7 @@
 # Local chains only; Anvil's public unlocked dev accounts and NeoGo's public test wallet; no keys read or printed.
 # Logs, databases and API dumps go to the work folder ($OUT_DIR or a temp folder).
 # Needs: Node ≥ 22.13, neo-go + module source, Foundry (anvil/forge/cast), sqlite3, curl.
-# Ports: $NEOGO_RPC_PORT (30333; P2P = port − 10000), $ANVIL_PORT (8545), API 18801–18804, proxy 18810.
+# Ports: $NEOGO_RPC_PORT (30333; P2P = port − 10000), $ANVIL_PORT (8545), API 18801–18805, proxy 18810.
 # Usage: bash scripts/verify_indexer.sh [n3] [neox]   (default both)
 set -uo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -127,7 +128,11 @@ gasx $OWN $COM 8 w2 >/dev/null
 waitfor 10 '[ -e "$AF" ]' && check "watch A: +8 GAS → total over 10 GAS → alert file written, /alerts fire, stderr ALERT line ($(jget 'd["total"]' <"$AF") units, $(jget 'd["transfers"]' <"$AF") outflows incl. fee burns)" '[ "$(jget "d[\"kind\"]" <"$AF")" = fire ] && grep -q "ALERT fire" "$WORK/idx-watch-a.log" && [ "$(api 18803 /alerts | jget "d[-1][\"kind\"]")" = fire ]' "$(cat "$AF")" || fail "watch A: no alert after 11 GAS out"
 gasx $COM $OWN 1 w3 >/dev/null
 waitfor 10 '[ "$(api 18804 /alerts | jget "len(d)" 2>/dev/null)" = 1 ]' && check "watch B: committee sends too → 2 distinct watched senders → alert (senders $(api 18804 /alerts | jget 'd[0]["senders"]'))" '[ "$(api 18804 /alerts | jget "d[0][\"senders\"]")" = 2 ]' "$(api 18804 /alerts)" || fail "watch B: no senders alert ($(api 18804 /alerts))"
+rm -f "$AF"; gasx $OWN $COM 1 w4 >/dev/null
+waitfor 10 '[ -e "$AF" ]' && pass "watch A: alert file deleted while still over the limit, 1 more GAS out → file written again" || fail "watch A: file not rewritten during the drain"
+GUARD="$(node "$TPL/payout-guard.mjs" http://127.0.0.1:18803/status)"; check "payout guard during the alert: $GUARD" '[[ "$GUARD" == STOPPED*"alert open"* ]]' "$GUARD"
 kill -9 $WPA; wait $WPA 2>/dev/null; rm -f "$AF"
+GUARD="$(node "$TPL/payout-guard.mjs" http://127.0.0.1:18803/status)"; check "payout guard with the indexer killed and the alert file deleted: still stopped" '[[ "$GUARD" == STOPPED*unreachable* ]]' "$GUARD"
 "${IDX[@]}" "${WA[@]}" >"$WORK/idx-watch-a2.log" 2>&1 & WPA=$!; PIDS+=($WPA)
 waitfor 10 '[ -e "$AF" ]' && pass "watch A after SIGKILL + restart: window rebuilt from the DB, alert fired again ($(grep -o 'ALERT fire.*' "$WORK/idx-watch-a2.log" | head -1))" || fail "watch A: no alert after restart"
 kill $WPA $WPB 2>/dev/null; wait $WPA $WPB 2>/dev/null
@@ -179,6 +184,14 @@ NEWH=$(cast block "$TIP" -f hash --rpc-url "$AR"); OLDH=$(sqlite3 "$XDB" "select
 echo "    anvil_reorg 4: block $TIP hash ${OLDH:0:12}… → ${NEWH:0:12}…"
 "${IDX[@]}" --chain neox --rpc "$AR" --contract "$TOK" --from 0 --db "$XDB" --poll 2 >"$WORK/idx-x-3.log" 2>&1; RC=$?
 check "after a reorg below the stored tip the indexer stops (exit $RC): $(grep -o 'hash changed.*' "$WORK/idx-x-3.log" | head -1 | cut -c1-60)…" '[ "$RC" = 3 ] && [ "$OLDH" != "$NEWH" ]' "rc $RC"
+# outflow alert in a catch-up: a drain, then 300 quiet blocks, then the watcher starts (window 10 blocks)
+XF=$(cast block-number --rpc-url "$AR"); send $DEV2 60 $DEV1; send $DEV2 60 $DEV1; cast rpc anvil_mine 300 --rpc-url "$AR" >/dev/null
+"${IDX[@]}" --chain neox --rpc "$AR" --contract "$TOK" --from "$((XF + 1))" --db "$WORK/watch-x.db" --port 18805 --poll 1 --watch $DEV1 --alert-window 10 --alert-max-out 100 --alert-file "$WORK/alert-x.json" >"$WORK/idx-watch-x.log" 2>&1 & WPX=$!; PIDS+=($WPX)
+waitfor 15 '[ "$(api 18805 /status | jget "d[\"lag\"]" 2>/dev/null)" = 0 ]' || fail "watch X did not catch up"
+check "watch X: drain 300 blocks back, seen while catching up → alert file, still stopped after the window cleared" '[ -e "$WORK/alert-x.json" ] && [ "$(api 18805 /status | jget "(d[\"watch\"][\"firing\"], d[\"watch\"][\"stop\"])")" = "(False, True)" ]' "$(api 18805 /status)"
+rm -f "$WORK/alert-x.json"; send $DEV2 1 $DEV1; cast rpc anvil_mine 3 --rpc-url "$AR" >/dev/null
+waitfor 10 'node "$TPL/payout-guard.mjs" http://127.0.0.1:18805/status >"$WORK/guard-x.log"' && pass "a person deletes the file, window under the limit → payout guard: $(cat "$WORK/guard-x.log")" || fail "guard still blocks ($(cat "$WORK/guard-x.log"))"
+kill $WPX; wait $WPX 2>/dev/null
 fi
 
 echo

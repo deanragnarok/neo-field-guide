@@ -6,7 +6,7 @@
 #   GuardedReader (deadline per request, entry deleted when read after it, one settle per round): ignores the late
 #     answer, uses a retry + late original once, two in-time answers once, an in-time answer normally.
 #   HouseFundedRequester (anyone triggers, contract pays): a stranger drains it during a stall.
-#   CallerPaysRequester (exact msg.value, one open request per round, owner pause): no value, repeat and paused refused;
+#   CallerPaysRequester (exact msg.value, one open request per round, keeper pauses / owner unpauses): no value, repeat and paused refused;
 #     an answer nobody settled in time voids the round instead of allowing a second value (GuardedReader allows one).
 # Needs Foundry + git; offline after forge-std is fetched.
 set -uo pipefail

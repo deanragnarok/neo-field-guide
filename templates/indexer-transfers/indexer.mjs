@@ -6,8 +6,9 @@
 // WebSocket drops), --feed <name> (default <chain>:<contract>), --read auto|blocknotifications|applog (N3),
 // --chunk <blocks> (Neo X start range, default 2000), --concurrency <n> (N3 blocks fetched in parallel, default 8).
 // Outflow alert (accounts you hold keys for): --watch N…,N… and/or --watch-file <file>, --alert-window <blocks>,
-// --alert-max-out <token integer units> and/or --alert-max-senders <n>, --alert-file <path> (written on alert;
-// your payout code refuses to send while it exists; a person deletes it), --alert-url <webhook, POST JSON>.
+// --alert-max-out <token integer units> and/or --alert-max-senders <n>, --alert-file <path> (written on alert,
+// and again while more goes out; a person deletes it), --alert-url <webhook, POST JSON, retried>. Payout code asks
+// payout-guard.mjs before each send. --host <address> (default 127.0.0.1; the API has no login: private network only).
 // API: GET /status, GET /alerts, GET /transfers?address=…&limit=…&before=<cursor of the last row of the previous page>. CORS *.
 // Restarts resume from the cursor in the database; --from only applies to a new feed.
 import http from "node:http";
@@ -16,8 +17,8 @@ import { openDb } from "./db.mjs";
 import { rpcClient } from "./rpc.mjs";
 import { n3Source, n3HeadSignal, normHash } from "./n3.mjs";
 import { neoxSource, neoxHeadSignal } from "./neox.mjs";
-import { outflowWatch, parseWatchList } from "./watch.mjs";
-import { readFileSync, writeFileSync } from "node:fs";
+import { alertDelivery, outflowWatch, parseWatchList } from "./watch.mjs";
+import { readFileSync } from "node:fs";
 
 const { values: o } = parseArgs({ options: {
   chain: { type: "string" }, rpc: { type: "string" }, ws: { type: "string" }, contract: { type: "string" },
@@ -27,7 +28,7 @@ const { values: o } = parseArgs({ options: {
   concurrency: { type: "string", default: "8" },
   watch: { type: "string" }, "watch-file": { type: "string" }, "alert-window": { type: "string" },
   "alert-max-out": { type: "string" }, "alert-max-senders": { type: "string" },
-  "alert-file": { type: "string" }, "alert-url": { type: "string" },
+  "alert-file": { type: "string" }, "alert-url": { type: "string" }, host: { type: "string", default: "127.0.0.1" },
 } });
 if (!["n3", "neox"].includes(o.chain) || !o.rpc || !o.contract || o.from == null) {
   console.error("usage: node indexer.mjs --chain n3|neox --rpc <url> --contract <hash> --from <block> [--ws <url>] [--to <block>] [--db file] [--port n]");
@@ -43,7 +44,7 @@ if (store.next(feed) == null) store.commit(feed, Number(o.from) - 1, Number(o.fr
 const stopAt = o.to != null ? Number(o.to) : Infinity;
 
 // ---------- outflow alert ----------
-let watch = null; const alerts = [];
+let watch = null, delivery = null; const alerts = [];
 if (o.watch || o["watch-file"]) {
   const text = [o.watch ?? "", o["watch-file"] ? readFileSync(o["watch-file"], "utf8") : ""].join("\n");
   if (!o["alert-window"]) { console.error("--watch needs --alert-window <blocks> and --alert-max-out and/or --alert-max-senders"); process.exit(2); }
@@ -51,23 +52,19 @@ if (o.watch || o["watch-file"]) {
     watch = outflowWatch({ watched: parseWatchList(text, o.chain), window: Number(o["alert-window"]),
       maxOut: o["alert-max-out"] != null ? BigInt(o["alert-max-out"]) : null,
       maxSenders: o["alert-max-senders"] != null ? Number(o["alert-max-senders"]) : null });
+    delivery = alertDelivery({ file: o["alert-file"], url: o["alert-url"], onError: (m) => {
+      console.error(`${new Date().toISOString()} ALERT not delivered, will retry: ${m}`); S.errors++; S.lastError = m; } });
   } catch (e) { console.error(`--watch: ${e.message}`); process.exit(2); }
+  if (o.chain === "neox") console.error("note: --watch sees this ERC-20's transfers only. Native GAS leaving an account has no Transfer log and is NOT watched.");
 }
 const show = (s) => ({ ...s, total: String(s.total) });
-async function onWatch(transfers, head) {
-  const ev = watch?.add(transfers, head);
-  if (!ev) return;
-  const kind = ev.fire ? "fire" : "clear", s = show(ev.fire ?? ev.clear);
-  const rec = { kind, feed, at: new Date().toISOString(), ...s };
-  alerts.push(rec); if (alerts.length > 100) alerts.shift();
-  // stderr even with --quiet: an alert must never be silenced by a logging flag
-  console.error(`${rec.at} ALERT ${kind}: ${s.transfers} outflow(s) from ${s.senders} watched account(s), total ${s.total}, blocks ${s.fromBlock}–${s.head}`);
-  if (ev.fire && o["alert-file"]) writeFileSync(o["alert-file"], JSON.stringify(rec) + "\n");   // only a person removes it
-  if (o["alert-url"]) {
-    try {
-      const r = await fetch(o["alert-url"], { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(rec), signal: AbortSignal.timeout(10_000) });
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    } catch (e) { console.error(`${new Date().toISOString()} ALERT webhook failed: ${e.message}`); S.errors++; S.lastError = `alert webhook: ${e.message}`; }
+function onWatch(transfers, head) {
+  for (const { kind, state } of watch?.add(transfers, head) ?? []) {
+    const s = show(state), rec = { kind, feed, at: new Date().toISOString(), ...s };
+    alerts.push(rec); if (alerts.length > 100) alerts.shift();
+    // stderr even with --quiet: an alert must never be silenced by a logging flag
+    console.error(`${rec.at} ALERT ${kind}: ${s.transfers} outflow(s) from ${s.senders} watched account(s), total ${s.total}, blocks ${s.fromBlock}–${s.head}`);
+    delivery.send(rec);          // not awaited: a slow webhook must not hold up the indexer
   }
 }
 
@@ -99,14 +96,15 @@ async function catchUp() {
           if (prevSaved && prevSaved !== b.parent) throw new Error(`block ${num} parent ${b.parent} ≠ stored ${prevSaved}`);
           const added = store.commit(feed, num, num, b.transfers, b.hash);
           if (added) log(`n3 block ${num}: +${added} transfer(s) [${src.readPath}]`);
-          await onWatch(b.transfers, num);
+          onWatch(b.transfers, num);
         }
       } else {
         await checkContinuity();             // one eth_getBlockByNumber per range: did the stored tip change?
-        const r = await src.range(from, target);
+        // With --watch, commit at most one window per step, so a restart can re-check all of the last step.
+        const r = await src.range(from, watch ? Math.min(target, from + Number(o["alert-window"]) - 1) : target);
         const added = store.commit(feed, from, r.last, r.transfers, await src.blockHash(r.last));
         if (added || r.last - from > 100) log(`neox blocks ${from}–${r.last}: +${added} transfer(s) [chunk ${src.chunk}]`);
-        await onWatch(r.transfers, r.last);
+        onWatch(r.transfers, r.last);
       }
       S.lastCommit = new Date().toISOString();
     }
@@ -124,7 +122,8 @@ const server = o.port ? http.createServer((req, res) => {
   try {
     if (u.pathname === "/status") return send(200, { feed, chain: o.chain, contract, next: store.next(feed), head: S.head,
       lag: S.head == null ? null : Math.max(0, S.head - store.next(feed) + 1), transfers: store.count(feed), ...S,
-      watch: watch && { accounts: watch.watched.size, firing: watch.firing, ...show(watch.state(store.next(feed) - 1)) } });
+      watch: watch && { accounts: watch.watched.size, firing: watch.firing, stop: watch.firing || delivery.stopped,
+        undelivered: delivery.undelivered, ...show(watch.state(store.next(feed) - 1)) } });
     if (u.pathname === "/alerts") return send(200, alerts);
     if (u.pathname === "/transfers") {
       let address = u.searchParams.get("address") ?? undefined;
@@ -135,7 +134,7 @@ const server = o.port ? http.createServer((req, res) => {
     send(404, { error: "GET /status, /alerts or /transfers?address=&limit=&before=<cursor>" });
   } catch (e) { send(500, { error: e.message }); }
 }) : null;
-server?.listen(Number(o.port), "127.0.0.1", () => log(`api on http://127.0.0.1:${o.port} (/status, /transfers)`));
+server?.listen(Number(o.port), o.host, () => log(`api on http://${o.host}:${o.port} (/status, /transfers)`));
 
 // ---------- run ----------
 let stopSignal = null, timer = null;
@@ -147,7 +146,9 @@ await checkContinuity().catch((e) => { log(`error: ${e.message}`); shutdown(3); 
 if (watch) {   // after a restart, rebuild the window from what is already stored
   const top = store.next(feed) - 1;
   log(`watching ${watch.watched.size} account(s) for outflows over ${o["alert-window"]} block(s)`);
-  await onWatch(store.since(feed, top - Number(o["alert-window"]) + 1), top);
+  // Two windows back: a crash between storing a step (up to one window) and alerting on it is caught here.
+  onWatch(store.since(feed, top - 2 * Number(o["alert-window"]) + 1), top);
+  setInterval(() => delivery.tick(), 5000);   // retry what couldn't be delivered
 }
 await catchUp();
 if (o.ws) stopSignal = (o.chain === "n3" ? n3HeadSignal : neoxHeadSignal)(o.ws, () => catchUp(), log);

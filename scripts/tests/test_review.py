@@ -1026,6 +1026,12 @@ class Solidity(unittest.TestCase):
         self.assertEqual(via('function play() external { _mid(); } function _mid() internal { ask(""); }'), ["ORACLE-GW-HOUSE-PAYS"])
         self.assertEqual(via('function play() external onlyOwner { ask(""); }'), [])
         self.assertEqual(via('function play() external payable { require(msg.value == total); ask(""); }'), [])
+        # msg.value booked as the stake, or only checked against 0, doesn't pay for the request
+        self.assertEqual(via('function play() external payable { bets[msg.sender] += msg.value; ask(""); }'), ["ORACLE-GW-HOUSE-PAYS"])
+        self.assertEqual(via('function play() external payable { require(msg.value > 0); ask(""); }'), ["ORACLE-GW-HOUSE-PAYS"])
+        self.assertEqual(via('function play() external payable { require(0 < msg.value); ask(""); }'), ["ORACLE-GW-HOUSE-PAYS"])
+        self.assertEqual(via('function play() external payable { uint256 v = msg.value; if (v != total) revert(); ask(""); }'), [])
+        self.assertEqual(via('function play() external payable { require(total <= msg.value); ask(""); }'), [])
 
     def test_oracle_gateway_caller_query_g197(self):
         def q(sig, guard=""):
