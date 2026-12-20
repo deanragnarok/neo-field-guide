@@ -5,6 +5,7 @@ import { decodeTransfer, scriptHashBytesToAddress, normHash } from "../n3.mjs";
 import { decodeTransferLog, neoxSource, TRANSFER_TOPIC } from "../neox.mjs";
 import { RpcError } from "../rpc.mjs";
 import { openDb } from "../db.mjs";
+import { neoxNativeSource } from "../neox-native.mjs";
 import { alertDelivery, outflowWatch, parseWatchList } from "../watch.mjs";
 import { payoutsBlocked } from "../payout-guard.mjs";
 import http from "node:http";
@@ -170,4 +171,38 @@ test("Payout guard fails closed: alert, dead, stale, behind, not watching", asyn
   srv.closeAllConnections(); srv.close();
   assert.match(await payoutsBlocked([url]), /unreachable/);
   assert.match(await payoutsBlocked([]), /no watcher/);
+});
+
+test("Neo X native GAS: own txs, failed tx fee, outflow with no tx, hidden by a deposit, pruned state, crash", async () => {
+  const A = "0x" + "a1".repeat(20), C = "0x" + "c2".repeat(20), X = "0x" + "99".repeat(20), hx = (n) => "0x" + BigInt(n).toString(16);
+  const bal = { 0: { [A]: 1000n, [C]: 500n } }, blocks = { 0: [] }; let top = 0, prunedBelow = 0, boom = null;
+  const mine = (txs, after) => { top++; blocks[top] = txs.map((t, i) => ({ hash: `0xt${top}_${i}`, ok: true, value: 0n, ...t })); bal[top] = { ...bal[top - 1], ...after }; };
+  const call = async (m, [p, q]) => {
+    if (m === "eth_getBlockByNumber") { const n = p === "finalized" ? top : Number(p);
+      return { number: hx(n), hash: `0xh${n}`, parentHash: `0xh${n - 1}`, timestamp: hx(n), transactions: blocks[n].map((t) => ({ ...t, value: hx(t.value) })) }; }
+    if (m === "eth_getTransactionReceipt") { const t = Object.values(blocks).flat().find((x) => x.hash === p); return { status: t.ok ? "0x1" : "0x0", gasUsed: "0x5", effectiveGasPrice: "0x2" }; }
+    if (m === "eth_getBalance") { if (boom) throw boom; if (Number(q) < prunedBelow) throw new RpcError(m, { message: "missing trie node abc" }); return hx(bal[Number(q)][p]); }
+  };
+  const db = openDb(":memory:"), src = neoxNativeSource({ call, watched: [A, C], loadBalances: () => db.balances("f"), step: 200 });
+  const step = async () => { const from = db.next("f") ?? 0, r = await src.range(from, await src.head()); db.commit("f", from, r.last, r.transfers, `0xh${r.last}`, r.balances); return r.transfers.map((t) => [t.block, t.from, t.to, t.amount]); };
+  assert.deepEqual(await step(), [], "first read only sets the balances");
+  mine([{ from: A.toUpperCase().replace("0X", "0x"), to: X, value: 100n }], { [A]: 890n });
+  assert.deepEqual(await step(), [[1, A, X, 100n], [1, A, null, 10n]], "value + fee; checksummed address matched");
+  mine([{ from: A, to: X, value: 700n, ok: false }], { [A]: 880n });
+  assert.deepEqual(await step(), [[2, A, null, 10n]], "failed tx: fee only");
+  mine([{ from: X, to: C }], { [C]: 200n });
+  assert.deepEqual(await step(), [[3, C, null, 300n]], "a contract paid out: seen by the balance");
+  mine([{ from: X, to: C, value: 50n }, { from: X, to: C }], { [C]: 200n });
+  assert.deepEqual(await step(), [[4, X, C, 50n], [4, C, null, 50n]], "a deposit in the same block doesn't hide it");
+  mine([], { [A]: 1880n }); assert.deepEqual(await step(), [], "GAS received inside a call: no row, no alert");
+  // catching up on a node that dropped the old state: the missing outflow is found at the first block it still has
+  mine([{ from: X, to: C }], { [C]: 120n }); for (let i = 0; i < 400; i++) mine([], {});
+  prunedBelow = top - 127;
+  assert.deepEqual(await step(), [], "state gone at the end of the first range");
+  assert.deepEqual(await step(), [[top - 1, C, null, 80n]]); assert.deepEqual(await step(), []);
+  // near the head a missing balance is an error, never a skipped check; nothing is stored, so a retry sees it all
+  mine([{ from: X, to: C }], { [C]: 20n }); prunedBelow = top + 1;
+  await assert.rejects(step(), /missing trie node/); prunedBelow = 0;
+  boom = new RpcError("eth_getBalance", { message: "header not found" }); await assert.rejects(step(), /header not found/); boom = null;
+  assert.deepEqual(await step(), [[top, C, null, 100n]]);
 });

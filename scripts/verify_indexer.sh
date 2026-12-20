@@ -9,11 +9,12 @@
 #   3 Neo X, Anvil (finalized = latest − 2 with --slots-in-an-epoch 1): ERC-20 from templates/neox-foundry-erc20,
 #     follow mode on eth_subscribe newHeads, only finalized blocks indexed, a node that refuses ranges > 5
 #     blocks (proxy) still yields every transfer, SIGKILL + restart, a reorg below the stored tip → the
-#     indexer stops (exit 3) instead of mixing chains
+#     indexer stops (exit 3) instead of mixing chains; native GAS of watched accounts (--contract native): own
+#     transfers, a contract paying out with no tx of its own, the same while the indexer is down
 # Local chains only; Anvil's public unlocked dev accounts and NeoGo's public test wallet; no keys read or printed.
 # Logs, databases and API dumps go to the work folder ($OUT_DIR or a temp folder).
 # Needs: Node ≥ 22.13, neo-go + module source, Foundry (anvil/forge/cast), sqlite3, curl.
-# Ports: $NEOGO_RPC_PORT (30333; P2P = port − 10000), $ANVIL_PORT (8545), API 18801–18805, proxy 18810.
+# Ports: $NEOGO_RPC_PORT (30333; P2P = port − 10000), $ANVIL_PORT (8545), API 18801–18806, proxy 18810.
 # Usage: bash scripts/verify_indexer.sh [n3] [neox]   (default both)
 set -uo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -29,7 +30,7 @@ check() { if eval "$2"; then pass "$1"; else fail "$1 ($3)"; fi; }
 cleanup() { for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null; done; wait 2>/dev/null; }
 trap cleanup EXIT
 api() { curl -s -m 5 "http://127.0.0.1:$1$2"; }
-jget() { python3 -c "import json,sys;d=json.load(sys.stdin);print(eval(sys.argv[1]))" "$1"; }
+jget() { python3 -c "import json,sys;d=json.load(sys.stdin);print(eval(sys.argv[1]))" "$@"; }
 waitfor() {  # seconds, condition
   local t0=$SECONDS; while (( SECONDS - t0 < $1 )); do eval "$2" && return 0; sleep 0.25; done; return 1; }
 IDX=(node "$TPL/indexer.mjs")
@@ -192,6 +193,31 @@ check "watch X: drain 300 blocks back, seen while catching up → alert file, st
 rm -f "$WORK/alert-x.json"; send $DEV2 1 $DEV1; cast rpc anvil_mine 3 --rpc-url "$AR" >/dev/null
 waitfor 10 'node "$TPL/payout-guard.mjs" http://127.0.0.1:18805/status >"$WORK/guard-x.log"' && pass "a person deletes the file, window under the limit → payout guard: $(cat "$WORK/guard-x.log")" || fail "guard still blocks ($(cat "$WORK/guard-x.log"))"
 kill $WPX; wait $WPX 2>/dev/null
+# native GAS (--contract native): an account's own transfers, and a contract paying out (no tx of its own, no log)
+cat >"$WORK/erc20/src/Payer.sol" <<'SOL'
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.24;
+contract Payer { receive() external payable {} function pay(address payable to, uint256 v) external { (bool ok,) = to.call{value: v}(""); require(ok); } }
+SOL
+( cd "$WORK/erc20" && forge create src/Payer.sol:Payer --rpc-url "$AR" --unlocked --from $DEV0 --broadcast ) >"$WORK/deploy-payer.log" 2>&1
+PAYER="$(grep -Eo 'Deployed to: 0x[0-9a-fA-F]{40}' "$WORK/deploy-payer.log" | awk '{print $3}')"
+gas() { cast send "$@" --rpc-url "$AR" --unlocked >>"$WORK/native-send.log" 2>&1; }   # cast send args
+gas "$PAYER" --value 10ether --from $DEV0; cast rpc anvil_mine 3 --rpc-url "$AR" >/dev/null
+NF=$(cast block finalized -f number --rpc-url "$AR"); NAF="$WORK/alert-native.json"
+NAT=(--chain neox --rpc "$AR" --contract native --from "$NF" --db "$WORK/native.db" --port 18806 --poll 1 --watch "$DEV1,$PAYER" --alert-window 1000 --alert-max-out 5000000000000000000 --alert-file "$NAF")
+"${IDX[@]}" --chain neox --rpc "$AR" --contract native --from 0 --db "$WORK/native-x.db" >"$WORK/idx-native-x.log" 2>&1; RC=$?; check "--contract native without --watch is refused" '[ $RC = 2 ] && grep -q "needs --watch" "$WORK/idx-native-x.log"' "$(cat "$WORK/idx-native-x.log")"
+"${IDX[@]}" "${NAT[@]}" >"$WORK/idx-native-1.log" 2>&1 & WPN=$!; PIDS+=($WPN)
+nlag0() { [ "$(api 18806 /status | jget 'd["lag"]==0 and d["next"]>int(sys.argv[2])' "$1" 2>/dev/null)" = True ]; }
+waitfor 10 'nlag0 0' || fail "native feed did not catch up"
+gas $DEV2 --value 2ether --from $DEV1; N1=$(cast block-number --rpc-url "$AR"); cast rpc anvil_mine 2 --rpc-url "$AR" >/dev/null; waitfor 10 "nlag0 $N1"
+check "native: 2 GAS sent by a watched account → value and fee rows, no alert (limit 5)" '[ ! -e "$NAF" ] && [ "$(sqlite3 "$WORK/native.db" "select idx, amount=\"2000000000000000000\" from transfers order by idx" | tr "\n" " ")" = "0|1 1|0 " ]' "$(sqlite3 "$WORK/native.db" 'select * from transfers')"
+gas "$PAYER" 'pay(address,uint256)' $DEV2 4000000000000000000 --from $DEV0; cast rpc anvil_mine 2 --rpc-url "$AR" >/dev/null
+waitfor 10 '[ -e "$NAF" ]' && check "native: a watched contract pays out 4 GAS in someone else's tx → seen by its balance → alert ($(jget 'd["total"]+" wei, "+str(d["senders"])+" accounts"' <"$NAF"))" '[ "$(sqlite3 "$WORK/native.db" "select amount from transfers where tx like \"%:balance:%\"")" = 4000000000000000000 ]' "$(sqlite3 "$WORK/native.db" 'select * from transfers')" || fail "native: contract payout not seen"
+kill -9 $WPN; wait $WPN 2>/dev/null; rm -f "$NAF"
+gas "$PAYER" 'pay(address,uint256)' $DEV2 3000000000000000000 --from $DEV0; cast rpc anvil_mine 5 --rpc-url "$AR" >/dev/null
+"${IDX[@]}" "${NAT[@]}" >"$WORK/idx-native-2.log" 2>&1 & WPN=$!; PIDS+=($WPN)
+waitfor 10 '[ "$(sqlite3 "$WORK/native.db" "select count(*) from transfers where tx like \"%:balance:%\" and amount=\"3000000000000000000\"")" = 1 ]' && check "native: SIGKILL, 3 GAS paid out while down, restart → found from the stored balance, alert file back" '[ -e "$NAF" ]' "no file" || fail "native: payout while down not seen"
+kill $WPN; wait $WPN 2>/dev/null
 fi
 
 echo

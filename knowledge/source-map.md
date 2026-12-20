@@ -15,7 +15,7 @@ Layer 1 of the Neo knowledge base: where everything lives and what state it's in
 | [neo-project/neo-vm](https://github.com/neo-project/neo-vm) | NeoVM | **v3.11.3** (2026-11-25: compare scripts and pointers by script hash, #621; v3.11.0–v3.11.2 all 2026-11-17; master `VersionPrefix` 3.11.4). Checked 2026-11-30, git tags | 2026-11-27 | Active |
 | [neo-project/proposals](https://github.com/neo-project/proposals) | NEP standards | n/a | 2026-05-21 | Slow |
 | [neo-project/neo-modules](https://github.com/neo-project/neo-modules) | Old plugins repo | v3.7.5 | 2024-06-12 | **Stale: plugins moved into neo-node** |
-| [r3e-network/neo-rs](https://github.com/r3e-network/neo-rs) | Neo N3 full node in Rust (third-party, R3E Network) | **v0.25.0** (2026-12-13): claims Neo N3 v3.11.3 protocol and state parity (native contracts, NeoVM opcodes, syscalls, P2P) against MainNet goldens (from the release notes, not run here) | 2026-12-13 | Active; not used by any recipe. Use neo-cli or NeoGo for nodes the KB documents |
+| [r3e-network/neo-rs](https://github.com/r3e-network/neo-rs) | Neo N3 full node in Rust (third-party, R3E Network) | **v0.26.0** (2026-12-16, source only): 121 security fixes rated up to Critical and five results corrected to match the C# node 3.11.3 (one is `StdLib.strLen` before Huyao), so run nothing older; claims Neo N3 v3.11.3 parity (from Neo News Today 2026-12-18, not run here) | 2026-12-21 | Active; not used by any recipe. Use neo-cli or NeoGo for nodes the KB documents |
 
 Default branch on the core repos is `master-n3`, not `master`.
 

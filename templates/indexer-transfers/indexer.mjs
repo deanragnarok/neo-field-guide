@@ -2,6 +2,8 @@
 // Token transfer indexer for Neo N3 (NEP-17) and Neo X (ERC-20): SQLite + a small JSON API.
 //   node indexer.mjs --chain n3   --rpc <url> [--ws <url>] --contract 0x… --from <block> [--db transfers.db] [--port 8080]
 //   node indexer.mjs --chain neox --rpc <url> [--ws <url>] --contract 0x… --from <block> [...]
+//   node indexer.mjs --chain neox --rpc <url> --contract native --watch 0x…,0x… --alert-window … --from <block>
+//     native GAS of the watched accounts only (neox-native.mjs); the other forms index every transfer of one token
 // Options: --to <block> (stop there; backfill only), --poll <seconds> (default 5; also the fallback when the
 // WebSocket drops), --feed <name> (default <chain>:<contract>), --read auto|blocknotifications|applog (N3),
 // --chunk <blocks> (Neo X start range, default 2000), --concurrency <n> (N3 blocks fetched in parallel, default 8).
@@ -17,6 +19,7 @@ import { openDb } from "./db.mjs";
 import { rpcClient } from "./rpc.mjs";
 import { n3Source, n3HeadSignal, normHash } from "./n3.mjs";
 import { neoxSource, neoxHeadSignal } from "./neox.mjs";
+import { neoxNativeSource } from "./neox-native.mjs";
 import { alertDelivery, outflowWatch, parseWatchList } from "./watch.mjs";
 import { readFileSync } from "node:fs";
 
@@ -38,8 +41,10 @@ const log = (m) => { if (!o.quiet) console.log(`${new Date().toISOString()} ${m}
 const call = rpcClient(o.rpc);
 const contract = o.chain === "n3" ? normHash(o.contract) : o.contract.toLowerCase();
 const feed = o.feed ?? `${o.chain}:${contract}`;
-const src = o.chain === "n3" ? n3Source({ call, contract, mode: o.read }) : neoxSource({ call, contract, chunk: Number(o.chunk), log });
+const native = o.chain === "neox" && contract === "native";
+if (native && !(o.watch || o["watch-file"])) { console.error("--contract native needs --watch or --watch-file: it follows the watched accounts' native GAS"); process.exit(2); }
 const store = openDb(o.db);
+let src = null;      // set below, once the watch list is read
 if (store.next(feed) == null) store.commit(feed, Number(o.from) - 1, Number(o.from) - 1, [], null);
 const stopAt = o.to != null ? Number(o.to) : Infinity;
 
@@ -55,8 +60,11 @@ if (o.watch || o["watch-file"]) {
     delivery = alertDelivery({ file: o["alert-file"], url: o["alert-url"], onError: (m) => {
       console.error(`${new Date().toISOString()} ALERT not delivered, will retry: ${m}`); S.errors++; S.lastError = m; } });
   } catch (e) { console.error(`--watch: ${e.message}`); process.exit(2); }
-  if (o.chain === "neox") console.error("note: --watch sees this ERC-20's transfers only. Native GAS leaving an account has no Transfer log and is NOT watched.");
+  if (o.chain === "neox" && !native) console.error("note: this feed sees one ERC-20 only. Native GAS leaving an account has no Transfer log: run a second feed with --contract native.");
 }
+src = o.chain === "n3" ? n3Source({ call, contract, mode: o.read })
+  : native ? neoxNativeSource({ call, watched: watch.watched, loadBalances: () => store.balances(feed), concurrency: Number(o.concurrency), log })
+  : neoxSource({ call, contract, chunk: Number(o.chunk), log });
 const show = (s) => ({ ...s, total: String(s.total) });
 function onWatch(transfers, head) {
   for (const { kind, state } of watch?.add(transfers, head) ?? []) {
@@ -102,7 +110,7 @@ async function catchUp() {
         await checkContinuity();             // one eth_getBlockByNumber per range: did the stored tip change?
         // With --watch, commit at most one window per step, so a restart can re-check all of the last step.
         const r = await src.range(from, watch ? Math.min(target, from + Number(o["alert-window"]) - 1) : target);
-        const added = store.commit(feed, from, r.last, r.transfers, await src.blockHash(r.last));
+        const added = store.commit(feed, from, r.last, r.transfers, await src.blockHash(r.last), r.balances);
         if (added || r.last - from > 100) log(`neox blocks ${from}–${r.last}: +${added} transfer(s) [chunk ${src.chunk}]`);
         onWatch(r.transfers, r.last);
       }
@@ -123,7 +131,7 @@ const server = o.port ? http.createServer((req, res) => {
     if (u.pathname === "/status") return send(200, { feed, chain: o.chain, contract, next: store.next(feed), head: S.head,
       lag: S.head == null ? null : Math.max(0, S.head - store.next(feed) + 1), transfers: store.count(feed), ...S,
       watch: watch && { accounts: watch.watched.size, firing: watch.firing, stop: watch.firing || delivery.stopped,
-        undelivered: delivery.undelivered, ...show(watch.state(store.next(feed) - 1)) } });
+        undelivered: delivery.undelivered, ...(native && { balancesCheckedAt: src.balancesCheckedAt }), ...show(watch.state(store.next(feed) - 1)) } });
     if (u.pathname === "/alerts") return send(200, alerts);
     if (u.pathname === "/transfers") {
       let address = u.searchParams.get("address") ?? undefined;

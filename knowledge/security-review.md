@@ -324,6 +324,7 @@ Severity used here:
 - **Look for:**
   - Indexers and pages that take notifications from FAULTed transactions.
   - Confirmations based on a single node.
+  - **After a hardfork, results taken from a node that wasn't upgraded** (MainNet Huyao: block 15,990,000, ≈ 2026-12-24). It has the right block hashes but can report `FAULT` for a payment that succeeded, and wrong balances (G207). Check that `getversion` lists the fork for every node in a failover list.
   - **Payment scripts that treat an RPC error after sending as "failed" and pay again**, or that retry by building a new transaction.
   - Lists read through RPC iterator sessions only (`traverseiterator`): most public nodes have sessions off and return the first 100 items, so holders, owned tokens or candidates past 100 silently disappear.
   - NFT or name metadata (`properties`, `tokenURI`, NNS records) shown with `innerHTML`, or its `image` loaded whatever its scheme: whoever mints or registers writes that text. Set text with `textContent` and load pictures only from `https:` (or `neofs:` through your own gateway choice).
@@ -527,12 +528,12 @@ The three Neo X templates pass the automated checks and have only owner powers t
   - Nothing watching outgoing transfers from those accounts. Monitoring the contract's events (§9) doesn't see a drain of plain accounts.
   - Old or shared credentials still valid on that server (SSH keys, cloud or CI tokens, a former admin's access), and keys stored in plain files the login can read.
   - A watcher that fails open: on the same server as the payout code (whoever takes the server can stop it, delete the stop file or edit the watch list), or payout code that reads "no alert" when the watcher is dead, stuck or behind.
-  - Assets nobody watches. One feed covers one NEP-17 or ERC-20 token. On Neo X it does **not** see native GAS, which leaves without a `Transfer` log, and no feed covers NFTs (NEP-11, ERC-721).
+  - Assets nobody watches. One feed covers one NEP-17 or ERC-20 token. On Neo X an ERC-20 feed doesn't see native GAS, which leaves without a `Transfer` log: it needs its own feed (`--contract native`). No feed covers NFTs (NEP-11, ERC-721).
   - More value in the hot accounts than the service needs for a day of withdrawals.
 - **Why:** in the GasBot incident on N3 MainNet (a custodial chat tipping bot; Neo News Today, 2026-12-17), older access credentials to the server were used to send funds out of 504 user accounts in 16 minutes on 2026-11-21 (568.68 GAS and 2.51 bNEO, plus about 2 GAS in network fees taken from the same balances). Nobody noticed for 19 days, until a user reported missing funds. The operator says no flaw in its code or in Neo was involved, so a code review alone wouldn't have caught it.
 - **Fix:**
   - Watch every account the service holds keys for and alert on unusual outflows: `templates/indexer-transfers` with `--watch` (total out and number of distinct accounts sending within a block window). A drain across many small accounts trips the "distinct senders" limit when the total looks small.
-  - List every asset the accounts hold and what watches it. For native GAS on Neo X, compare each account's `eth_getBalance` over time with the payouts you meant to send (the template doesn't do this).
+  - List every asset the accounts hold and what watches it. For native GAS on Neo X run the template with `--contract native`: it counts each account's own transactions (value and fee) and compares its balance with what they add up to, so a payout by a watched contract or a delegated account (EIP-7702) is seen too.
   - Run the watcher on a **separate host** with its own credentials and RPC node, sending alerts to a channel the payout host can't silence (`--alert-url`). Have something else raise an alarm when its `/status` stops answering, `lag` grows or `lastCommit` stands still.
   - Make the payout path ask before every send and refuse on an open alert **and** on a missing, stale or lagging watcher (`payout-guard.mjs` in the template); a person clears the alert. This stops your own payout code only. Someone who holds the keys signs without it, so the alert has to reach a person.
   - Keep most of the value in keys that aren't on the server (cold or multisig; an N3 multisig transfer signed by several wallets is shown in `concepts/governance.md` §2), and top the hot accounts up to a daily limit.
@@ -559,7 +560,7 @@ The three Neo X templates pass the automated checks and have only owner powers t
 
 ## 10. Sources (checked 2026-12-10)
 - **This knowledge base:**
-  - Gotchas G6, G7, G12, G18, G19, G21, G30, G33, G37, G41, G42, G43, G44, G55, G66, G71, G72, G73, G74, G77, G83, G90, G103, G108, G111, G112, G113, G115, G122, G123, G125, G126, G127, G128, G129, G132, G136, G141, G142, G143, G145, G146, G147, G151, G158, G159, G165, G167, G169, G170, G171, G172, G173, G175, G176, G177, G178, G180, G181, G182, G183, G184, G185, G186, G187, G189, G192, G193, G197, G198
+  - Gotchas G6, G7, G12, G18, G19, G21, G30, G33, G37, G41, G42, G43, G44, G55, G66, G71, G72, G73, G74, G77, G83, G90, G103, G108, G111, G112, G113, G115, G122, G123, G125, G126, G127, G128, G129, G132, G136, G141, G142, G143, G145, G146, G147, G151, G158, G159, G165, G167, G169, G170, G171, G172, G173, G175, G176, G177, G178, G180, G181, G182, G183, G184, G185, G186, G187, G189, G192, G193, G197, G198, G207
   - `token-standards.md` §7.
   - `csharp-contracts.md` §8.
 - **devpack v3.11.3** (`neo-project/neo-devpack-dotnet` tag `v3.11.3`, commit `9cc6a85`; the fixes on `master-n3` were checked at `df72862d` on 2026-12-09 and `ad3100b1` on 2026-12-10, G158/G159):

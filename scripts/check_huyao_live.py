@@ -13,8 +13,10 @@ import json, sys, urllib.request
 
 NETS = {
     "testnet": ["https://testnet1.neo.coz.io:443", "http://seed1t5.neo.org:20332"],
-    "mainnet": ["https://mainnet1.neo.coz.io:443", "http://seed1.neo.org:10332"],
+    "mainnet": ["https://mainnet1.neo.coz.io:443", "https://mainnet2.neo.coz.io:443", "https://rpc10.n3.nspcc.ru:10331",
+                "https://n3seed1.ngd.network:10332", "https://n3seed2.ngd.network:10332"] + [f"http://seed{i}.neo.org:10332" for i in range(1, 6)],
 }
+HUYAO = {860833102: 15_990_000, 894710606: 21_560_000}
 NEO = "0xef4073a0f2b305a38ec4050e4d3d28bc40ea63f5"
 GAS = "0xd2a4cff31913016155e38e474a2c06d08be276cf"
 STD = "0xacce6fd80d44e1796aa0c2c625e9e4e0ce39efc0"
@@ -46,5 +48,8 @@ for u in urls:
         for name, c, m, p in CALLS:
             r = rpc(u, "invokefunction", [c, m, p]); out.append(f"{name}={r['gasconsumed']}/{stack0(r)}")
         print(f"{u} {v['useragent']} height {h} Huyao={hf.get('Huyao', 'not listed')} pico={pico} " + " ".join(out))
+        at = HUYAO.get(v["protocol"]["network"])
+        if at and "Huyao" not in hf:
+            print(f"  NOT UPGRADED: " + (f"past block {at}, its results are wrong, don't use it (G207)" if h >= at else f"wrong results from block {at} ({at - h} blocks to go), G207"))
     except Exception as e:
         print(f"{u} ERROR {e}")
