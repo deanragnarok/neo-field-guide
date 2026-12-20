@@ -22,7 +22,7 @@ async function pool(items, n, fn) {
 
 /** @param {{ call: Function, watched: Iterable<string>, loadBalances: () => Map<string, bigint>, concurrency?: number, step?: number }} cfg */
 export function neoxNativeSource({ call, watched, loadBalances, concurrency = 8, step = 32, log = () => {} }) {
-  const accounts = [...watched], set = new Set(accounts);
+  const set = watched instanceof Set ? watched : new Set(watched);      // the caller may change it between ranges
   let head = null, checkedAt = null;
   return {
     chain: "neox",
@@ -34,7 +34,7 @@ export function neoxNativeSource({ call, watched, loadBalances, concurrency = 8,
     async blockHash(n) { return (await call("eth_getBlockByNumber", [hex(n), false])).hash; },
     /** Rows in [from, to] (may stop earlier: returns the last block read) and the balances to store with them. */
     async range(from, to) {
-      const end = Math.min(to, from + step - 1), rows = [];
+      const end = Math.min(to, from + step - 1), rows = [], accounts = [...set];
       const blocks = await pool(Array.from({ length: end - from + 1 }, (_, i) => from + i), concurrency, (n) => call("eth_getBlockByNumber", [hex(n), true]));
       const mine = [];
       for (const [i, b] of blocks.entries()) {
@@ -43,7 +43,8 @@ export function neoxNativeSource({ call, watched, loadBalances, concurrency = 8,
         for (const t of b.transactions) if (set.has(low(t.from)) || set.has(low(t.to))) mine.push({ t, block: from + i, time: Number(b.timestamp) });
       }
       const receipts = await pool(mine, concurrency, ({ t }) => call("eth_getTransactionReceipt", [t.hash]));
-      const expected = loadBalances();                 // what each account should hold; empty for a new account
+      const expected = loadBalances();                 // what each account should hold; none for a new account
+      for (const a of [...expected.keys()]) if (!set.has(a)) expected.delete(a);   // no longer watched
       const move = (a, d) => { if (expected.has(a)) expected.set(a, expected.get(a) + d); };
       for (const [i, { t, block, time }] of mine.entries()) {
         const r = receipts[i]; if (!r) throw new Error(`no receipt for ${t.hash}`);

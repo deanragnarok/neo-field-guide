@@ -45,6 +45,13 @@ export function outflowWatch({ watched, window, maxOut = null, maxSenders = null
       if (repeat) out.push(repeat);
       return out;
     },
+    /** Replace the watched accounts (the list changed while running). Returns the addresses that are new. */
+    setWatched(list) {
+      const next = new Set(list); if (next.size === 0) throw new Error("no watched accounts");
+      const added = [...next].filter((a) => !set.has(a));
+      set.clear(); for (const a of next) set.add(a);
+      return added;
+    },
     state,
     get firing() { return firing; },
   };

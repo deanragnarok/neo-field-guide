@@ -10,7 +10,7 @@
 #   "Outcome unknown" when no node shows the app log (G181), through two RPC proxies served by the test.
 # Local chain only; no keys created or printed. Screenshots and logs go to the work folder (or $OUT_DIR).
 # Needs: .NET SDK (DOTNET_ROLL_FORWARD=Major on 11, G24), neo-go CLI + module source, Node ≥ 20 + npm, free
-# ports $NEOGO_RPC_PORT (default 30333; P2P = port − 10000) and $PRICE_PORT (default 18766).
+# ports $NEOGO_RPC_PORT (default 30333; P2P = port − 10000), $PROM_PORT (20901, metrics) and $PRICE_PORT (default 18766).
 # Usage: bash scripts/verify_oracle_page.sh
 set -uo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -63,7 +63,7 @@ cp "$MOD/.docker/wallets/wallet1_solo.json" "$MOD/.docker/wallets/wallet1.json" 
 printf 'Path: "%s/wallet1_solo.json"\nPassword: "one"\n' "$WORK" > "$WORK/wc.yml"
 sed -e "s#/chains/single#$WORK/chain#" -e "s#/wallet1_solo.json#$WORK/wallet1_solo.json#" -e "s#/wallet1.json#$WORK/wallet1.json#" \
     -e 's#node_single:#127.0.0.1:#g' -e 's#Type: "leveldb"#Type: "inmemory"#' \
-    -e "s#- \":30333\"#- \"127.0.0.1:$PORT\"#" -e "s#127.0.0.1:30333#127.0.0.1:$PORT#" -e "s#- \":20333\" #- \"127.0.0.1:$P2P\" #" -e 's#- ":20001"#- "127.0.0.1:20901"#' \
+    -e "s#- \":30333\"#- \"127.0.0.1:$PORT\"#" -e "s#127.0.0.1:30333#127.0.0.1:$PORT#" -e "s#- \":20333\" #- \"127.0.0.1:$P2P\" #" -e "s#- \":20001\"#- \"127.0.0.1:${PROM_PORT:-20901}\"#" \
     -e "s#EnableCORSWorkaround: false#EnableCORSWorkaround: true#" \
     "$MOD/config/protocol.privnet.docker.single.yml" \
 | awk '/^  Oracle:/{o=1} o&&/Enabled: false/{sub("false","true"); print; print "    AllowPrivateHost: true"; o=0; next} {print}' > "$WORK/cfg.yml"

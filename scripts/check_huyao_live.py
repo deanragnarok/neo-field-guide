@@ -7,6 +7,9 @@ and Neo 3.10.2 alike): NEO.totalSupply 65570, GAS.symbol 32802, strLen("e\\u0301
 result 2 on NeoGo and 1 on C# (G98). Huyao heights: TestNet 21,560,000, MainNet 15,990,000.
 After Huyao (TestNet, 2026-12-04, every node incl. NeoGo 0.124.0): NEO.totalSupply 36114, GAS.symbol 3346,
 strLen 3607 with result 2 everywhere; pico factor unchanged (10000). getversion lists the *configured* height.
+After the fork a node can list Huyao and still be wrong (upgraded late, not resynced): the state roots of all nodes
+are compared at one height with the first node in the list that knows the fork (G207). Exit 2 if a node is flagged
+past the fork.
 Usage: python3 scripts/check_huyao_live.py [testnet|mainnet|<rpc url> ...]   (default: testnet)
 """
 import json, sys, urllib.request
@@ -39,6 +42,7 @@ def stack0(r):
 urls = []
 for a in (sys.argv[1:] or ["testnet"]):
     urls += NETS.get(a, [a])
+info, bad = [], False
 for u in urls:
     try:
         v = rpc(u, "getversion", []); h = rpc(u, "getblockcount", []) - 1
@@ -48,8 +52,21 @@ for u in urls:
         for name, c, m, p in CALLS:
             r = rpc(u, "invokefunction", [c, m, p]); out.append(f"{name}={r['gasconsumed']}/{stack0(r)}")
         print(f"{u} {v['useragent']} height {h} Huyao={hf.get('Huyao', 'not listed')} pico={pico} " + " ".join(out))
-        at = HUYAO.get(v["protocol"]["network"])
+        net = v["protocol"]["network"]; at = HUYAO.get(net); info.append((net, u, h, "Huyao" in hf))
         if at and "Huyao" not in hf:
+            bad = bad or h >= at
             print(f"  NOT UPGRADED: " + (f"past block {at}, its results are wrong, don't use it (G207)" if h >= at else f"wrong results from block {at} ({at - h} blocks to go), G207"))
     except Exception as e:
         print(f"{u} ERROR {e}")
+for net in sorted({i[0] for i in info}):
+    group = sorted((i for i in info if i[0] == net), key=lambda i: not i[3])     # nodes that know the fork first
+    at = min(i[2] for i in group) - 3; roots = {}
+    for _, u, _, _ in group:
+        try: roots[u] = rpc(u, "getstateroot", [at])["roothash"]
+        except Exception as e: print(f"{u} state root at {at}: can't tell ({str(e)[:80]})")
+    if len(roots) < 2: print(f"network {net}: fewer than two state roots, can't compare"); continue
+    ref = next(iter(roots))
+    off = [u for u, r in roots.items() if r != roots[ref]]
+    print(f"network {net}: state root at block {at}: {len(roots) - len(off)} of {len(roots)} nodes agree with {ref}")
+    for u in off: bad = True; print(f"  STATE DIFFERS: {u}: one of the two has wrong state, don't use it until it's resynced (G207)")
+sys.exit(2 if bad else 0)

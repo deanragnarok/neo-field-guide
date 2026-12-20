@@ -12,7 +12,7 @@
 # Signing uses NeoGo's public privnet test wallet (wallet1_solo.json, password "one", shipped in the neo-go
 # module). Local chain only; no keys are created or printed.
 # Needs: .NET SDK 10+ (DOTNET_ROLL_FORWARD=Major on 11, G24), Node ≥ 20 + npm, neo-go CLI + module source
-# (recipes/n3-go-contract-setup.md), free port 30333 (or set NEOGO_RPC_PORT; P2P uses NEOGO_RPC_PORT-10000). First run downloads npm packages and Playwright's
+# (recipes/n3-go-contract-setup.md), free port 30333 (or set NEOGO_RPC_PORT; P2P uses NEOGO_RPC_PORT-10000; metrics: PROM_PORT, 20901). First run downloads npm packages and Playwright's
 # headless Chromium (~100 MB) into the template's test/ folder and the Playwright cache.
 # Usage: bash scripts/verify_dapp_nep17.sh
 set -uo pipefail
@@ -59,7 +59,7 @@ printf 'Path: "%s/wallet1_solo.json"\nPassword: "one"\n' "$WORK" > "$WORK/wc.yml
 # EnableCORSWorkaround: the page fetches getnep17transfers from another origin (see recipe).
 sed -e "s#/chains/single#$WORK/chain#" -e "s#/wallet1_solo.json#$WORK/wallet1_solo.json#" -e "s#/wallet1.json#$WORK/wallet1.json#" \
     -e 's#node_single:#127.0.0.1:#g' -e 's#Type: "leveldb"#Type: "inmemory"#' \
-    -e "s#- \":30333\"#- \"127.0.0.1:$PORT\"#" -e "s#- \":20333\" #- \"127.0.0.1:$P2P\" #" -e 's#- ":20001"#- "127.0.0.1:20901"#' \
+    -e "s#- \":30333\"#- \"127.0.0.1:$PORT\"#" -e "s#- \":20333\" #- \"127.0.0.1:$P2P\" #" -e "s#- \":20001\"#- \"127.0.0.1:${PROM_PORT:-20901}\"#" \
     -e "s#EnableCORSWorkaround: false#EnableCORSWorkaround: ${CORS:-true}#" \
     "$MOD/config/protocol.privnet.docker.single.yml" > "$WORK/cfg.yml"
 neo-go node --config-file "$WORK/cfg.yml" >"$WORK/node.log" 2>&1 &

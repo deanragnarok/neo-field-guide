@@ -2,7 +2,7 @@
 // desktop), token info, balance, transfer with abortOnFail, confirmation from the application log, transfer
 // list. Settings come from config.json (or ?config=<file>).
 import { WcWallet, wcProjectId, hadSession, qrSvg } from "./walletconnect.js";
-import {
+import { guardForks,
   NETWORKS, normHash, hashToAddress, toHash, parseAmount, formatAmount, stackValue,
   transferInvocation, transferSigners, isCancel, errorText, transferEvents, checkTransfer,
   GAS_HASH, historyEntries, dedupeTransfers, transferKind, feeTransaction, formatTime,
@@ -522,7 +522,9 @@ function rememberSent(txid) {
 }
 
 // One node, one call. A JSON-RPC error is the node's answer: thrown with { rpc: true } and not retried elsewhere.
-async function rpcAt(url, method, params) {
+/** One node; a node not upgraded for a past hardfork counts as not answering (G207). */
+async function rpcAt(url, method, params) { return (state.guarded ??= guardForks(rpcRaw))(url, method, params); }
+async function rpcRaw(url, method, params) {
   const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ jsonrpc: "2.0", id: Date.now() + Math.random(), method, params }),   // unique ids: G70
     signal: AbortSignal.timeout(15000) });

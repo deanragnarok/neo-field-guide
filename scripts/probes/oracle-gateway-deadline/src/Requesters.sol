@@ -17,6 +17,7 @@ contract HouseFundedRequester {
 /// pause set before a hard fork can't be undone by "nothing waiting". Anyone may settle.
 /// No re-roll: once an answer exists for the open request there is never a second one. Read after the deadline it
 /// voids the round (refund the stakes), because the contract can't tell a late answer from one nobody settled.
+/// No lock-up: a round whose request got no answer by its deadline can be voided by anyone, also while paused.
 contract CallerPaysRequester {
     uint256 public constant WINDOW = 15 minutes;
     MockGateway public immutable gw;
@@ -45,6 +46,17 @@ contract CallerPaysRequester {
         openDeadline = uint64(block.timestamp + WINDOW);
         id = gw.initiateOracleCall{value: msg.value}();
         openId = id;
+    }
+
+    /// Not blocked by the pause: a relay stall can last weeks, and stakes must not wait for a person to unpause.
+    function voidUnanswered() external {
+        require(openDeadline != 0, "nothing open");
+        require(block.timestamp > openDeadline, "request open");
+        (, , bool exists) = gw.getOracleResult(openId);
+        require(!exists, "answered: settle");
+        voided[round] = true;
+        openDeadline = 0;
+        round++;
     }
 
     function settle() external {

@@ -11,12 +11,15 @@
 # is equal. Around a hard fork, stop sending expiring items (messages, Gateway requests) before the fork block and
 # resume by hand, in steps: a small native withdrawal crosses (it waits, it doesn't expire); then one message or one
 # Gateway request of your own completes (a crossed withdrawal doesn't show that messages are executed); then open up.
-# For a keeper that pauses Gateway requests: GATEWAY=1 checks only the two rows they use (native and message,
-# Neo X -> N3). Exit 1 or 2 -> pause. Exit 0 -> do NOTHING: the keeper never unpauses
+# For a keeper that pauses Gateway requests: GATEWAY=1 WAIT=300. GATEWAY=1 checks only the two rows they use (native and
+# message, Neo X -> N3). Without WAIT any item in flight (9-30 s) exits 2, and one RPC error exits 1. With WAIT the script
+# follows the nonces it saw FIRST until N3 reaches them (newer items don't count) and retries RPC errors until WAIT runs out.
+# Exit 2 -> pause. Exit 1 -> run it once more with other nodes (NEOX_RPC, N3_RPC); pause if that fails too.
+# Exit 0 -> do NOTHING: the keeper never unpauses
 # (its key may only pause), or it would lift a pause set before a fork while nothing is being sent. A person unpauses.
 # Usage: bash scripts/check_bridge_relay.sh [testnet|mainnet]     (default testnet = Neo X T4 + N3 TestNet)
-#        WAIT=120 bash scripts/check_bridge_relay.sh               re-check once after 120 s if there is a gap
-# Exit: 0 nothing waiting, 2 a gap remains (after WAIT if set), 1 RPC error. Needs cast (Foundry) and python3.
+#        WAIT=300 bash scripts/check_bridge_relay.sh               allow 300 s for what is waiting now to arrive (POLL=15 s)
+# Exit: 0 nothing waiting (or it arrived within WAIT), 2 still waiting, 1 RPC error. Needs cast (Foundry) and python3.
 set -uo pipefail
 NET=${1:-testnet}
 case "$NET" in
@@ -77,17 +80,31 @@ PY
     row "token   $sym Neo X -> N3" "$(echo "$xs" | sed -n 3p | tr -d '(' | cut -d, -f1)" "$tw" || return 1
   done
 }
+SEEN=""   # "label|origin nonce" of the gaps in the first complete read
 row() {  # row <label> <origin nonce> <destination nonce>
   [ -n "$2" ] && [ -n "$3" ] || { echo "  $1: RPC error"; return 1; }
+  if [ "$ROUND" -gt 1 ]; then      # later rounds: only what was waiting in the first one
+    local first; first="$(printf '%s' "$SEEN" | grep -F "$1|" | head -1 | cut -d'|' -f2)"
+    [ -n "$first" ] || return 0
+    if [ "$3" -ge "$first" ]; then printf "  %-28s arrived (%s, destination %s)\n" "$1" "$first" "$3"
+    else printf "  %-28s WAITING   %s not arrived, destination %s\n" "$1" "$first" "$3"; GAP=1; fi
+    return 0
+  fi
   if [ "$2" = "$3" ]; then printf "  %-28s nothing waiting (%s = %s)\n" "$1" "$2" "$3"
   elif [ "$2" -lt "$3" ]; then printf "  %-28s nothing waiting (origin %s, destination %s: it moved between the two reads)\n" "$1" "$2" "$3"
-  else printf "  %-28s WAITING   origin %s, destination %s (%s behind)\n" "$1" "$2" "$3" "$(( $2 - $3 ))"; GAP=1; fi
+  else printf "  %-28s WAITING   origin %s, destination %s (%s behind)\n" "$1" "$2" "$3" "$(( $2 - $3 ))"; GAP=1; NEWSEEN="$NEWSEEN$1|$2
+"; fi
 }
 
 echo "bridge relay, $NET, $(date -u +%FT%TZ)   Neo X $X | N3 $N3"
-check || { echo "RPC error"; exit 1; }
-if [ "$GAP" = 1 ] && [ -n "${WAIT:-}" ]; then
-  echo "gap seen; checking again in ${WAIT}s"; sleep "$WAIT"; check || { echo "RPC error"; exit 1; }
-fi
+ROUND=1; T0=$SECONDS; WAIT=${WAIT:-0}
+while :; do
+  NEWSEEN=""
+  if check; then RC=0; [ "$ROUND" = 1 ] && SEEN="$NEWSEEN"; ROUND=$((ROUND + 1)); else RC=1; echo "RPC error"; fi
+  [ "$RC" = 0 ] && [ "$GAP" = 0 ] && break
+  LEFT=$((WAIT - (SECONDS - T0))); [ "$LEFT" -gt 0 ] || break
+  P=${POLL:-15}; [ "$P" -le "$LEFT" ] || P=$LEFT; echo "checking again in ${P}s"; sleep "$P"
+done
+[ "$RC" = 0 ] || exit 1
 [ "$GAP" = 0 ] && { echo "nothing waiting (this does not prove the relay is running, see the header)"; exit 0; }
-echo "gap remains: if it doesn't close within minutes the relay is stalled; don't send Neo X -> N3 items"; exit 2
+echo "still waiting: if it doesn't arrive within minutes the relay is stalled; don't send Neo X -> N3 items"; exit 2

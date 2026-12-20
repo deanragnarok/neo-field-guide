@@ -96,20 +96,26 @@ class T(unittest.TestCase):
         # Such a node answers with FAULT for a tx that succeeded (G207, scripts/verify_fork_laggard.sh).
         import importlib.util
         spec = importlib.util.spec_from_file_location("nc2", TOOL); nc = importlib.util.module_from_spec(spec); spec.loader.exec_module(nc)
-        def node(forks, count, state):
+        def node(forks, count, state, root=None):
             def answer(method, params):
                 if method == "getversion": return {"useragent": "/Neo:x/", "protocol": {"network": 860833102, "hardforks": [{"name": n, "blockheight": 1} for n in forks]}}
                 if method == "getblockcount": return count
                 if method == "getcontractstate": return {"hash": NEOFS}
                 if method == "getrawmempool": return []
+                if method == "getstateroot": return {"roothash": root}
                 return {"executions": [{"vmstate": state, "notifications": [{"eventname": "Deposit", "contract": NEOFS}]}]}
             return answer
-        nets = {"old": node(["Gorgon"], 15_990_002, "FAULT"), "new": node(["Gorgon", "Huyao"], 15_990_002, "HALT"), "early": node(["Gorgon"], 15_990_000, "HALT")}
+        nets = {"old": node(["Gorgon"], 15_990_002, "FAULT"), "new": node(["Gorgon", "Huyao"], 15_990_002, "HALT"), "early": node(["Gorgon"], 15_990_000, "HALT"),
+                "late": node(["Gorgon", "Huyao"], 15_990_002, "FAULT", "0xbad"), "ref": node(["Gorgon", "Huyao"], 15_990_002, "HALT", "0xgood")}
+        nc.BACKUPS = {860833102: ["ref"]}
         nc.rpc = lambda url, method, params: nets[url](method, params)
         self.assertEqual(nc.check_event("old,new", GOOD_TX, NEOFS, "Deposit", wait=0, backups=False), ["Deposit"])
         with self.assertRaises(nc.Fail) as e: nc.check_event("old", GOOD_TX, NEOFS, "Deposit", wait=0, backups=False)
-        self.assertEqual(e.exception.code, 3); self.assertIn("not upgraded", str(e.exception))
+        self.assertEqual(e.exception.code, 3); self.assertIn("doesn't know Huyao", str(e.exception))
         self.assertEqual(nc.check_event("early", GOOD_TX, NEOFS, "Deposit", wait=0, backups=False), ["Deposit"])   # last block before the fork
+        # upgraded after the fork without a resync: lists Huyao, wrong state. Compared with a known node, then that one answers.
+        self.assertEqual(nc.check_event("late", GOOD_TX, NEOFS, "Deposit", wait=0), ["Deposit"])
+        self.assertIn("state root", nc.behind_fork("late")); self.assertEqual(nc.behind_fork("ref"), "")
 
     def test_bad_checksum_is_rejected_locally(self):
         rc, _, err = run("is-contract", URL, NEOFS_ADDR[:-1] + ("L" if NEOFS_ADDR[-1] != "L" else "M"))

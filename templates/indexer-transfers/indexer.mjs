@@ -9,9 +9,10 @@
 // --chunk <blocks> (Neo X start range, default 2000), --concurrency <n> (N3 blocks fetched in parallel, default 8).
 // Outflow alert (accounts you hold keys for): --watch N…,N… and/or --watch-file <file>, --alert-window <blocks>,
 // --alert-max-out <token integer units> and/or --alert-max-senders <n>, --alert-file <path> (written on alert,
-// and again while more goes out; a person deletes it), --alert-url <webhook, POST JSON, retried>. Payout code asks
+// and again while more goes out; required with --watch: payouts stay stopped until a person deletes it), --alert-url <webhook, POST JSON, retried>. Payout code asks
 // payout-guard.mjs before each send. --host <address> (default 127.0.0.1; the API has no login: private network only).
-// API: GET /status, GET /alerts, GET /transfers?address=…&limit=…&before=<cursor of the last row of the previous page>. CORS *.
+// --watch-file is read again when it changes (add new accounts to it before you pay from them).
+// API: GET /watched?address=…, GET /status, GET /alerts, GET /transfers?address=…&limit=…&before=<cursor of the last row of the previous page>. CORS *.
 // Restarts resume from the cursor in the database; --from only applies to a new feed.
 import http from "node:http";
 import { parseArgs } from "node:util";
@@ -21,7 +22,7 @@ import { n3Source, n3HeadSignal, normHash } from "./n3.mjs";
 import { neoxSource, neoxHeadSignal } from "./neox.mjs";
 import { neoxNativeSource } from "./neox-native.mjs";
 import { alertDelivery, outflowWatch, parseWatchList } from "./watch.mjs";
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 
 const { values: o } = parseArgs({ options: {
   chain: { type: "string" }, rpc: { type: "string" }, ws: { type: "string" }, contract: { type: "string" },
@@ -49,12 +50,15 @@ if (store.next(feed) == null) store.commit(feed, Number(o.from) - 1, Number(o.fr
 const stopAt = o.to != null ? Number(o.to) : Infinity;
 
 // ---------- outflow alert ----------
-let watch = null, delivery = null; const alerts = [];
+let watch = null, delivery = null, listError = null, listStamp = null; const alerts = [];
+const stampOf = () => { const s = statSync(o["watch-file"]); return `${s.mtimeMs}:${s.size}:${s.ino}`; };
+const readWatchList = () => parseWatchList([o.watch ?? "", o["watch-file"] ? readFileSync(o["watch-file"], "utf8") : ""].join("\n"), o.chain);
 if (o.watch || o["watch-file"]) {
-  const text = [o.watch ?? "", o["watch-file"] ? readFileSync(o["watch-file"], "utf8") : ""].join("\n");
   if (!o["alert-window"]) { console.error("--watch needs --alert-window <blocks> and --alert-max-out and/or --alert-max-senders"); process.exit(2); }
+  if (!o["alert-file"]) { console.error("--watch needs --alert-file <path>: payouts stay stopped until a person deletes it (without it they would resume by themselves)"); process.exit(2); }
   try {
-    watch = outflowWatch({ watched: parseWatchList(text, o.chain), window: Number(o["alert-window"]),
+    if (o["watch-file"]) listStamp = stampOf();
+    watch = outflowWatch({ watched: readWatchList(), window: Number(o["alert-window"]),
       maxOut: o["alert-max-out"] != null ? BigInt(o["alert-max-out"]) : null,
       maxSenders: o["alert-max-senders"] != null ? Number(o["alert-max-senders"]) : null });
     delivery = alertDelivery({ file: o["alert-file"], url: o["alert-url"], onError: (m) => {
@@ -76,6 +80,23 @@ function onWatch(transfers, head) {
   }
 }
 
+/** Read --watch-file again when it changed. An unreadable, empty or wrong file keeps the old list and stops payouts. */
+function reloadWatchList() {
+  if (!o["watch-file"]) return;
+  try {
+    const stamp = stampOf();
+    if (stamp === listStamp && !listError) return;
+    const added = watch.setWatched(readWatchList()), top = store.next(feed) - 1;
+    listStamp = stamp; listError = null;
+    console.error(`${new Date().toISOString()} watch list read again: ${watch.watched.size} account(s), ${added.length} new`);
+    const fresh = new Set(added);             // what the new ones already sent in this window (token feeds store every transfer)
+    onWatch(store.since(feed, top - Number(o["alert-window"]) + 1).filter((t) => fresh.has(t.from)), top);
+  } catch (e) {
+    if (listError !== e.message) console.error(`${new Date().toISOString()} ALERT watch list: ${e.message}; payouts stopped until it's fixed`);
+    listError = e.message;
+  }
+}
+
 const S = { head: null, lastCommit: null, started: new Date().toISOString(), errors: 0, lastError: null };
 
 /** Before continuing, check the chain still has the block we stored last (a different hash = a fork or the wrong
@@ -91,6 +112,7 @@ let running = false, wake = null;
 async function catchUp() {
   if (running) return; running = true;
   try {
+    if (watch) reloadWatchList();
     S.head = await src.head();
     const target = Math.min(S.head, stopAt);
     while (store.next(feed) <= target) {
@@ -130,8 +152,12 @@ const server = o.port ? http.createServer((req, res) => {
   try {
     if (u.pathname === "/status") return send(200, { feed, chain: o.chain, contract, next: store.next(feed), head: S.head,
       lag: S.head == null ? null : Math.max(0, S.head - store.next(feed) + 1), transfers: store.count(feed), ...S,
-      watch: watch && { accounts: watch.watched.size, firing: watch.firing, stop: watch.firing || delivery.stopped,
+      watch: watch && { accounts: watch.watched.size, firing: watch.firing, stop: watch.firing || delivery.stopped || listError != null, listError,
         undelivered: delivery.undelivered, ...(native && { balancesCheckedAt: src.balancesCheckedAt }), ...show(watch.state(store.next(feed) - 1)) } });
+    if (u.pathname === "/watched") {
+      const a = u.searchParams.get("address") ?? "";
+      return send(200, { watched: !!watch?.watched.has(o.chain === "neox" ? a.toLowerCase() : a) });
+    }
     if (u.pathname === "/alerts") return send(200, alerts);
     if (u.pathname === "/transfers") {
       let address = u.searchParams.get("address") ?? undefined;
@@ -139,7 +165,7 @@ const server = o.port ? http.createServer((req, res) => {
       try { return send(200, store.transfers(feed, { address, limit: u.searchParams.get("limit"), before: u.searchParams.get("before") ?? undefined })); }
       catch (e) { if (/^bad before/.test(e.message)) return send(400, { error: e.message }); throw e; }
     }
-    send(404, { error: "GET /status, /alerts or /transfers?address=&limit=&before=<cursor>" });
+    send(404, { error: "GET /status, /watched?address=, /alerts or /transfers?address=&limit=&before=<cursor>" });
   } catch (e) { send(500, { error: e.message }); }
 }) : null;
 server?.listen(Number(o.port), o.host, () => log(`api on http://${o.host}:${o.port} (/status, /transfers)`));

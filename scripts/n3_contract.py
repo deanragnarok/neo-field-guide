@@ -12,8 +12,9 @@
 <rpc> may be several URLs separated by commas. The script also tries the known public nodes of the same network
 (checked by its magic; TestNet and MainNet lists below) unless --no-backups is given, and retries until --wait runs
 out: a public node can refuse connections for minutes (rpc.t5.n3.nspcc.ru did on 2026-12-09, G181).
-A node that wasn't upgraded for a hardfork its chain has passed is skipped: it keeps following with the right block
-hashes but can report FAULT for a tx that succeeded (G207).
+A node that wasn't upgraded for a hardfork its chain has passed is skipped, and so is one whose state root differs from
+a known good node's (upgraded too late, never resynced): both have the right block hashes but can report FAULT for a tx
+that succeeded and HALT for one that failed (G207). With --no-backups the state can't be compared; stderr says so.
 Exit 3 never means "the payment failed". Don't send it again: re-run check-event later or look the txid up on an
 explorer. A tx that isn't in a block by its ValidUntilBlock never will be; only then is it safe to send a new one.
 
@@ -37,8 +38,8 @@ _ids = itertools.count(1)  # fresh id per request (G70)
 BACKUPS = {
     894710606: ["https://n3seed1.ngd.network:20332", "https://n3seed2.ngd.network:20332", "https://testnet1.neo.coz.io:443",
                 "https://testnet2.neo.coz.io:443", "https://rpc.t5.n3.nspcc.ru:20331", "http://seed1t5.neo.org:20332"],   # TestNet T5
-    860833102: ["https://mainnet1.neo.coz.io:443", "https://mainnet2.neo.coz.io:443", "https://n3seed1.ngd.network:10332",
-                "https://n3seed2.ngd.network:10332", "http://seed1.neo.org:10332"],                                       # MainNet
+    860833102: ["https://mainnet1.neo.coz.io:443", "https://mainnet2.neo.coz.io:443",
+                "https://rpc10.n3.nspcc.ru:10331"],   # MainNet: only nodes that had Huyao scheduled on 2026-12-21 (G207)
 }
 # Hardfork heights (neo-cli v3.11.3 configs). A node past the height that doesn't list the fork computes wrong results.
 FORKS = {860833102: ("Huyao", 15_990_000), 894710606: ("Huyao", 21_560_000)}
@@ -150,13 +151,29 @@ UNKNOWN = ("The payment's outcome is UNKNOWN, not failed. Don't send it again: r
            "node has it is it safe to send a new one.")
 
 
-def behind_fork(url):
-    """Why this node's results can't be trusted ("" if they can): its chain is past a hardfork it doesn't know (G207)."""
+def behind_fork(url, backups=True):
+    """Why this node's results can't be trusted ("" if they can): its chain is past a hardfork it doesn't know, or its
+    state root differs from a known public node's (it passed the fork on old software and wasn't resynced). G207."""
     try: v = rpc(url, "getversion", [])
     except Fail: return ""                     # no getversion (a stub or proxy): can't tell
-    name, at = FORKS.get(v["protocol"]["network"], (None, None))
-    if name is None or any(h["name"].removeprefix("HF_") == name for h in v["protocol"].get("hardforks", [])): return ""
-    return f"{v['useragent']} doesn't know {name}, active since block {at}" if rpc(url, "getblockcount", []) > at else ""
+    net = v["protocol"]["network"]
+    name, at = FORKS.get(net, (None, None))
+    if name is None: return ""
+    try: count = rpc(url, "getblockcount", [])
+    except Fail: return ""
+    if count <= at: return ""
+    if not any(h["name"].removeprefix("HF_") == name for h in v["protocol"].get("hardforks", [])):
+        return f"{v['useragent']} doesn't know {name}, active since block {at}"
+    def root(u):
+        try: return rpc(u, "getstateroot", [count - 4]).get("roothash")
+        except (Fail, *NET_ERRORS): return None
+    mine = root(url)
+    for ref in BACKUPS.get(net, []) if mine and backups else []:
+        if ref == url: return ""
+        theirs = root(ref)
+        if theirs: return "" if theirs == mine else f"state root at block {count - 4} differs from {ref}'s: upgraded after {name} without a resync?"
+    print(f"n3_contract: couldn't compare {url}'s state with another node (G207)", file=sys.stderr)
+    return ""
 
 
 def first_up(nodes, fn):
@@ -184,8 +201,8 @@ def check_event(url, txid, contract, event=None, wait=90, backups=True):
     while log is None:
         for u in nodes.urls:
             try:
-                old = behind_fork(u)
-                if old: seen[u] = f"not upgraded, ignored ({old})"; continue
+                old = behind_fork(u, backups)
+                if old: seen[u] = f"ignored, not a good node after a hardfork ({old})"; continue
                 log = rpc(u, "getapplicationlog", [txid]); break
             except Fail as e: seen[u] = f"not found ({e})"
             except NET_ERRORS as e: seen[u] = f"unreachable ({e})"

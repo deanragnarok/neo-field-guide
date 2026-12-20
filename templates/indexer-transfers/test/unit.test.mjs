@@ -125,6 +125,9 @@ test("Outflow watch: total, senders, repeat while over, clear, every block of a 
   // a long catch-up range with the drain at its start
   const r = outflowWatch({ watched: ["Na"], window: 10, maxOut: 100n });
   assert.deepEqual(kinds(r.add([out(100, "Na", 60n), out(101, "Na", 60n)], 2000)), ["fire", "clear"]);
+  const l = outflowWatch({ watched: ["Na"], window: 10, maxOut: 5n });
+  assert.deepEqual(l.add([out(1, "Nnew", 9n)], 1), []); assert.deepEqual(l.setWatched(["Na", "Nnew"]), ["Nnew"]);
+  assert.deepEqual(kinds(l.add([out(2, "Nnew", 9n)], 2)), ["fire"], "an account added while running"); assert.throws(() => l.setWatched([]), /no watched/);
   assert.throws(() => outflowWatch({ watched: ["Na"], window: 10 }), /limit/);
   assert.throws(() => outflowWatch({ watched: ["Na"], window: NaN, maxOut: 1n }), /window/);
   // restart: prime from stored rows
@@ -168,7 +171,12 @@ test("Payout guard fails closed: alert, dead, stale, behind, not watching", asyn
     [{ lastCommit: null }, /no new block/], [{ lastCommit: new Date(Date.now() - 120_000).toISOString() }, /no new block/]]) {
     body = { ...ok(), ...bad }; assert.match(await payoutsBlocked([url]), re);
   }
+  body = { ...ok(), watch: { stop: true, listError: "ENOENT" } }; assert.match(await payoutsBlocked([url]), /watch list broken/);
   srv.closeAllConnections(); srv.close();
+  const [srv2, url2] = await listen((q, s) => s.end(JSON.stringify(q.url.startsWith("/watched") ? { watched: q.url.endsWith("=Na") } : ok())));
+  assert.equal(await payoutsBlocked([`${url2}/status`], { from: "Na" }), null);
+  assert.match(await payoutsBlocked([`${url2}/status`], { from: "Nnew" }), /not on the watch list/);
+  srv2.closeAllConnections(); srv2.close();
   assert.match(await payoutsBlocked([url]), /unreachable/);
   assert.match(await payoutsBlocked([]), /no watcher/);
 });
@@ -205,4 +213,12 @@ test("Neo X native GAS: own txs, failed tx fee, outflow with no tx, hidden by a 
   await assert.rejects(step(), /missing trie node/); prunedBelow = 0;
   boom = new RpcError("eth_getBalance", { message: "header not found" }); await assert.rejects(step(), /header not found/); boom = null;
   assert.deepEqual(await step(), [[top, C, null, 100n]]);
+});
+
+test("N3: refuses a node not upgraded for a past hardfork", async () => {
+  const { n3Source } = await import("../n3.mjs");
+  const src = (count, forks) => n3Source({ contract: "0xd2a4cff31913016155e38e474a2c06d08be276cf", call: async (m) =>
+    m === "getblockcount" ? count : { useragent: "/Neo:3.10.2/", protocol: { network: 860833102, hardforks: forks.map((name) => ({ name })) } } });
+  await assert.rejects(src(15990001, ["Gorgon"]).head(), /isn't upgraded for Huyao/);
+  assert.equal(await src(15990000, ["Gorgon"]).head(), 15989999); assert.equal(await src(15990001, ["Gorgon", "Huyao"]).head(), 15990000);
 });

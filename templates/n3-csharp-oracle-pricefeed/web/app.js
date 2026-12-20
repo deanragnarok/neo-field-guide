@@ -2,7 +2,7 @@
 // config.rpc, so it works without a wallet), and lets the owner request a new price with a NEP-21 wallet
 // (NeoLine, OneGate). Settings: config.json (or ?config=<file>): { network, contract, rpc, symbol? }; rpc is one URL
 // or a list, and reads fail over between them (G181).
-import { NETWORKS, normHash, hashToAddress, isCancel, errorText, stackValue, walletScript, feeProbeTx, feeSummary, txStatus, pendingFrom } from "./n3.js";
+import { guardForks, NETWORKS, normHash, hashToAddress, isCancel, errorText, stackValue, walletScript, feeProbeTx, feeSummary, txStatus, pendingFrom } from "./n3.js";
 import { decodeState, feedStatus, codeText, requestInvocation, requestSigners, feedEvents } from "./pricefeed.js";
 
 const $ = (id) => document.getElementById(id);
@@ -19,7 +19,9 @@ async function loadConfig() {
 }
 
 // One node, one call. A JSON-RPC error is the node's answer: thrown with { rpc: true } and not retried elsewhere.
-async function rpcAt(url, method, params) {
+/** One node; a node not upgraded for a past hardfork counts as not answering (G207). */
+async function rpcAt(url, method, params) { return (S.guarded ??= guardForks(rpcRaw))(url, method, params); }
+async function rpcRaw(url, method, params) {
   const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ jsonrpc: "2.0", id: Date.now() + Math.random(), method, params }),   // unique ids: G70
     signal: AbortSignal.timeout(15000) });

@@ -90,4 +90,27 @@ contract RequestersTest is Test {
         vm.prank(address(0xCAFE)); c.settle();
         assertEq(c.value(0), "[27.4]"); assertFalse(c.voided(0));
     }
+
+    // A stall: the request is never answered and the contract is paused. Anyone frees the round after the deadline.
+    function test_unanswered_round_can_be_voided_while_paused() public {
+        CallerPaysRequester c = new CallerPaysRequester(gw);
+        vm.expectRevert(bytes("nothing open")); c.voidUnanswered();
+        vm.prank(stranger); uint256 a = c.request{value: FEE}();
+        c.pause();
+        vm.expectRevert(bytes("request open")); c.voidUnanswered();
+        vm.warp(block.timestamp + 16 minutes);
+        vm.prank(stranger); c.voidUnanswered();
+        assertTrue(c.voided(0)); assertEq(c.round(), 1);
+        gw.answer(a, "[27.4]", 0);                   // arrives weeks later: nothing to settle
+        vm.expectRevert(bytes("nothing open")); c.settle();
+        assertEq(c.value(0), "");
+    }
+
+    function test_answered_round_cannot_be_voided_as_unanswered() public {
+        CallerPaysRequester c = new CallerPaysRequester(gw);
+        vm.prank(stranger); uint256 a = c.request{value: FEE}();
+        gw.answer(a, "[1.0]", 0);
+        vm.warp(block.timestamp + 16 minutes);
+        vm.expectRevert(bytes("answered: settle")); c.voidUnanswered();
+    }
 }

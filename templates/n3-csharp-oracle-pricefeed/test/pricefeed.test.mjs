@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { decodeState, feedStatus, codeText, intOf, requestInvocation, requestSigners, feedEvents, RETRY_AFTER_BLOCKS } from "../web/pricefeed.js";
-import { FEE_PROBE_VERIFICATION, FEE_PROBE_ACCOUNT, walletScript, feeProbeTx, feeSummary } from "../web/n3.js";
+import { guardForks, FEE_PROBE_VERIFICATION, FEE_PROBE_ACCOUNT, walletScript, feeProbeTx, feeSummary } from "../web/n3.js";
 import { createHash } from "node:crypto";
 import { readFileSync, existsSync } from "node:fs";
 
@@ -85,4 +85,24 @@ test("n3.js fee-preview section is identical to templates/n3-dapp-nep17/web/nep1
   if (!existsSync(there)) return t.skip("n3-dapp-nep17 not next to this template");
   const section = (u) => readFileSync(u, "utf8").split("// ---------- fee preview before the wallet opens (G182)")[1];
   assert.ok(section(here)); assert.equal(section(here), section(there));
+});
+
+test("guardForks: a node not upgraded for a past hardfork counts as not answering", async () => {
+  const node = (forks, count, network = 860833102) => ({ getversion: () => ({ useragent: "/Neo:x/", protocol: { network, hardforks: forks.map((name) => ({ name, blockheight: 1 })) } }), getblockcount: () => count, x: () => "answer" });
+  let asked = 0, t = 0, down = false;
+  const nodes = { old: node(["Gorgon"], 15990001), early: node(["Gorgon"], 15990000), ok: node(["Gorgon", "Huyao"], 15990001), priv: node([], 5, 56753), stub: { x: () => "answer" } };
+  const raw = async (url, method) => {
+    if (method === "getversion") asked++;
+    if (down) throw new Error("connect refused");
+    if (!nodes[url][method]) throw Object.assign(new Error("unknown method"), { rpc: true });
+    return nodes[url][method]();
+  };
+  const g = guardForks(raw, { now: () => t });
+  await assert.rejects(g("old", "x", []), (e) => /not upgraded for Huyao/.test(e.message) && !e.rpc);
+  for (const u of ["early", "ok", "priv", "stub"]) assert.equal(await g(u, "x", []), "answer", u);
+  asked = 0; await Promise.all([g("ok", "x", []), g("ok", "x", [])]); assert.equal(asked, 0, "asked once a minute, not per call");
+  nodes.early = node(["Gorgon"], 15990001); t = 60000;
+  await assert.rejects(g("early", "x", []), /not upgraded/, "the chain passed the fork while the page was open");
+  t = 120000; down = true; await assert.rejects(g("ok", "x", []), /refused/);
+  down = false; assert.equal(await g("ok", "x", []), "answer", "back up: asked again at once");
 });

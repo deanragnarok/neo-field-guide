@@ -52,13 +52,22 @@ function collect(out, notifications, contract, block, tx, time) {
   }
 }
 
+/** Hardfork heights per network (neo-cli v3.11.3 configs). Add the next fork here when it gets a height. */
+const FORKS = { 860833102: ["Huyao", 15990000], 894710606: ["Huyao", 21560000] };
+
 export function n3Source({ call, contract, mode = "auto" }) {
   contract = normHash(contract);
   let useBlockNotifications = mode === "blocknotifications" ? true : mode === "applog" ? false : null;
   return {
     chain: "n3",
     /** Highest final block. */
-    async head() { return (await call("getblockcount")) - 1; },
+    async head() {
+      const h = (await call("getblockcount")) - 1, v = await call("getversion"), [name, at] = FORKS[v.protocol.network] ?? [];
+      // A node not upgraded for a fork keeps following with the right hashes and wrong results (G207): stand still.
+      if (name && h >= at && !(v.protocol.hardforks ?? []).some((x) => x.name.replace(/^HF_/, "") === name))
+        throw new Error(`this node (${v.useragent}) isn't upgraded for ${name} (block ${at}): its results can't be trusted`);
+      return h;
+    },
     async blockHash(n) { return normHash(await call("getblockhash", [n])); },
     /** Transfers in block n, plus the block's hash and its parent's (for the continuity check). */
     async block(n) {

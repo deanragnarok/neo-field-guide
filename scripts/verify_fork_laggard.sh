@@ -93,6 +93,13 @@ waitfor $((FORK + 30)) "atleast '$NEW' $((FORK + 2))" || fail "fork height not r
 T2="$(send "$OWN" "$COM" 100000000 after)"; compare after "$T2"
 [[ "$NL" == HALT* && "$OL" == FAULT* ]] && pass "same tx, same block hash: 3.11.3 says HALT, 3.10.2 says FAULT" || fail "expected HALT / FAULT"
 [ "$NB" != "$OB" ] && pass "balances differ" || fail "balances equal"
+# The other direction: the old node kept the sender's GAS, so a transfer of more than the sender really has goes through there.
+events() { rpc "$1" getapplicationlog "[\"$2\"]" | js 'str(r["executions"][0]["vmstate"])+" "+str(len([n for n in r["executions"][0]["notifications"] if n["eventname"]=="Transfer"]))+" Transfer event(s), returned "+str(r["executions"][0]["stack"][0]["value"] if r["executions"][0]["stack"] else None)'; }
+neo-go contract invokefunction -r "$NEW" --wallet-config "$WORK/wc.yml" -a "$OWN" --force --await --sysgas 0.2 "$GASH" transfer "$OWN" "$COM" "$NB" any -- "$OWN:CalledByEntry" >"$WORK/fake.log" 2>&1
+T3="$(grep -Eo '[0-9a-f]{64}' "$WORK/fake.log" | head -1)"; waitfor 10 '[ "$(events "$OLD" "$T3")" != ERR ]'
+NE="$(events "$NEW" "$T3")"; OE="$(events "$OLD" "$T3")"
+echo "    transfer of $NB (more than the sender has after the fee), 0x$T3"; echo "        3.11.3: $NE"; echo "        3.10.2: $OE"
+[[ "$NE" == *" 0 Transfer"*"returned False" && "$OE" == "HALT 1 Transfer"*"returned True" ]] && pass "a deposit that never happened shows as HALT, true, with a Transfer event on 3.10.2" || fail "expected no transfer on 3.11.3 and one on 3.10.2"
 H1="$(height "$OLD")"; waitfor 15 "atleast '$OLD' $((H1 + 3))" && pass "3.10.2 keeps following: $H1 → $(height "$OLD")" || fail "3.10.2 stopped at $H1 (new at $(height "$NEW"))"
 W="$(grep -ciE 'warn|error|fail|exception' "$WORK/old.log")"; [ "$W" = 0 ] && pass "nothing in the 3.10.2 log says so" || { fail "3.10.2 log has $W warning line(s)"; grep -iE 'warn|error|fail|exception' "$WORK/old.log" | tail -5 | cut -c1-200; }
 echo "    sendrawtransaction to 3.10.2 of a tx priced by 3.11.3:"

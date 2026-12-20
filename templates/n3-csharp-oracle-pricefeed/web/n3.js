@@ -341,6 +341,33 @@ export function isWcCancel(e) {
 // rpcAt(url, method, params) is the caller's single-node call; it throws { rpc: true } for a JSON-RPC error (the node
 // answered) and anything else when the node didn't answer.
 
+// Hardfork heights per network (neo-cli v3.11.3 configs). Add the next fork here when it gets a height.
+export const FORKS = { 860833102: ["Huyao", 15990000], 894710606: ["Huyao", 21560000] };
+
+/** Wraps rpcAt so a node that wasn't upgraded for a hardfork its chain has passed counts as "didn't answer": it keeps
+ *  following with the right block hashes but can report FAULT for a transaction that succeeded, and wrong balances
+ *  (G207). Each node is asked once a minute at most; networks not in FORKS (private chains) always pass. */
+export function guardForks(rpcAt, { ttlMs = 60000, now = Date.now } = {}) {
+  const seen = new Map();
+  const problem = async (url) => {
+    let v;
+    try { v = await rpcAt(url, "getversion", []); } catch (e) { if (e?.rpc) return null; throw e; }   // no getversion: can't tell
+    const [name, at] = FORKS[v?.protocol?.network] ?? [];
+    if (!name || (v.protocol.hardforks ?? []).some((h) => h.name.replace(/^HF_/, "") === name)) return null;
+    return (await rpcAt(url, "getblockcount", [])) > at ? `node not upgraded for ${name} (${v.useragent})` : null;
+  };
+  return async (url, method, params) => {
+    let c = seen.get(url);
+    if (!c || now() - c.at >= ttlMs) {
+      c = { at: now(), why: problem(url) }; seen.set(url, c);
+      c.why.catch(() => { if (seen.get(url) === c) seen.delete(url); });      // down: ask again next time
+    }
+    const why = await c.why;
+    if (why) throw new Error(why);
+    return rpcAt(url, method, params);
+  };
+}
+
 /** One call on every node (no failover: all are asked). → [{ url, result } | { url, error, answered }] */
 export async function rpcAll(urls, method, params, rpcAt) {
   return Promise.all(urls.map((url) => rpcAt(url, method, params).then(

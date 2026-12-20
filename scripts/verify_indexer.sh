@@ -119,14 +119,22 @@ check "getblocknotifications path = getapplicationlog path ($(sqlite3 "$DB" "sel
 H=$(curl -s -X POST "$R" -d '{"jsonrpc":"2.0","id":1,"method":"getblockcount","params":[]}' | jget 'd["result"]')   # next block: nothing sent before the watch counts
 AF="$WORK/alert-a.json"; rm -f "$AF"
 WA=(--chain n3 --rpc "$R" --contract $GAS --from "$H" --db "$WORK/watch-a.db" --port 18803 --poll 1 --watch $OWN --alert-window 100 --alert-max-out 1000000000 --alert-file "$AF")
+echo "$OWN" >"$WORK/watch-b.txt"; rm -f "$WORK/alert-b.json"
+"${IDX[@]}" --chain n3 --rpc "$R" --contract $GAS --from "$H" --db "$WORK/watch-z.db" --watch $OWN --alert-window 100 --alert-max-out 1 >"$WORK/idx-watch-z.log" 2>&1; RC=$?
+check "--watch without --alert-file is refused" '[ $RC = 2 ] && grep -q "needs --alert-file" "$WORK/idx-watch-z.log"' "rc $RC"
 "${IDX[@]}" "${WA[@]}" >"$WORK/idx-watch-a.log" 2>&1 & WPA=$!; PIDS+=($WPA)
-"${IDX[@]}" --chain n3 --rpc "$R" --contract $GAS --from "$H" --db "$WORK/watch-b.db" --port 18804 --poll 1 --watch "$OWN,$COM" --alert-window 100 --alert-max-senders 1 >"$WORK/idx-watch-b.log" 2>&1 & WPB=$!; PIDS+=($WPB)
+"${IDX[@]}" --chain n3 --rpc "$R" --contract $GAS --from "$H" --db "$WORK/watch-b.db" --port 18804 --poll 1 --watch-file "$WORK/watch-b.txt" --alert-window 100 --alert-max-senders 1 --alert-file "$WORK/alert-b.json" >"$WORK/idx-watch-b.log" 2>&1 & WPB=$!; PIDS+=($WPB)
 waitfor 10 '[ "$(api 18803 /status | jget "d[\"lag\"]" 2>/dev/null)" = 0 ] && [ "$(api 18804 /status | jget "d[\"lag\"]" 2>/dev/null)" = 0 ]' || fail "watch indexers did not start"
 gasx $OWN $COM 3 w1 >/dev/null; sleep 3
 check "watch A: owner sent 3 GAS (+ fee burns), under the 10 GAS limit → no alert" '[ ! -e "$AF" ] && [ "$(api 18803 /status | jget "d[\"watch\"][\"firing\"]")" = False ]' "$(api 18803 /alerts)"
 check "watch B: 1 watched sender, limit 1 → no alert" '[ "$(api 18804 /alerts | jget "len(d)")" = 0 ]' "$(api 18804 /alerts)"
 gasx $OWN $COM 8 w2 >/dev/null
 waitfor 10 '[ -e "$AF" ]' && check "watch A: +8 GAS → total over 10 GAS → alert file written, /alerts fire, stderr ALERT line ($(jget 'd["total"]' <"$AF") units, $(jget 'd["transfers"]' <"$AF") outflows incl. fee burns)" '[ "$(jget "d[\"kind\"]" <"$AF")" = fire ] && grep -q "ALERT fire" "$WORK/idx-watch-a.log" && [ "$(api 18803 /alerts | jget "d[-1][\"kind\"]")" = fire ]' "$(cat "$AF")" || fail "watch A: no alert after 11 GAS out"
+GB="http://127.0.0.1:18804/status"; G1="$(node "$TPL/payout-guard.mjs" --from $OWN $GB)"; G2="$(node "$TPL/payout-guard.mjs" --from $COM $GB)"
+check "payout guard: from a listed account \"$G1\", from an unlisted one \"${G2##*status: }\"" '[ "$G1" = "payouts allowed" ] && [[ "$G2" == STOPPED*"not on the watch list"* ]]' "$G1 / $G2"
+: >"$WORK/watch-b.txt"; waitfor 10 '[ "$(api 18804 /status | jget "d[\"watch\"][\"stop\"]")" = True ]' && pass "watch list emptied while running → payouts stopped ($(api 18804 /status | jget 'd["watch"]["listError"]'))" || fail "empty watch list not noticed"
+printf '%s\n%s  # added while running\n' "$OWN" "$COM" >"$WORK/watch-b.txt"
+waitfor 10 '[ "$(api 18804 /status | jget "(d[\"watch\"][\"accounts\"], d[\"watch\"][\"stop\"])")" = "(2, False)" ]' && pass "account added to --watch-file while running → watched, payouts allowed again" || fail "watch list not read again"
 gasx $COM $OWN 1 w3 >/dev/null
 waitfor 10 '[ "$(api 18804 /alerts | jget "len(d)" 2>/dev/null)" = 1 ]' && check "watch B: committee sends too → 2 distinct watched senders → alert (senders $(api 18804 /alerts | jget 'd[0]["senders"]'))" '[ "$(api 18804 /alerts | jget "d[0][\"senders\"]")" = 2 ]' "$(api 18804 /alerts)" || fail "watch B: no senders alert ($(api 18804 /alerts))"
 rm -f "$AF"; gasx $OWN $COM 1 w4 >/dev/null
