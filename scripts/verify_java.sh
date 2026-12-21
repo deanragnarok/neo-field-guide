@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Verifies the neow3j (Java) toolchain:
 #   1. JDK 17-21 + Gradle present
-#   2. gradle neow3jCompile on templates/n3-java-starter (neow3j 3.25.1; 3.25.0 on 2026-11-24, 3.24.2 before)
+#   2. gradle neow3jCompile on templates/n3-java-starter (neow3j 3.25.2)
 #   3. deploy + call on a throwaway Neo-Express chain via scripts/neoxp_smoke.sh
 #   4. gradle test: devpack-test unit tests on a Neo-Express Docker container (Testcontainers); skipped without Docker.
 #      Colima is found automatically (G120). SKIP_DOCKER_TESTS=1 skips it.

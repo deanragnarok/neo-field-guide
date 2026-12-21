@@ -5,7 +5,7 @@ A dependency-free ERC-20 (owner mint, custom errors) plus 8 Foundry tests, inclu
 | Status | Detail |
 |---|---|
 | ✅ Compiles | solc 0.8.38 (solc-js, 2026-11-18): token + tests, `evmVersion: osaka` by default |
-| ✅ `forge test` | 8 tests pass, Foundry 1.9.0 (2026-11-19) and 1.10.0 (2026-11-20) |
+| ✅ `forge test` | 8 tests pass, Foundry 1.11.0 (2026-12-22) |
 | ✅ Local deploy | Anvil (plain + T4 fork): deploy gasUsed 517,483, transfer 51,179. See `recipes/neox-foundry-deploy.md` |
 | ✅ TestNet deploy | T4 2026-12-03 with a Foundry keystore: deploy 517,483 gas (0.0207 GAS), transfer 51,179. `NEOX_ACCOUNT=<keystore> bash scripts/verify_neox.sh` |
 

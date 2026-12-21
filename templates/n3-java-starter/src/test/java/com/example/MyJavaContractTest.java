@@ -27,7 +27,7 @@ import static io.neow3j.types.ContractParameter.integer;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-// Runs MyJavaContract on a Neo-Express 3.10.1 node in Docker (image ghcr.io/neow3j/neow3j-test-docker:neoxp-3.10.1,
+// Runs MyJavaContract on a Neo-Express 3.11.3 node in Docker (image ghcr.io/neow3j/neow3j-test-docker:neoxp-3.11.3,
 // pulled by Testcontainers). Colima: set DOCKER_HOST and TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE first (G120).
 // devpack-test deploys with the genesis (committee) multisig unless a @DeployConfig sets a signer, so that
 // multisig is owner() here and owner-only calls need addMultiSigWitness (G121).

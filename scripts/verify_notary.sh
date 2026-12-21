@@ -6,7 +6,7 @@
 #   GAS through two separate notary requests, the fallback path when only A signs, withdraw before/after expiry.
 # Signing uses NeoGo's public privnet test wallets shipped in the neo-go module (wallet1_solo.json "one",
 # wallet2.json "two", wallet3.json "three"). No keys are created or printed.
-# Needs: Go + neo-go CLI + module source (recipes/n3-go-contract-setup.md), python3, free port 30333.
+# Needs: Go + neo-go CLI + module source (recipes/n3-go-contract-setup.md), python3, free port 30333 (metrics port 20901: set PROM_PORT if taken).
 # Usage: bash scripts/verify_notary.sh
 set -uo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -42,7 +42,7 @@ echo "== 1. NeoGo privnet with P2PSigExtensions + notary service"
 sed -e "s#/chains/single#$WORK/chain#" -e "s#/wallet1_solo.json#$WORK/wallet1_solo.json#" -e "s#/wallet1.json#$WORK/wallet1.json#" \
     -e "s#/notary_wallet.json#$WORK/wallet1_solo.json#" \
     -e 's#node_single:#127.0.0.1:#g' -e 's#Type: "leveldb"#Type: "inmemory"#' -e 's#P2PSigExtensions: false#P2PSigExtensions: true#' \
-    -e 's#- ":30333"#- "127.0.0.1:30333"#' -e 's#- ":20333" #- "127.0.0.1:20333" #' -e 's#- ":20001"#- "127.0.0.1:20901"#' \
+    -e 's#- ":30333"#- "127.0.0.1:30333"#' -e 's#- ":20333" #- "127.0.0.1:20333" #' -e "s#- \":20001\"#- \"127.0.0.1:${PROM_PORT:-20901}\"#" \
     "$MOD/config/protocol.privnet.docker.single.yml" \
   | awk '/^  [A-Za-z]/{n=0} /^  P2PNotary:/{n=1} n&&/Enabled: false/{sub("false","true")} n&&/Password:/{sub(/"pass"/,"\"one\"")} {print}' > "$WORK/cfg.yml"
 grep -A4 '^  P2PNotary:' "$WORK/cfg.yml" | grep -q 'Enabled: true' && grep -A4 '^  P2PNotary:' "$WORK/cfg.yml" | grep -q 'Password: "one"' && grep -q 'P2PSigExtensions: true' "$WORK/cfg.yml" || { fail "config edit"; exit 1; }

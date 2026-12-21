@@ -1,7 +1,7 @@
 # Recipe: Deploy and call an N3 contract from Java (neow3j SDK 3.25)
 
-**Status:** ✅ Tested end to end, 2026-12-09 (commands below run literally on a fresh NeoGo privnet)
-**Tested on:** macOS arm64 · openjdk 21.0.13 (Homebrew `openjdk@21`) · Gradle 9.9.2 · neow3j **3.25.1** (`io.neow3j:contract`, devpack + Gradle plugin for the contract) · NeoGo **v0.124.0** single-node privnet (2026-12-09; also neow3j `3.25.2-SNAPSHOT`, G80)
+**Status:** ✅ Tested end to end, 2026-12-22 with `scripts/verify_java_client.sh` (the commands below, on a fresh NeoGo privnet)
+**Tested on:** macOS arm64 · openjdk 21.0.13 (Homebrew `openjdk@21`) · Gradle 9.9.2 · neow3j **3.25.2** SDK (`io.neow3j:contract`) with the 3.25.1 devpack + Gradle plugin for the contract · NeoGo **v0.124.0** single-node privnet
 **Automated check:** `scripts/verify_java_client.sh` (`NEOW3J_VERSION=…` tests another SDK version, `PUBLIC_FEES=1` adds read-only fee estimates on public TestNet/MainNet nodes).
 **Time:** ~5 min the first time (Gradle downloads), ~1 min after.
 
@@ -62,19 +62,19 @@ What stock neow3j does on this node (G80), read-only (needs `NEO_WALLET` for the
 ```bash
 build/install/n3-java-client/bin/n3-java-client fees Nhfg3TbpwogLvDGVvAvqyThbsHgoSUKwtn
 ```
-And stock `sign()` with the real key (works on NeoGo from neow3j 3.25.2 only):
+The same mint signed with `signForAnyNode` (the fee estimated with the account's real verification script; what you need on neow3j ≤ 3.25.1 against NeoGo, or for hash-only signers, G80):
 ```bash
-build/install/n3-java-client/bin/n3-java-client mint-stock <hash> Nhfg3TbpwogLvDGVvAvqyThbsHgoSUKwtn 1
+build/install/n3-java-client/bin/n3-java-client mint-anynode <hash> Nhfg3TbpwogLvDGVvAvqyThbsHgoSUKwtn 1
 ```
 
-**Expected** (2026-12-09 on NeoGo v0.124.0: genesis policy on the privnet, Huyao on from block 0, G100, G18/G19):
+**Expected** (2026-12-22, neow3j 3.25.2 on NeoGo v0.124.0: genesis policy on the privnet, Huyao on from block 0, G100, G18/G19):
 - `info`: `node=/NEO-GO:/`, `magic=56753`, `hash=0xb248508f4ef7088e10c48f14d04be3272ca29eee unprefixed=b248508f…9eee` (3.25 `toString()` has `0x`), `gas=1001.5…`.
 - `deploy`: `sysfee=1003187193 netfee=2111911 … halted=true` (10.0319 + 0.0211 GAS), a `Deploy` event, `exists=true`. The hash equals `neo-go contract calc-hash -s Nhfg3TbpwogLvDGVvAvqyThbsHgoSUKwtn --in <nef> -m <manifest>` (`--in`, not `-i`, although the CLI's usage line says `-i`). The hash changes with the neow3j compiler version (it's in the NEF).
 - `owner=Nhfg3TbpwogLvDGVvAvqyThbsHgoSUKwtn`; `balance=0` before the mint.
-- `mint`: `sysfee=3967140 netfee=286911 … halted=true`, `event Mint … [BYTE_STRING:Nhfg3T… INTEGER:10]`; then `balance=10`.
+- `mint` (stock `sign()`): `sysfee=3967140 netfee=286911 … halted=true`, `event Mint … [BYTE_STRING:Nhfg3T… INTEGER:10]`; then `balance=10`.
 - `dryrun-mint`: `state=FAULT gas=507809 exception=… Reason: only owner`.
-- `fees`: `stock-hash-only failed: … code=-508, message='Invalid signature', data='"witness 0: witness hash mismatch: expected b248…9eee, got a8baab…5b90"'` with every neow3j version; `stock-account` fails the same way with 3.25.1 and gives `ok netfee=290911 sysfee=1083556` with 3.25.2-SNAPSHOT; `anynode ok netfee=290911 sysfee=1083556` with both.
-- `mint-stock`: 3.25.1 → the same `witness hash mismatch`; 3.25.2-SNAPSHOT → `sysfee=1867049 netfee=286911 … halted=true` and a `Mint` event.
+- `fees`: `stock-hash-only failed: … code=-508, message='Invalid signature', data='"witness 0: witness hash mismatch: expected b248…9eee, got a8baab…5b90"'` with every neow3j version so far; `stock-account ok netfee=290911 sysfee=1083556` (on 3.25.1 it fails like the hash-only one); `anynode ok netfee=290911 sysfee=1083556`.
+- `mint-anynode`: `sysfee=1867049 netfee=286911 … halted=true` and a `Mint` event (same network fee as stock `sign()`).
 
 On a NeoGo node the system fee = `GasConsumed` with no margin was enough for the deploy (`_deploy` writes storage). On Neo-Express the node's estimate for a deploy is short (3.10.1: 16–64 datoshi; 3.11.3: 0.001 GAS at MainNet policy, 0.05 GAS at genesis policy), so a no-margin deploy FAULTs `Insufficient GAS` (G58; `neoxp contract deploy` pads it itself, a client doesn't). With neow3j there, add `.additionalSystemFee(…)` to the builder (0.1 GAS covered every case).
 
@@ -91,7 +91,10 @@ A wrong `NEO_WALLET_PASSWORD` → `NEP2InvalidPassphrase: Calculated address has
 
 ## Code patterns (from `StarterClient.java`)
 ```java
-TransactionSubmission sub = signForAnyNode(builder, account).send().await(Duration.ofSeconds(60));
+TransactionSubmission sub = new SmartContract(contract, neow3j)
+        .invokeFunction("mint", hash160(to), integer(amount))
+        .signers(AccountSigner.calledByEntry(account))   // an Account, not a bare Hash160 (G80)
+        .sign().send().await(Duration.ofSeconds(60));
 if (!sub.hasHalted()) { /* FAULT: sub.getApplicationLog().getFirstExecution().getException() */ }
 ```
 - `send()` returns a `TransactionSubmission` (`getTxId()`, `await()`, `track()`, `getBlockHeight()`, `getApplicationLog()`, `hasHalted()`).

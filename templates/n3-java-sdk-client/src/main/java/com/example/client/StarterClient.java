@@ -48,8 +48,9 @@ import static io.neow3j.types.ContractParameter.integer;
  *   send-faulting-mint <contract> <to> <amount>
  *                                         sends even if the test run FAULTs, to show TransactionSubmission
  *                                         on an on-chain FAULT (local chains only)
- *   mint-stock <contract> <to> <amount>   mint with stock TransactionBuilder.sign() instead of signForAnyNode
- *                                         (works on NeoGo nodes from neow3j 3.25.2, G80)
+ *   mint-anynode <contract> <to> <amount> mint with signForAnyNode instead of stock sign(): the fee is estimated
+ *                                         with the account's real verification script (G80; for neow3j <= 3.25.1
+ *                                         on NeoGo nodes, or as the pattern for hash-only signers)
  *   builder-fee <address>                 stock TransactionBuilder.getUnsignedTransaction() for a hash-only
  *                                         signer: works on C# nodes, fails on NeoGo nodes (G80)
  *   fees <address>                        read-only network fee estimates for a GAS balanceOf call, three ways:
@@ -72,7 +73,7 @@ public class StarterClient {
             case "balance": balance(args[1], args[2]); break;
             case "mint": mint(args[1], args[2], new BigInteger(args[3]), false); break;
             case "send-faulting-mint": mint(args[1], args[2], new BigInteger(args[3]), true); break;
-            case "mint-stock": mintStock(args[1], args[2], new BigInteger(args[3])); break;
+            case "mint-anynode": mintAnyNode(args[1], args[2], new BigInteger(args[3])); break;
             case "builder-fee": builderFee(args[1]); break;
             case "fees": fees(args[1]); break;
             case "dryrun-mint": dryrunMint(args[1], args[2], args[3], new BigInteger(args[4])); break;
@@ -82,7 +83,7 @@ public class StarterClient {
     }
 
     static void usage() {
-        System.err.println("usage: StarterClient info|deploy|owner|balance|mint|mint-stock|dryrun-mint|send-faulting-mint|builder-fee|fees ...");
+        System.err.println("usage: StarterClient info|deploy|owner|balance|mint|mint-anynode|dryrun-mint|send-faulting-mint|builder-fee|fees ...");
         System.exit(2);
     }
 
@@ -128,7 +129,8 @@ public class StarterClient {
         Hash160 expected = SmartContract.calcContractHash(acct.getScriptHash(), nef.getCheckSumAsInteger(), manifest.getName());
         TransactionBuilder b = new ContractManagement(neow3j).deploy(nef, manifest)
                 .signers(AccountSigner.calledByEntry(acct));
-        TransactionSubmission sub = signForAnyNode(b, acct)
+        // Stock sign() with a signer built from the Account: works on C# and NeoGo nodes from neow3j 3.25.2 (G80).
+        TransactionSubmission sub = b.sign()
                 .send()                              // 3.25: returns TransactionSubmission
                 .await(Duration.ofSeconds(60));      // throws if the node rejected the tx
         report("deploy", sub);
@@ -153,15 +155,19 @@ public class StarterClient {
         TransactionBuilder b = new SmartContract(new Hash160(contract), neow3j)
                 .invokeFunction("mint", hash160(Hash160.fromAddress(to)), integer(amount))
                 .signers(AccountSigner.calledByEntry(acct));
-        TransactionSubmission sub = signForAnyNode(b, acct).send().await(Duration.ofSeconds(60));
+        // sign() runs invokescript first and throws TransactionConfigurationException on a FAULT
+        // unless allowTransmissionOnFault() is set.
+        TransactionSubmission sub = b.sign().send().await(Duration.ofSeconds(60));
         report("mint", sub);
     }
 
     /**
-     * Same result as TransactionBuilder.sign() for one single-sig signer, but works on NeoGo nodes too (G80).
-     * sign() estimates the network fee with a witness built from a dummy public key; NeoGo's calculatenetworkfee
-     * checks that witness against the signer ("witness hash mismatch") and refuses. Here the fee is estimated with
-     * the account's real verification script and an empty invocation script, which C# and NeoGo nodes both accept.
+     * Same result as TransactionBuilder.sign() for one single-sig signer, built from public API (G80).
+     * Not needed with neow3j 3.25.2+ and a signer made from an Account. Use it when stock sign() can't estimate
+     * through a NeoGo node: neow3j 3.25.1 and earlier (every signer), or a hash-only signer in any version, where
+     * neow3j sends calculatenetworkfee a witness built from a dummy public key and NeoGo refuses it ("witness hash
+     * mismatch"). Here the fee is estimated with the account's real verification script and an empty invocation
+     * script, which C# and NeoGo nodes both accept.
      */
     static Transaction signForAnyNode(TransactionBuilder b, Account acct) throws Exception {
         Transaction tx = unsignedForAnyNode(b, acct);
@@ -188,14 +194,14 @@ public class StarterClient {
                 new ArrayList<>(), b.getScript(), new ArrayList<>());
     }
 
-    /** Stock TransactionBuilder.sign() with a real account. Works on NeoGo nodes from neow3j 3.25.2 (G80). */
-    static void mintStock(String contract, String to, BigInteger amount) throws Throwable {
+    /** mint, signed with signForAnyNode instead of stock sign(). */
+    static void mintAnyNode(String contract, String to, BigInteger amount) throws Throwable {
         Account acct = sender();
-        TransactionSubmission sub = new SmartContract(new Hash160(contract), neow3j)
+        TransactionBuilder b = new SmartContract(new Hash160(contract), neow3j)
                 .invokeFunction("mint", hash160(Hash160.fromAddress(to)), integer(amount))
-                .signers(AccountSigner.calledByEntry(acct))
-                .sign().send().await(Duration.ofSeconds(60));
-        report("mint-stock", sub);
+                .signers(AccountSigner.calledByEntry(acct));
+        TransactionSubmission sub = signForAnyNode(b, acct).send().await(Duration.ofSeconds(60));
+        report("mint-anynode", sub);
     }
 
     /** Read-only: the three ways to estimate the network fee, for one GAS balanceOf call. No key is decrypted. */

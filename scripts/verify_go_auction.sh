@@ -49,7 +49,7 @@ wc_of() { case "$1" in "$ALICE") echo wc2.yml;; "$BOB") echo wc3.yml;; "$OWN") e
 
 sed -e "s#/chains/single#$WORK/chain#" -e "s#/wallet1_solo.json#$WORK/wallet1_solo.json#" -e "s#/wallet1.json#$WORK/wallet1.json#" \
     -e 's#node_single:#127.0.0.1:#g' -e 's#Type: "leveldb"#Type: "inmemory"#' \
-    -e 's#- ":30333"#- "127.0.0.1:30333"#' -e 's#- ":20333" #- "127.0.0.1:20333" #' -e 's#- ":20001"#- "127.0.0.1:20901"#' \
+    -e 's#- ":30333"#- "127.0.0.1:30333"#' -e 's#- ":20333" #- "127.0.0.1:20333" #' -e "s#- \":20001\"#- \"127.0.0.1:${PROM_PORT:-20901}\"#" \
     "$MOD/config/protocol.privnet.docker.single.yml" > cfg.yml
 neo-go node --config-file cfg.yml >node.log 2>&1 & NODE_PID=$!
 for i in $(seq 1 30); do rpc getblockcount '[]' | grep -q result && break; sleep 1; done

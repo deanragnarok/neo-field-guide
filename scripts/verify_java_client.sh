@@ -3,19 +3,19 @@
 #   compile templates/n3-java-starter -> build templates/n3-java-sdk-client -> start the privnet from NeoGo's own
 #   config -> fund the deployer from the committee (neo-go CLI; neow3j can't sign the multisig in sign())
 #   -> client: info (Hash160.toString() has 0x since 3.25.0), deploy (TransactionSubmission.await), hash vs
-#   neo-go calc-hash, owner == deployer, balanceOf unknown == 0, mint 10 via signForAnyNode (HALT + Mint event), balance 10,
+#   neo-go calc-hash, owner == deployer, balanceOf unknown == 0, mint 10 with stock sign() (HALT + Mint event), balance 10,
 #   G80: stock fee estimate with a hash-only signer (refused by NeoGo in every version so far) and with a real account
-#   (refused up to 3.25.1, works from 3.25.2), then mint-stock (stock sign() with the real key; expected to fail
-#   up to 3.25.1 and work from 3.25.2),
+#   (refused up to 3.25.1, works from 3.25.2), then mint-anynode (signForAnyNode, the real-script fee estimate),
 #   non-owner dry run (invokescript with a hash-only signer → FAULT "only owner", no key needed),
 #   sign() refuses a FAULTing script, and with allowTransmissionOnFault the FAULT tx is mined and
 #   TransactionSubmission.hasHalted() is false.
 # Signing uses NeoGo's public privnet test wallet (wallet1_solo.json, password "one", shipped in the neo-go module),
 # passed to the client by path + env var. No keys are created, read or printed.
-# Needs: JDK 21 (Homebrew openjdk@21), Gradle, neo-go CLI + module source (recipes/n3-go-contract-setup.md), free port 30333.
+# Needs: JDK 21 (Homebrew openjdk@21), Gradle, neo-go CLI + module source (recipes/n3-go-contract-setup.md), free port 30333 (metrics port 20901: set PROM_PORT if taken).
 # Usage: bash scripts/verify_java_client.sh
-#   NEOW3J_VERSION=3.25.2-SNAPSHOT bash scripts/verify_java_client.sh   test another neow3j SDK version (a -SNAPSHOT
-#                                         adds the Sonatype Central snapshots repo to the client build)
+#   NEOW3J_VERSION=3.25.1 bash scripts/verify_java_client.sh   test another neow3j SDK version (a -SNAPSHOT adds the
+#                                         Sonatype Central snapshots repo). Before 3.25.2 only the G80 fee checks run:
+#                                         the template signs with stock sign(), which NeoGo refuses there.
 #   PUBLIC_FEES=1 bash scripts/verify_java_client.sh   also run the read-only `fees` command against public TestNet and
 #                                         MainNet RPC nodes (NeoGo and C#). Nothing is signed or sent there; only the
 #                                         public test wallet's verification script is used, no key is decrypted.
@@ -71,7 +71,7 @@ export NEO_RPC="$R" NEO_WALLET="$WORK/wallet1_solo.json" NEO_ACCOUNT="$OWN" NEO_
 echo "== 2. NeoGo privnet"
 sed -e "s#/chains/single#$WORK/chain#" -e "s#/wallet1_solo.json#$WORK/wallet1_solo.json#" -e "s#/wallet1.json#$WORK/wallet1.json#" \
     -e 's#node_single:#127.0.0.1:#g' -e 's#Type: "leveldb"#Type: "inmemory"#' \
-    -e 's#- ":30333"#- "127.0.0.1:30333"#' -e 's#- ":20333" #- "127.0.0.1:20333" #' -e 's#- ":20001"#- "127.0.0.1:20901"#' \
+    -e 's#- ":30333"#- "127.0.0.1:30333"#' -e 's#- ":20333" #- "127.0.0.1:20333" #' -e "s#- \":20001\"#- \"127.0.0.1:${PROM_PORT:-20901}\"#" \
     "$MOD/config/protocol.privnet.docker.single.yml" > "$WORK/cfg.yml"
 neo-go node --config-file "$WORK/cfg.yml" >"$WORK/node.log" 2>&1 &
 NODE_PID=$!
@@ -94,6 +94,12 @@ else
 fi
 grep -q "anynode ok" "$WORK/c-fees.log" && pass "signForAnyNode fee estimate works" || fail "fees: anynode"
 
+if [ "$FIXED" = 0 ]; then
+  echo "  ℹ️  neow3j $V: stock sign() can't estimate fees through NeoGo (G80), so deploy/mint are skipped; use 3.25.2+ or signForAnyNode"
+  echo; if [ "$FAILED" = 0 ]; then echo "RESULT: ALL STEPS PASSED (fee checks only)"; else echo "RESULT: SOME STEPS FAILED"; fi
+  echo "Work folder: $WORK  (safe to delete)"; exit "$FAILED"
+fi
+
 run "$WORK/c-info.log" info && grep -q "hash=0x" "$WORK/c-info.log" && pass "info (Hash160.toString() is 0x-prefixed)" || fail "info"
 
 run "$WORK/c-deploy.log" deploy "$NEF" "$MAN"
@@ -106,17 +112,13 @@ run "$WORK/c-owner.log" owner "$H"; [ "$(kv owner "$WORK/c-owner.log")" = "$OWN"
 run "$WORK/c-b0.log" balance "$H" "$COM"; [ "$(kv balance "$WORK/c-b0.log")" = 0 ] && pass "balanceOf(unknown) == 0" || fail "balance unknown"
 
 run "$WORK/c-mint.log" mint "$H" "$OWN" 10
-[ "$(kv halted "$WORK/c-mint.log")" = true ] && grep -q "event Mint" "$WORK/c-mint.log" && pass "mint 10 → HALT + Mint event" || fail "mint"
+[ "$(kv halted "$WORK/c-mint.log")" = true ] && grep -q "event Mint" "$WORK/c-mint.log" && pass "mint 10 with stock sign() ($V) → HALT + Mint event" || fail "mint"
 run "$WORK/c-b1.log" balance "$H" "$OWN"; [ "$(kv balance "$WORK/c-b1.log")" = 10 ] && pass "balanceOf(owner) == 10" || fail "balance after mint"
 
-run "$WORK/c-ms.log" mint-stock "$H" "$OWN" 1
-if [ "$FIXED" = 1 ]; then
-  [ "$(kv halted "$WORK/c-ms.log")" = true ] && grep -q "event Mint" "$WORK/c-ms.log" && pass "mint-stock: stock sign() with the real key → HALT + Mint event ($V)" || fail "mint-stock ($V)"
-else
-  grep -q "witness hash mismatch" "$WORK/c-ms.log" && pass "mint-stock: stock sign() refused by NeoGo ($V, G80)" || fail "mint-stock ($V)"
-fi
-EXP=$([ "$FIXED" = 1 ] && echo 11 || echo 10)
-run "$WORK/c-b1s.log" balance "$H" "$OWN"; [ "$(kv balance "$WORK/c-b1s.log")" = "$EXP" ] && pass "balanceOf(owner) == $EXP" || fail "balance after mint-stock"
+run "$WORK/c-ma.log" mint-anynode "$H" "$OWN" 1
+[ "$(kv halted "$WORK/c-ma.log")" = true ] && grep -q "event Mint" "$WORK/c-ma.log" && pass "mint-anynode: signForAnyNode → HALT + Mint event" || fail "mint-anynode"
+EXP=11
+run "$WORK/c-b1s.log" balance "$H" "$OWN"; [ "$(kv balance "$WORK/c-b1s.log")" = "$EXP" ] && pass "balanceOf(owner) == $EXP" || fail "balance after mint-anynode"
 
 run "$WORK/c-dry.log" dryrun-mint "$H" "$COM" "$COM" 5
 grep -q "state=FAULT" "$WORK/c-dry.log" && grep -q "only owner" "$WORK/c-dry.log" && pass "non-owner dry run → FAULT 'only owner' (hash-only signer, no key)" || fail "non-owner dry run"

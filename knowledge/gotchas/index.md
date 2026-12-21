@@ -69,7 +69,7 @@ Every gotcha by number, with its file. The always-read core is [`../gotchas.md`]
 | [G63](java.md#g63) | Java | `java.md` | The official neow3j examples' `build.gradle` fails on Gradle 9 (`sourceCompatibility`). |
 | [G64](java.md#g64) | Java | `java.md` | `./gradlew neow3jCompile -PclassName=com.example.X` doesn't set the class to compile (`property 'className' doesn't have a configured value`). |
 | [G65](n3-protocol.md#g65) | N3 policy | `n3-protocol.md` | Since Faun, `Policy.setExecFeeFactor` takes pico units, but `getExecFeeFactor` still returns the old-style factor (pico ÷ 10,000, rounded down). |
-| [G66](../gotchas.md#g66) | Neo X / Foundry | core (`gotchas.md`) | `forge script` (Foundry 1.10.0) picks a 1 wei tip on Neo X unless you set it. |
+| [G66](../gotchas.md#g66) | Neo X / Foundry | core (`gotchas.md`) | `forge script` (Foundry 1.10.0 and later, checked 1.11.0) picks a 1 wei tip on Neo X unless you set it. |
 | [G67](tokens.md#g67) | C# tokens | `tokens.md` | `totalSupply` of devpack tokens (`Nep17Token`, `Nep11Token`) is returned as a `ByteString`, not an Integer, as soon as anything has been minted: … |
 | [G68](csharp.md#g68) | C# testing | `csharp.md` | Iterators returned to a test are always empty in `Neo.SmartContract.Testing` 3.10.2. |
 | [G69](../gotchas.md#g69) | Hardforks | core (`gotchas.md`) | "Huyao" means different things in different Neo versions. |
@@ -83,7 +83,7 @@ Every gotcha by number, with its file. The always-read core is [`../gotchas.md`]
 | [G77](oracles.md#g77) | Oracle / StdLib | `oracles.md` | `StdLib.JsonDeserialize` FAULTs on a JSON number with a fraction (`Decimal value is not allowed`). |
 | [G78](java.md#g78) | Java | `java.md` | neow3j 3.25.0 removed `StorageContext`. |
 | [G79](neox.md#g79) | Neo X / eth_call | `neox.md` | `eth_call` of a payable call with fee fields fails with `insufficient funds` even when `value` is covered. |
-| [G80](java.md#g80) | Java SDK / NeoGo nodes | `java.md` | neow3j's stock fee estimate fails through NeoGo nodes (incl. `*.neo.coz.io`) for hash-only signers; up to 3.25.1 for every signer (fixed for account signers in 3.25.2-SNAPSHOT). |
+| [G80](java.md#g80) | Java SDK / NeoGo nodes | `java.md` | neow3j's stock fee estimate fails through NeoGo nodes (incl. `*.neo.coz.io`) for hash-only signers; up to 3.25.1 for every signer (fixed for `Account` signers in 3.25.2). |
 | [G81](java.md#g81) | Java SDK / wallets | `java.md` | neow3j `Wallet.fromNEP6Wallet` throws when the NEP-6 wallet has no default account. |
 | [G82](python.md#g82) | Python SDK / wallets | `python.md` | neo-mamba 3.3.0 can't load a NeoGo NEP-6 wallet, and the schema error prints the encrypted keys. |
 | [G83](python.md#g83) | Python SDK | `python.md` | neo-mamba's `ChainFacade.invoke` sends a transaction even when its test run FAULTs, and you pay for it. |
@@ -209,3 +209,4 @@ Every gotcha by number, with its file. The always-read core is [`../gotchas.md`]
 | [G201](go.md#g201) | neo-go CLI / multitransfer | `go.md` | `nep17 multitransfer`: one `token:addr:amount` per argument, flags first. Several in one argument (quoted `"$LIST"`, or unquoted in zsh) fail "invalid amount: invalid decimal format"; a trailing flag fails "send format must be…". Rule `MULTITRANSFER-ARGS`. |
 | [G202](neox.md#g202) | Neo X / Agentory registration file | `neox.md` | Agentory reads the registration file once per URI update; CLI `uri` mode sets the URI before the file (with the new agentId) can exist and never fetches it; a T4 file on the NeoFS TestNet gateway wasn't read (observed); `data:` URIs work but are on chain (≈ 690 gas/byte, public forever); register with an owner key off the server and name the playing wallet with `setAgentWallet` (EIP-712 signature by that wallet, deadline ≤ 5 min; a transfer clears it). |
 | [G205](neofs.md#g205) | NeoFS uploads / session token time | `neofs.md` | `object put` refused "V2 token is invalid at …, token iat …": the node's "now" is its FS chain's last block, more than neofs-cli's 30 s allowance behind. Not your clock. Retry only this error after ~30 s or on the next storage node; `neofs_site_deploy.sh` does. |
+| [G208](neox.md#g208) | Neo X / gas estimation | `neox.md` | `eth_estimateGas` runs in the latest block's context (same `block.timestamp`/number): time-dependent writes come back short (2,800 gas for an SSTORE priced as unchanged); send with a margin sized for the dearest branch, or estimate with a block override (4th param; viem's `estimateGas` has none). |

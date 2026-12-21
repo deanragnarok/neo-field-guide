@@ -8,7 +8,7 @@ The page works out the network from `web/config.json` and switches the wallet to
 
 | Check | Result |
 |---|---|
-| `forge build` + `forge test` (solc 0.8.38, `osaka`, no dependencies) | ✅ 11 tests incl. a fuzz test, Foundry 1.10.1, 2026-12-03 |
+| `forge build` + `forge test` (solc 0.8.38, `osaka`, no dependencies) | ✅ 11 tests incl. a fuzz test, Foundry 1.11.0, 2026-12-22 |
 | Page helpers `node --test test/neox.test.mjs` | ✅ Node 24.22 |
 | End to end on Anvil: headless Chromium (Playwright 1.65.2) + a stand-in EIP-1193 wallet, viem 2.58.8 | ✅ 2026-12-03 (page checks listed in the recipe); 2026-12-16 with the earlier-signing check (lost answer, reload, tx held in the mempool), Foundry 1.10.1, Node 24.22.3, plus the read-only T4 run |
 | Live **T4**: deploy with a keystore, one entry, page reads + simulates against it (wallet cancels, nothing sent) | ✅ 2026-12-03: `0xe2cE9D16a741b01e6779C16641247eC117010fDb` (block 11,425,429) |

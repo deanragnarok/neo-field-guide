@@ -8,7 +8,7 @@
 #   -> G83 check: run the probe again; neo-mamba sends the FAULTing re-deploy and the deployer pays ~10 GAS.
 # Signing uses NeoGo's public privnet test wallet (wallet1_solo.json, password "one", shipped in the neo-go module).
 # No keys are created, read or printed.
-# Needs: Python 3.13/3.14, neo-go CLI + module source (recipes/n3-go-contract-setup.md), free port 30333.
+# Needs: Python 3.13/3.14, neo-go CLI + module source (recipes/n3-go-contract-setup.md), free port 30333 (metrics port 20901: set PROM_PORT if taken).
 # Usage: bash scripts/verify_python_mamba.sh
 set -uo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -50,7 +50,7 @@ cp -R "$REPO/templates/n3-python-nep17" "$WORK/tpl"
 echo "== 2. NeoGo privnet"
 sed -e "s#/chains/single#$WORK/chain#" -e "s#/wallet1_solo.json#$WORK/wallet1_solo.json#" -e "s#/wallet1.json#$WORK/wallet1.json#" \
     -e 's#node_single:#127.0.0.1:#g' -e 's#Type: "leveldb"#Type: "inmemory"#' \
-    -e 's#- ":30333"#- "127.0.0.1:30333"#' -e 's#- ":20333" #- "127.0.0.1:20333" #' -e 's#- ":20001"#- "127.0.0.1:20901"#' \
+    -e 's#- ":30333"#- "127.0.0.1:30333"#' -e 's#- ":20333" #- "127.0.0.1:20333" #' -e "s#- \":20001\"#- \"127.0.0.1:${PROM_PORT:-20901}\"#" \
     "$MOD/config/protocol.privnet.docker.single.yml" > "$WORK/cfg.yml"
 neo-go node --config-file "$WORK/cfg.yml" >"$WORK/node.log" 2>&1 &
 NODE_PID=$!

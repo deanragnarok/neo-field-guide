@@ -176,6 +176,7 @@ const walletClient = createWalletClient({ account, chain: neoxT4, transport: cus
 - [ ] Fees: tip ≥ 20 gwei, max fee ≥ 40 gwei.
 - [ ] Finality: one block. Remove confirmation-count waits if you like.
 - [ ] Time: block intervals vary (≈ 8.9 s MainNet, ≈ 4.9 s T4, 5 s configured; G37). Convert any `block.number` period ("40,320 blocks = a week" on a 15 s chain) to `block.timestamp`.
+- [ ] Gas limits: `eth_estimateGas` prices the call at the latest block's timestamp and number, so time-dependent writes can be short; send with a margin sized for the dearest branch (G208, from source).
 - [ ] Canonical Multicall3, Permit2, CreateX, CREATE2 deployer and EntryPoints v0.7/v0.9 are all deployed (§8, verified).
 - [ ] `block.coinbase` is the GovReward contract, not a validator.
 - [ ] EVM up to Osaka. Don't compile for Amsterdam.

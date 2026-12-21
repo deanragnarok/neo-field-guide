@@ -1,8 +1,8 @@
 # Recipe: Build an N3 contract in Java (neow3j) and run it on Neo-Express
 
-**Status:** ✅ Tested end to end, 2026-12-09 (neow3j 3.25.1, Neo-Express 3.11.3). To deploy and call from Java code instead of neoxp, see `recipes/n3-java-sdk-client.md`
-**Tested on:** macOS arm64 · openjdk 21.0.13 (Homebrew `openjdk@21`, keg-only) · Gradle 9.9.2 (Homebrew) · neow3j devpack + gradle-plugin **3.25.1** · Neo.Express **3.11.3** (2026-12-09) · .NET SDK 11.0.100 with `DOTNET_ROLL_FORWARD=Major`
-**Automated check:** `scripts/verify_java.sh` (compile, then `scripts/neoxp_smoke.sh`, then the devpack-test unit tests in Docker). **Unit tests (§4) run ✅ 2026-12-05:** neow3j devpack-test 3.25.1, Testcontainers 2.0.3, image `ghcr.io/neow3j/neow3j-test-docker:neoxp-3.10.1` (arm64), Colima, openjdk 21.0.13, Gradle 9.9.2.
+**Status:** ✅ Tested end to end, 2026-12-22 (neow3j 3.25.2, Neo-Express 3.11.3). To deploy and call from Java code instead of neoxp, see `recipes/n3-java-sdk-client.md`
+**Tested on:** macOS arm64 · openjdk 21.0.13 (Homebrew `openjdk@21`, keg-only) · Gradle 9.9.2 (Homebrew) · neow3j devpack + gradle-plugin **3.25.2** · Neo.Express **3.11.3** (2026-12-22) · .NET SDK 11.0.100 with `DOTNET_ROLL_FORWARD=Major`
+**Automated check:** `scripts/verify_java.sh` (compile, then `scripts/neoxp_smoke.sh`, then the devpack-test unit tests in Docker). **Unit tests (§4) run ✅ 2026-12-22:** neow3j devpack-test 3.25.2, Testcontainers 2.0.3, image `ghcr.io/neow3j/neow3j-test-docker:neoxp-3.11.3` (arm64; Neo 3.11.3 with Huyao active, so fees asserted in tests differ from a 3.10 image), Colima, openjdk 21.0.13, Gradle 9.9.2.
 **Time:** ~3 min the first time (Gradle + Maven downloads), ~1–2 min after.
 
 Starts from `templates/n3-java-starter/`.
@@ -41,7 +41,7 @@ Expected:
 - `mint` signed by bob → FAULT `only owner`.
 
 ## 4. Unit tests with devpack-test (Docker)
-The template already has the dependencies (`testImplementation 'io.neow3j:devpack-test:3.25.1'`, `org.junit.jupiter:junit-jupiter:5.10.0`, `testRuntimeOnly 'org.junit.platform:junit-platform-launcher'`, `test { useJUnitPlatform() }`) and `src/test/java/com/example/MyJavaContractTest.java`. On Colima, first (G120):
+The template already has the dependencies (`testImplementation 'io.neow3j:devpack-test:3.25.2'`, `org.junit.jupiter:junit-jupiter:5.10.0`, `testRuntimeOnly 'org.junit.platform:junit-platform-launcher'`, `test { useJUnitPlatform() }`) and `src/test/java/com/example/MyJavaContractTest.java`. On Colima, first (G120):
 ```bash
 export DOCKER_HOST=unix://$HOME/.colima/default/docker.sock
 ```

@@ -4,7 +4,7 @@
 
 | Status | Detail |
 |---|---|
-| ✅ `forge test` | 9 tests incl. fuzz, Foundry 1.10.0, solc 0.8.38 (`evmVersion: osaka`), OZ v5.7.0, forge-std v1.17.0 (2026-11-23) |
+| ✅ `forge test` | 9 tests incl. fuzz, Foundry 1.11.0, solc 0.8.38 (`evmVersion: osaka`), OZ v5.7.0, forge-std v1.17.0 (2026-12-22) |
 | ✅ Local deploy + client | Anvil fork of T4: deploy gasUsed 1,506,572; `mint(2)` 116,642; `withdraw` 33,429. viem 2.58.4. See `recipes/neox-foundry-erc721.md` |
 | ✅ TestNet deploy | T4 2026-12-03, two keystore accounts: deploy 1,506,548 gas (0.0603 GAS), `mint(2)` 116,642, `withdraw` 30,917; G66 refusal seen live. `NEOX_ACCOUNT=<owner> bash scripts/verify_neox_erc721.sh` (step 5) |
 
