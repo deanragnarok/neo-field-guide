@@ -133,7 +133,7 @@ Background and run results: `knowledge/concepts/meshline.md`.
 
 | | MainNet | TestNet (T5) |
 |---|---|---|
-| RPC (examples) | `https://mainnet1.neo.coz.io:443`, `https://n3seed1.ngd.network:10332`, `http://seed1.neo.org:10332` | `https://rpc.t5.n3.nspcc.ru:20331`, `https://n3seed1.ngd.network:20332`, `https://testnet1.neo.coz.io:443`, `http://seed1t5.neo.org:20332` |
+| RPC (examples) | `https://mainnet1.neo.coz.io:443`, `https://mainnet2.neo.coz.io:443`, `https://rpc10.n3.nspcc.ru:10331` (Huyao scheduled, checked 2026-12-22). C#: `https://n3seed1.ngd.network:10332`, `http://seed1.neo.org:10332` ran 3.10.2 that day; from block 15,990,000 use them only if they pass `scripts/check_huyao_live.py` (G207) | `https://rpc.t5.n3.nspcc.ru:20331`, `https://n3seed1.ngd.network:20332`, `https://testnet1.neo.coz.io:443`, `http://seed1t5.neo.org:20332` |
 | Which to use | Several, failing over on every call; full list with software and CORS: G181 (checked 2026-12-09) | same |
 | Faucet | n/a | https://n3t5wish.ngd.network |
 | Explorers | **to verify** (OneGate explorer, NeoTube, Dora) | **to verify** |

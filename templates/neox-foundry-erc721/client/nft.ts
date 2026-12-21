@@ -52,7 +52,9 @@ if (from) {
   const qty = 2n;
   const fees = await neoxFees();
   const { request } = await pub.simulateContract({ ...c, functionName: "mint", args: [qty], value: price * qty, account: from });
-  const hash = await wallet.writeContract({ ...request, ...fees });
+  // Pass gas yourself: viem sends the bare estimate, which is short when the cost depends on the block's time (G208).
+  const gas = (await pub.estimateContractGas({ ...c, functionName: "mint", args: [qty], value: price * qty, account: from })) * 12n / 10n;
+  const hash = await wallet.writeContract({ ...request, ...fees, gas });
   const rc = await pub.waitForTransactionReceipt({ hash });
   const ids = rc.logs.filter((l) => l.address.toLowerCase() === nft.toLowerCase()).map((l) => BigInt(l.topics[3]!));
   console.log(`mint ${qty}: ${rc.status} block ${rc.blockNumber} gasUsed ${rc.gasUsed} effGasPrice ${formatGwei(rc.effectiveGasPrice)} gwei, tokenIds ${ids.join(",")}`);

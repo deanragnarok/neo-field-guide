@@ -67,7 +67,9 @@ sed 's/^/    /' "$WORK/resolve.txt"
 [ $rc = 0 ] && pass "resolve.ts exit 0" || fail "resolve.ts exit $rc"
 grep -q "via neofs rest.fs.neo.org" "$WORK/resolve.txt" && pass "neofs: agent URI resolved through rest.fs.neo.org" || fail "no neofs: agent resolved (live T4 agents 0/1 changed?)"
 grep -Eq "via data .*registration OK" "$WORK/resolve.txt" && pass "our data: registration file checks out (registrations[] matches chain/registry/id)" || fail "data: registration not OK"
-grep -q "❌" "$WORK/resolve.txt" && fail "an agent URI could not be resolved"
+DEAD=$(grep "❌" "$WORK/resolve.txt" | grep -cE '\| https?://')   # other people's agents on live T4 can point at dead web pages
+[ "$DEAD" -gt 0 ] && echo "    note: $DEAD agent(s) of other owners have an http(s) URI that doesn't answer"
+grep "❌" "$WORK/resolve.txt" | grep -qvE '\| https?://' && fail "a data: or neofs: agent URI could not be resolved"
 kill $APID 2>/dev/null; trap - EXIT
 
 if [ -n "${NEOX_ACCOUNT:-}" ]; then

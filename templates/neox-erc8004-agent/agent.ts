@@ -87,15 +87,16 @@ async function fees() {
 async function send(from: Address, req: any, label: string) {
   const { request } = await pub.simulateContract({ ...req, account: from }); // reverts here, before anything is sent
   const f = await fees();
+  const gas = (await pub.estimateContractGas({ ...req, account: from })) * 12n / 10n; // viem and cast send the bare estimate (G208)
   let hash: Hash;
   const ks = keystores.get(from.toLowerCase());
   if (ks) { // Foundry keystore: cast signs and sends the same calldata
     const data = encodeFunctionData({ abi: request.abi, functionName: request.functionName, args: request.args });
     hash = cast(["send", request.address, "--data", data, "--rpc-url", rpc, ...ks, "--async",
-      "--priority-gas-price", f.maxPriorityFeePerGas.toString(), "--gas-price", f.maxFeePerGas.toString()]) as Hash;
+      "--priority-gas-price", f.maxPriorityFeePerGas.toString(), "--gas-price", f.maxFeePerGas.toString(), "--gas-limit", gas.toString()]) as Hash;
   } else {
     const w = createWalletClient({ account: from, chain, transport: http(rpc) });
-    hash = await w.writeContract({ ...request, ...f });
+    hash = await w.writeContract({ ...request, ...f, gas });
   }
   const rc = await pub.waitForTransactionReceipt({ hash });
   console.log(`  ${label}: ${rc.status}, gasUsed ${rc.gasUsed}${ks ? `, tx ${hash}` : ""}`);

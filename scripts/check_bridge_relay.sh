@@ -14,7 +14,8 @@
 # For a keeper that pauses Gateway requests: GATEWAY=1 WAIT=300. GATEWAY=1 checks only the two rows they use (native and
 # message, Neo X -> N3). Without WAIT any item in flight (9-30 s) exits 2, and one RPC error exits 1. With WAIT the script
 # follows the nonces it saw FIRST until N3 reaches them (newer items don't count) and retries RPC errors until WAIT runs out.
-# Exit 2 -> pause. Exit 1 -> run it once more with other nodes (NEOX_RPC, N3_RPC); pause if that fails too.
+# Exit 2 -> pause. Exit 1 -> run it once more with other nodes (NEOX_RPC, N3_RPC; an N3 node that
+# passes check_huyao_live.py, G207); pause if that fails too.
 # Exit 0 -> do NOTHING: the keeper never unpauses
 # (its key may only pause), or it would lift a pause set before a fork while nothing is being sent. A person unpauses.
 # Usage: bash scripts/check_bridge_relay.sh [testnet|mainnet]     (default testnet = Neo X T4 + N3 TestNet)

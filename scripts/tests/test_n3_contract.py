@@ -25,6 +25,7 @@ class Fake(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         req = json.loads(self.rfile.read(int(self.headers["content-length"])))
         key = " ".join([req["method"], *map(str, req["params"][:1])]).strip()
+        if req["method"] == "getblockcount": FIX.setdefault(key, {"jsonrpc": "2.0", "result": 21_000_000})   # before Huyao, as when recorded
         body = FIX.get(key) or {"jsonrpc": "2.0", "error": {"code": -102 if req["method"] == "getcontractstate" else -100,
                                                            "message": "Unknown contract" if req["method"] == "getcontractstate" else "Unknown transaction"}}
         out = json.dumps({**body, "id": req["id"]}).encode()
@@ -105,17 +106,29 @@ class T(unittest.TestCase):
                 if method == "getstateroot": return {"roothash": root}
                 return {"executions": [{"vmstate": state, "notifications": [{"eventname": "Deposit", "contract": NEOFS}]}]}
             return answer
-        nets = {"old": node(["Gorgon"], 15_990_002, "FAULT"), "new": node(["Gorgon", "Huyao"], 15_990_002, "HALT"), "early": node(["Gorgon"], 15_990_000, "HALT"),
-                "late": node(["Gorgon", "Huyao"], 15_990_002, "FAULT", "0xbad"), "ref": node(["Gorgon", "Huyao"], 15_990_002, "HALT", "0xgood")}
+        nets = {"old": node(["Gorgon"], 15_990_010, "FAULT"), "new": node(["Gorgon", "Huyao"], 15_990_010, "HALT"), "early": node(["Gorgon"], 15_990_000, "HALT"),
+                "late": node(["Gorgon", "Huyao"], 15_990_010, "FAULT", "0xbad"), "ref": node(["Gorgon", "Huyao"], 15_990_010, "HALT", "0xgood")}
         nc.BACKUPS = {860833102: ["ref"]}
         nc.rpc = lambda url, method, params: nets[url](method, params)
-        self.assertEqual(nc.check_event("old,new", GOOD_TX, NEOFS, "Deposit", wait=0, backups=False), ["Deposit"])
+        self.assertEqual(nc.check_event("old,new", GOOD_TX, NEOFS, "Deposit", wait=0, backups=False, trust=True), ["Deposit"])
         with self.assertRaises(nc.Fail) as e: nc.check_event("old", GOOD_TX, NEOFS, "Deposit", wait=0, backups=False)
         self.assertEqual(e.exception.code, 3); self.assertIn("doesn't know Huyao", str(e.exception))
         self.assertEqual(nc.check_event("early", GOOD_TX, NEOFS, "Deposit", wait=0, backups=False), ["Deposit"])   # last block before the fork
         # upgraded after the fork without a resync: lists Huyao, wrong state. Compared with a known node, then that one answers.
         self.assertEqual(nc.check_event("late", GOOD_TX, NEOFS, "Deposit", wait=0), ["Deposit"])
         self.assertIn("state root", nc.behind_fork("late")); self.assertEqual(nc.behind_fork("ref"), "")
+        # "Couldn't compare" is unknown, never a result: no backups, no reference node up, no getstateroot, too early.
+        def unknown(url, text, **kw):
+            with self.assertRaises(nc.Fail) as e: nc.check_event(url, GOOD_TX, NEOFS, "Deposit", wait=0, **kw)
+            self.assertEqual(e.exception.code, 3); self.assertIn(text, str(e.exception))
+        unknown("late", "--trust-node", backups=False)
+        unknown("new", "--trust-node", backups=False)
+        nets["noroot"] = node(["Gorgon", "Huyao"], 15_990_010, "HALT"); nets["just"] = node(["Gorgon", "Huyao"], 15_990_003, "HALT", "0xgood")
+        self.assertIn("no state root", nc.behind_fork("noroot")); self.assertIn("too early", nc.behind_fork("just"))
+        nc.BACKUPS = {860833102: ["down"]}
+        def down(method, params): raise OSError("refused")
+        nets["down"] = down
+        unknown("late", "no known good node answered")
 
     def test_bad_checksum_is_rejected_locally(self):
         rc, _, err = run("is-contract", URL, NEOFS_ADDR[:-1] + ("L" if NEOFS_ADDR[-1] != "L" else "M"))

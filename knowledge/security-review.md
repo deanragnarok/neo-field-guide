@@ -622,7 +622,7 @@ The three Neo X templates pass the automated checks and have only owner powers t
 | MULTITRANSFER-ARGS | low | `review_sends.py` (`nep17 multitransfer` with several recipients in one argument or a flag after the recipients: refused with "invalid decimal format" / "send format must be…", G201) | §2.3 |
 | WORKNET-HUYAO | low | `review_sends.py` (a `neo-worknet` command or `Neo.WorkNet` install: pre-Huyao rules on NuGet's 3.10.1, no blocks past Huyao on any version, G191) | §0 step 5 |
 | SEND-FORCE-UNTESTED, MAMBA-INVOKE-UNTESTED / NEOXP-RUN-UNCHECKED | medium / low | `review_sends.py` (a send that skips or ignores a FAULTing test run: G112, G146, G83, G172) | §0 step 5 |
-| RESEND-ON-UNKNOWN / CHECK-EVENT-NO-BACKUPS | medium / low | `review_sends.py` (a new send after check-event didn't confirm; check-event with one node only, G181) | §5.5 |
+| RESEND-ON-UNKNOWN / CHECK-EVENT-NO-BACKUPS | medium / low | `review_sends.py` (a new send after check-event didn't confirm; check-event with one node only, G181; `CHECK-EVENT-TRUST-NODE`, medium: the node's state isn't compared after a hardfork, G207) | §5.5 |
 | UNKNOWN-AS-FAILED / RPC-SINGLE-NODE | medium / low | `review_web.py` (a page or game that calls a missing app log or receipt "failed"; a config with one RPC URL, G181) | §5.5 |
 | NEP17-BY-SYMBOL | medium | `review_web.py` (`getnep17balances` results matched by symbol or name, G185) | §5.5 |
 | ITERATOR-SESSION-ONLY | low | `review_web.py` (`traverseiterator` with no inline/`truncated` handling or in-VM read, G186) | §5.5 |

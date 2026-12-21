@@ -12,8 +12,8 @@ import { homedir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { Nep6AccountSigner } from '@meshline/sdk';
 
-const NODES = {   // several per network, tried in order (G181)
-  MainNet: ['https://mainnet1.neo.coz.io:443', 'https://n3seed1.ngd.network:10332', 'https://mainnet2.neo.coz.io:443'],
+const NODES = {   // several per network, tried in order (G181); MainNet: only nodes that pass check_huyao_live.py (G207)
+  MainNet: ['https://mainnet1.neo.coz.io:443', 'https://mainnet2.neo.coz.io:443', 'https://rpc10.n3.nspcc.ru:10331'],
   TestNet: ['https://n3seed1.ngd.network:20332', 'https://rpc.t5.n3.nspcc.ru:20331', 'https://testnet1.neo.coz.io:443'],
 };
 // Native tokens by hash: never by symbol or name, and never from getnep17balances, which on NeoGo MainNet nodes lists

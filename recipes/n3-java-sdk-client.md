@@ -1,7 +1,7 @@
 # Recipe: Deploy and call an N3 contract from Java (neow3j SDK 3.25)
 
 **Status:** ✅ Tested end to end, 2026-12-22 with `scripts/verify_java_client.sh` (the commands below, on a fresh NeoGo privnet)
-**Tested on:** macOS arm64 · openjdk 21.0.13 (Homebrew `openjdk@21`) · Gradle 9.9.2 · neow3j **3.25.2** SDK (`io.neow3j:contract`) with the 3.25.1 devpack + Gradle plugin for the contract · NeoGo **v0.124.0** single-node privnet
+**Tested on:** macOS arm64 · openjdk 21.0.13 (Homebrew `openjdk@21`) · Gradle 9.9.2 · neow3j **3.25.2** (`io.neow3j:contract` SDK; devpack + Gradle plugin for the contract) · NeoGo **v0.124.0** single-node privnet
 **Automated check:** `scripts/verify_java_client.sh` (`NEOW3J_VERSION=…` tests another SDK version, `PUBLIC_FEES=1` adds read-only fee estimates on public TestNet/MainNet nodes).
 **Time:** ~5 min the first time (Gradle downloads), ~1 min after.
 
@@ -86,7 +86,7 @@ build/install/n3-java-client/bin/n3-java-client mint <hash> NfgHwwTi3wHAS8aFAN24
 ```bash
 build/install/n3-java-client/bin/n3-java-client send-faulting-mint <hash> NfgHwwTi3wHAS8aFAN243C5vGbkYDpqLHP 0
 ```
-→ the tx is mined (`height=…`), `await()` returns normally, `halted=false`, `exception=… amount must be positive`, sysfee 2266950 still charged. So **`await()` doesn't mean success**; check `hasHalted()`.
+→ the tx is mined (`height=…`), `await()` returns normally, `halted=false`, `exception=… amount must be positive`, sysfee 507954 still charged. So **`await()` doesn't mean success**; check `hasHalted()`.
 A wrong `NEO_WALLET_PASSWORD` → `NEP2InvalidPassphrase: Calculated address hash does not match …`.
 
 ## Code patterns (from `StarterClient.java`)

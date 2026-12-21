@@ -21,6 +21,7 @@ Rules:
                                  or a test of exit code 3 / non-zero followed by a send): 3 means "unknown", and a
                                  re-run builds a new tx that pays twice (G181)
   CHECK-EVENT-NO-BACKUPS low     `check-event … --no-backups` outside tests: one node down gives "unknown" (G181)
+  CHECK-EVENT-TRUST-NODE medium  `check-event … --trust-node` outside tests: the node's state isn't compared after a fork (G207)
   SEND-FORCE-UNTESTED    medium  `neo-go contract invokefunction … --force` to a non-local RPC and nothing in the file
                                  test-runs a call: --force sends a tx whose test run FAULTs, fees paid (G112, G146)
   MAMBA-INVOKE-UNTESTED  medium  neo-mamba `facade.invoke(…)` with no `test_invoke` before it and no `.state` check
@@ -153,6 +154,11 @@ def check_unknown(path, text: str):
                           "check-event --no-backups asks only the nodes given: when one is down the answer is "
                           "\"unknown\" (exit 3) although the tx may be fine. Leave the public backups on, or pass "
                           "several comma-separated RPCs (G181).")
+        if re.search(r"--trust-node\b", m.group(0)):
+            yield Finding("CHECK-EVENT-TRUST-NODE", "medium", p, ln,
+                          "check-event --trust-node takes the node's result without comparing its state: a node upgraded "
+                          "after a hardfork reports deposits that never happened. Only for your own node that you know "
+                          "was upgraded before the fork (G207).")
     found = set()
 
     def flag(at_line, how):

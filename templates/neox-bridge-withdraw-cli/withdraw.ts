@@ -176,13 +176,14 @@ try {
 const castCmd = `cast send ${TOKEN_BRIDGE} 'withdrawNative(address,uint256)' ${to} ${maxFee} --value ${value} --priority-gas-price ${tip} --gas-price ${fees.maxFeePerGas} --rpc-url ${rpc} --account ${keystore ?? "<your-keystore>"}`;
 if (!flag("send")) { console.log(`to send with a Foundry keystore:\n  ${castCmd}`); process.exit(0); }
 if (!from) die("--send needs --from (an account the node signs for, e.g. an Anvil --unlocked dev account) or --keystore <name>");
+const gas = (await pub.estimateContractGas({ ...call, account: from } as any)) * 12n / 10n;   // viem and cast send the bare estimate (G208)
 let hash: Hex;
 if (keystore) {
   hash = cast(["send", TOKEN_BRIDGE, "withdrawNative(address,uint256)", to, maxFee.toString(), "--value", value.toString(),
-    "--priority-gas-price", tip.toString(), "--gas-price", fees.maxFeePerGas.toString(), "--rpc-url", rpc, ...ksFlags, "--async"]) as Hex;
+    "--priority-gas-price", tip.toString(), "--gas-price", fees.maxFeePerGas.toString(), "--gas-limit", gas.toString(), "--rpc-url", rpc, ...ksFlags, "--async"]) as Hex;
 } else {
   const walletClient = createWalletClient({ account: from!, chain, transport: http(rpc) });
-  hash = await walletClient.writeContract({ ...call, ...fees } as any);
+  hash = await walletClient.writeContract({ ...call, ...fees, gas } as any);
 }
 const receipt = await pub.waitForTransactionReceipt({ hash });
 console.log(`sent             ${hash} status ${receipt.status} gasUsed ${receipt.gasUsed} effectiveGasPrice ${formatGwei(receipt.effectiveGasPrice)} gwei`);

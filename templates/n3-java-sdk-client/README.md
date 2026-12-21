@@ -13,7 +13,7 @@ Command-line client for `templates/n3-java-starter` (owner / balanceOf / mint) w
 
 Two cases still fail through a NeoGo node (including the public COZ endpoints) with `witness hash mismatch` (**G80**), because neow3j then estimates the network fee with a dummy-key witness:
 - a **hash-only signer** (`AccountSigner.calledByEntry(Hash160)`, or an account from `Account.fromAddress` / `fromScriptHash`), in any neow3j version so far;
-- **any signer on neow3j 3.25.1 or earlier**: a project on an older version should bump to 3.25.2 (no breaking changes).
+- **any signer on neow3j 3.25.1 or earlier**: from 3.25.0/3.25.1, bump to 3.25.2 (no breaking changes). From 3.24 or earlier, do G165 and G78 first (`Hash160.toString()` silently gains `0x`, `StorageContext` is gone), or stay and use `signForAnyNode`.
 
 For those, `signForAnyNode()` (used by the `mint-anynode` command) does the same steps with public neow3j API and the account's real verification script: system fee from `invokescript` (no margin, like `sign()`), `calculatenetworkfee`, then `tx.addWitness(account)`. It gives the same fees as `sign()`.
 

@@ -3,7 +3,7 @@
 
   n3_contract.py address     <rpc> <contract>          → prints the contract's N-address (stdout), name + hash (stderr)
   n3_contract.py is-contract <rpc> <address|hash>      → exit 0 if a contract is deployed there, 1 if it's a plain account
-  n3_contract.py check-event <rpc> <txid> <contract> [Event] [--wait S] [--no-backups]
+  n3_contract.py check-event <rpc> <txid> <contract> [Event] [--wait S] [--no-backups] [--trust-node]
                                                        → exit 0 if the tx HALTed and <contract> emitted [Event]
                                                          (any event if none named); 1 if not; 2 if the tx FAULTed;
                                                          3 if the outcome is UNKNOWN (no node reachable, or the tx not
@@ -14,7 +14,9 @@
 out: a public node can refuse connections for minutes (rpc.t5.n3.nspcc.ru did on 2026-12-09, G181).
 A node that wasn't upgraded for a hardfork its chain has passed is skipped, and so is one whose state root differs from
 a known good node's (upgraded too late, never resynced): both have the right block hashes but can report FAULT for a tx
-that succeeded and HALT for one that failed (G207). With --no-backups the state can't be compared; stderr says so.
+that succeeded and HALT for one that failed (G207). A node whose state can't be compared (--no-backups, no
+getstateroot, no known good node reachable) isn't used either: exit 3. --trust-node skips the comparison; use it only
+for your own node that you know was upgraded before the fork.
 Exit 3 never means "the payment failed". Don't send it again: re-run check-event later or look the txid up on an
 explorer. A tx that isn't in a block by its ValidUntilBlock never will be; only then is it safe to send a new one.
 
@@ -151,29 +153,33 @@ UNKNOWN = ("The payment's outcome is UNKNOWN, not failed. Don't send it again: r
            "node has it is it safe to send a new one.")
 
 
-def behind_fork(url, backups=True):
-    """Why this node's results can't be trusted ("" if they can): its chain is past a hardfork it doesn't know, or its
-    state root differs from a known public node's (it passed the fork on old software and wasn't resynced). G207."""
+def behind_fork(url, backups=True, trust=False):
+    """Why this node's results can't be used ("" if they can): its chain is past a hardfork it doesn't know, its state
+    root differs from a known good node's (it passed the fork on old software and wasn't resynced), or that couldn't be
+    compared. trust=True skips the comparison, for a node you know was upgraded in time. G207."""
     try: v = rpc(url, "getversion", [])
-    except Fail: return ""                     # no getversion (a stub or proxy): can't tell
+    except Fail as e: return "" if trust else f"no getversion, can't tell its hardforks: {e}"
     net = v["protocol"]["network"]
     name, at = FORKS.get(net, (None, None))
-    if name is None: return ""
+    if name is None: return ""                 # a private chain: no known fork height
     try: count = rpc(url, "getblockcount", [])
-    except Fail: return ""
+    except Fail as e: return "" if trust else f"no getblockcount, can't tell if it's past {name}: {e}"
     if count <= at: return ""
     if not any(h["name"].removeprefix("HF_") == name for h in v["protocol"].get("hardforks", [])):
         return f"{v['useragent']} doesn't know {name}, active since block {at}"
+    if trust: return ""
+    if not backups: return "its state can't be compared with --no-backups; add --trust-node if you know it was upgraded before the fork"
+    height = count - 4
+    if height <= at: return f"only just past {name} (block {at}), too early to compare its state"
     def root(u):
-        try: return rpc(u, "getstateroot", [count - 4]).get("roothash")
+        try: return rpc(u, "getstateroot", [height]).get("roothash")
         except (Fail, *NET_ERRORS): return None
     mine = root(url)
-    for ref in BACKUPS.get(net, []) if mine and backups else []:
-        if ref == url: return ""
-        theirs = root(ref)
-        if theirs: return "" if theirs == mine else f"state root at block {count - 4} differs from {ref}'s: upgraded after {name} without a resync?"
-    print(f"n3_contract: couldn't compare {url}'s state with another node (G207)", file=sys.stderr)
-    return ""
+    if not mine: return f"no state root at block {height} to compare (getstateroot)"
+    for ref in BACKUPS.get(net, []):
+        theirs = root(ref) if ref != url else None
+        if theirs: return "" if theirs == mine else f"state root at block {height} differs from {ref}'s: upgraded after {name} without a resync?"
+    return "" if url in BACKUPS.get(net, []) else f"no known good node answered to compare its state at block {height}"
 
 
 def first_up(nodes, fn):
@@ -188,7 +194,7 @@ def first_up(nodes, fn):
             raise Fail(f"no RPC answered ({', '.join(nodes.urls)}; last error: {last})", 3)
 
 
-def check_event(url, txid, contract, event=None, wait=90, backups=True):
+def check_event(url, txid, contract, event=None, wait=90, backups=True, trust=False):
     nodes = Nodes(url, backups)
     try:
         want = first_up(nodes, lambda u: contract_state(u, contract))["hash"].lower()
@@ -201,8 +207,8 @@ def check_event(url, txid, contract, event=None, wait=90, backups=True):
     while log is None:
         for u in nodes.urls:
             try:
-                old = behind_fork(u, backups)
-                if old: seen[u] = f"ignored, not a good node after a hardfork ({old})"; continue
+                old = behind_fork(u, backups, trust)
+                if old: seen[u] = f"ignored, not proven good after a hardfork ({old})"; continue
                 log = rpc(u, "getapplicationlog", [txid]); break
             except Fail as e: seen[u] = f"not found ({e})"
             except NET_ERRORS as e: seen[u] = f"unreachable ({e})"
@@ -241,7 +247,7 @@ def main(argv):
             _, st = first_up(Nodes(url, backups), lambda u: contract_address(u, args[2]))
             print(f"contract {st['manifest']['name']} {st['hash']}")
         elif cmd == "check-event" and len(args) >= 4:
-            mine = check_event(url, args[2], args[3], args[4] if len(args) > 4 else None, wait, backups)
+            mine = check_event(url, args[2], args[3], args[4] if len(args) > 4 else None, wait, backups, "--trust-node" in argv)
             print(f"ok: {', '.join(mine)}")
         else:
             print(__doc__, file=sys.stderr); return 64

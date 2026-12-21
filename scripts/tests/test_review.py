@@ -720,6 +720,8 @@ class Sends(unittest.TestCase):
         self.assertEqual(run(review_sends, {"dep.sh": same}), [])
         nb = {"dep.sh": 'python3 scripts/n3_contract.py check-event $R "$TX" 0x$H Deposit --no-backups\n'}
         self.assertEqual(run(review_sends, nb), [("CHECK-EVENT-NO-BACKUPS", "low", "dep.sh", 1)])
+        tn = {"dep.sh": 'python3 scripts/n3_contract.py check-event $R "$TX" 0x$H Deposit --trust-node\n'}
+        self.assertEqual(run(review_sends, tn), [("CHECK-EVENT-TRUST-NODE", "medium", "dep.sh", 1)])
 
     def test_sends_without_test_run_g172_family(self):
         force = "neo-go contract invokefunction -r https://testnet1.neo.coz.io:443 --wallet-config w.yml -a $A --force --await $H setRecord x.neo 1 127.0.0.1 -- $A:CalledByEntry\n"

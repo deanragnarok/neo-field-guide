@@ -16,9 +16,8 @@ from datetime import datetime, timezone
 N3 = {
     "mainnet": [
         "https://mainnet1.neo.coz.io:443",
-        "http://seed1.neo.org:10332",
-        "http://seed2.neo.org:10332",
-        "http://seed3.neo.org:10332",
+        "https://mainnet2.neo.coz.io:443",   # only nodes that pass check_huyao_live.py (G207)
+        "https://rpc10.n3.nspcc.ru:10331",
     ],
     "testnet": [
         "https://testnet1.neo.coz.io:443",

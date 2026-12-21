@@ -16,7 +16,7 @@ cp -R "$REPO/scripts/probes/go-tempstorage" "$WORK/src"
 (cd "$WORK/src" && neo-go contract compile -i tempprobe.go -c tempprobe.yml -m "$WORK/p.manifest.json" -o "$WORK/p.nef" >/dev/null)
 H=$(neo-go contract calc-hash -s "$SENDER_ADDR" --in "$WORK/p.nef" -m "$WORK/p.manifest.json" | awk '{print $NF}')
 echo "probe hash for this sender: 0x$H"
-RPCS=("$@"); [ ${#RPCS[@]} -gt 0 ] || RPCS=(https://rpc.t5.n3.nspcc.ru:20331 http://seed1t5.neo.org:20332 http://seed1.neo.org:10332 https://mainnet1.neo.coz.io:443)
+RPCS=("$@"); [ ${#RPCS[@]} -gt 0 ] || RPCS=(https://rpc.t5.n3.nspcc.ru:20331 http://seed1t5.neo.org:20332 https://rpc10.n3.nspcc.ru:10331 https://mainnet1.neo.coz.io:443)
 for u in "${RPCS[@]}"; do
   python3 -I "$REPO/scripts/probes/n3-testnet/dryrun_deploy.py" "$u" "$WORK/p.nef" "$WORK/p.manifest.json" "$SENDER" "0x$H" || echo "  ❌ $u failed"
 done
