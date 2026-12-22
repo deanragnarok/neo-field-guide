@@ -26,6 +26,8 @@ class Fake(http.server.BaseHTTPRequestHandler):
         req = json.loads(self.rfile.read(int(self.headers["content-length"])))
         key = " ".join([req["method"], *map(str, req["params"][:1])]).strip()
         if req["method"] == "getblockcount": FIX.setdefault(key, {"jsonrpc": "2.0", "result": 21_000_000})   # before Huyao, as when recorded
+        if req["method"] == "getstateheight": FIX.setdefault(key, {"jsonrpc": "2.0", "result": {"localrootindex": 20_999_999, "validatedrootindex": 20_999_998}})
+        if req["method"] == "gettransactionheight" and key.endswith((GOOD_TX, LOST_TX)): FIX.setdefault(key, {"jsonrpc": "2.0", "result": 20_999_000})
         body = FIX.get(key) or {"jsonrpc": "2.0", "error": {"code": -102 if req["method"] == "getcontractstate" else -100,
                                                            "message": "Unknown contract" if req["method"] == "getcontractstate" else "Unknown transaction"}}
         out = json.dumps({**body, "id": req["id"]}).encode()
@@ -93,42 +95,48 @@ class T(unittest.TestCase):
         self.assertEqual(rc, 3, err)
         self.assertIn("Don't send it again", err)
 
-    def test_a_node_not_upgraded_for_a_past_fork_is_ignored(self):
-        # Such a node answers with FAULT for a tx that succeeded (G207, scripts/verify_fork_laggard.sh).
+    def test_only_nodes_the_state_validators_confirm_are_used(self):
+        # A node not upgraded for a fork, upgraded late, or on a build that prices differently (G207, G209) answers
+        # FAULT for a tx that succeeded. Its validatedrootindex stops where its state left the state validators'.
         import importlib.util
         spec = importlib.util.spec_from_file_location("nc2", TOOL); nc = importlib.util.module_from_spec(spec); spec.loader.exec_module(nc)
-        def node(forks, count, state, root=None):
+        TX_AT = 15_990_005
+        def node(forks, count, state, local=None, valid=None):
             def answer(method, params):
                 if method == "getversion": return {"useragent": "/Neo:x/", "protocol": {"network": 860833102, "hardforks": [{"name": n, "blockheight": 1} for n in forks]}}
                 if method == "getblockcount": return count
                 if method == "getcontractstate": return {"hash": NEOFS}
                 if method == "getrawmempool": return []
-                if method == "getstateroot": return {"roothash": root}
+                if method == "gettransactionheight": return TX_AT
+                if method == "getstateheight":
+                    if local is None: raise nc.Fail("Method not found (-32601)")
+                    return {"localrootindex": local, "validatedrootindex": valid}
                 return {"executions": [{"vmstate": state, "notifications": [{"eventname": "Deposit", "contract": NEOFS}]}]}
             return answer
-        nets = {"old": node(["Gorgon"], 15_990_010, "FAULT"), "new": node(["Gorgon", "Huyao"], 15_990_010, "HALT"), "early": node(["Gorgon"], 15_990_000, "HALT"),
-                "late": node(["Gorgon", "Huyao"], 15_990_010, "FAULT", "0xbad"), "ref": node(["Gorgon", "Huyao"], 15_990_010, "HALT", "0xgood")}
-        nc.BACKUPS = {860833102: ["ref"]}
+        H = ["Gorgon", "Huyao"]
+        nets = {"old": node(["Gorgon"], 15_990_010, "FAULT", 15_990_009, 15_989_999),
+                "good": node(H, 15_990_010, "HALT", 15_990_009, 15_990_008),
+                "diverged": node(H, 15_990_010, "FAULT", 15_990_009, 15_990_004),      # left the validators' state before the tx
+                "later": node(H, 15_990_100, "HALT", 15_990_099, 15_990_050),         # left it after the tx: wrong now
+                "fresh": node(H, 15_990_006, "HALT", 15_990_005, 15_990_004),         # the validators' root for TX_AT not in yet
+                "nostate": node(H, 15_990_010, "HALT"),
+                "early": node(["Gorgon"], 15_990_000, "HALT", 15_989_999, 15_989_998)}
+        nc.BACKUPS = {860833102: []}
         nc.rpc = lambda url, method, params: nets[url](method, params)
-        self.assertEqual(nc.check_event("old,new", GOOD_TX, NEOFS, "Deposit", wait=0, backups=False, trust=True), ["Deposit"])
-        with self.assertRaises(nc.Fail) as e: nc.check_event("old", GOOD_TX, NEOFS, "Deposit", wait=0, backups=False)
-        self.assertEqual(e.exception.code, 3); self.assertIn("doesn't know Huyao", str(e.exception))
-        self.assertEqual(nc.check_event("early", GOOD_TX, NEOFS, "Deposit", wait=0, backups=False), ["Deposit"])   # last block before the fork
-        # upgraded after the fork without a resync: lists Huyao, wrong state. Compared with a known node, then that one answers.
-        self.assertEqual(nc.check_event("late", GOOD_TX, NEOFS, "Deposit", wait=0), ["Deposit"])
-        self.assertIn("state root", nc.behind_fork("late")); self.assertEqual(nc.behind_fork("ref"), "")
-        # "Couldn't compare" is unknown, never a result: no backups, no reference node up, no getstateroot, too early.
+        ok = lambda url, **kw: self.assertEqual(nc.check_event(url, GOOD_TX, NEOFS, "Deposit", wait=0, backups=False, **kw), ["Deposit"])
         def unknown(url, text, **kw):
-            with self.assertRaises(nc.Fail) as e: nc.check_event(url, GOOD_TX, NEOFS, "Deposit", wait=0, **kw)
+            with self.assertRaises(nc.Fail) as e: nc.check_event(url, GOOD_TX, NEOFS, "Deposit", wait=0, backups=False, **kw)
             self.assertEqual(e.exception.code, 3); self.assertIn(text, str(e.exception))
-        unknown("late", "--trust-node", backups=False)
-        unknown("new", "--trust-node", backups=False)
-        nets["noroot"] = node(["Gorgon", "Huyao"], 15_990_010, "HALT"); nets["just"] = node(["Gorgon", "Huyao"], 15_990_003, "HALT", "0xgood")
-        self.assertIn("no state root", nc.behind_fork("noroot")); self.assertIn("too early", nc.behind_fork("just"))
-        nc.BACKUPS = {860833102: ["down"]}
-        def down(method, params): raise OSError("refused")
-        nets["down"] = down
-        unknown("late", "no known good node answered")
+        ok("good"); ok("diverged,good"); ok("old,good")              # no reference node needed, --no-backups works
+        unknown("old", "doesn't know Huyao")
+        unknown("diverged", "haven't confirmed block 15990005")
+        unknown("later", "stopped matching the state validators'")
+        unknown("fresh", "found, but on no node whose state the state validators confirmed")
+        unknown("nostate", "no getstateheight")
+        ok("nostate", trust=True)                                     # your own node on a chain without state validators
+        unknown("old", "doesn't know Huyao", trust=True)              # --trust-node never covers a missing fork
+        self.assertEqual(nc.behind_fork("early", TX_AT - 100), "")   # last block before the fork, validated
+        self.assertIn("haven't confirmed", nc.behind_fork("diverged", TX_AT))
 
     def test_bad_checksum_is_rejected_locally(self):
         rc, _, err = run("is-contract", URL, NEOFS_ADDR[:-1] + ("L" if NEOFS_ADDR[-1] != "L" else "M"))

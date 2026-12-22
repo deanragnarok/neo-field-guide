@@ -12,11 +12,13 @@
 <rpc> may be several URLs separated by commas. The script also tries the known public nodes of the same network
 (checked by its magic; TestNet and MainNet lists below) unless --no-backups is given, and retries until --wait runs
 out: a public node can refuse connections for minutes (rpc.t5.n3.nspcc.ru did on 2026-12-09, G181).
-A node that wasn't upgraded for a hardfork its chain has passed is skipped, and so is one whose state root differs from
-a known good node's (upgraded too late, never resynced): both have the right block hashes but can report FAULT for a tx
-that succeeded and HALT for one that failed (G207). A node whose state can't be compared (--no-backups, no
-getstateroot, no known good node reachable) isn't used either: exit 3. --trust-node skips the comparison; use it only
-for your own node that you know was upgraded before the fork.
+On MainNet and TestNet a node's answer is used only once the state validators have confirmed the tx's block on that
+node (getstateheight: validatedrootindex >= the tx's height, and not far behind its own root). A node not upgraded
+for a hardfork, upgraded too late, or running a build that computes differently (G209) has the right block hashes but
+can report FAULT for a tx that succeeded and HALT for one that failed (G207); its validated index stops at the block
+where its state left the state validators'. A node with no StateService, or whose validated index never reaches the
+tx's block within --wait, isn't used: exit 3. --trust-node skips the state check; use it only for your own node on a
+chain without state validators.
 Exit 3 never means "the payment failed". Don't send it again: re-run check-event later or look the txid up on an
 explorer. A tx that isn't in a block by its ValidUntilBlock never will be; only then is it safe to send a new one.
 
@@ -153,33 +155,38 @@ UNKNOWN = ("The payment's outcome is UNKNOWN, not failed. Don't send it again: r
            "node has it is it safe to send a new one.")
 
 
-def behind_fork(url, backups=True, trust=False):
-    """Why this node's results can't be used ("" if they can): its chain is past a hardfork it doesn't know, its state
-    root differs from a known good node's (it passed the fork on old software and wasn't resynced), or that couldn't be
-    compared. trust=True skips the comparison, for a node you know was upgraded in time. G207."""
+MAX_UNVALIDATED = 20   # blocks a node's latest state-validator-signed root may trail its own; more = its state stopped matching
+
+
+def behind_fork(url, height=None, trust=False):
+    """Why this node's results can't be used ("" if they can). On MainNet/TestNet: its chain is past a hardfork it
+    doesn't list (G207), or its state isn't confirmed by the state validators: `getstateheight` → validatedrootindex
+    below `height` (the tx's block) or far behind its own localrootindex. A node stores the state validators' signed
+    root only when it equals its own (C# StateService StateStore.OnNewStateRoot, NeoGo stateroot AddStateRoot), so
+    once its state differs (not upgraded, upgraded late, or a build that prices differently, G209) its validated index
+    stops. This doesn't depend on which build any reference node runs. trust=True skips the state check, for your own
+    node on a chain without state validators."""
     try: v = rpc(url, "getversion", [])
     except Fail as e: return "" if trust else f"no getversion, can't tell its hardforks: {e}"
     net = v["protocol"]["network"]
     name, at = FORKS.get(net, (None, None))
-    if name is None: return ""                 # a private chain: no known fork height
+    if name is None: return ""                 # a private chain: no known fork height, no state validators
     try: count = rpc(url, "getblockcount", [])
     except Fail as e: return "" if trust else f"no getblockcount, can't tell if it's past {name}: {e}"
-    if count <= at: return ""
-    if not any(h["name"].removeprefix("HF_") == name for h in v["protocol"].get("hardforks", [])):
+    if count > at and not any(h["name"].removeprefix("HF_") == name for h in v["protocol"].get("hardforks", [])):
         return f"{v['useragent']} doesn't know {name}, active since block {at}"
     if trust: return ""
-    if not backups: return "its state can't be compared with --no-backups; add --trust-node if you know it was upgraded before the fork"
-    height = count - 4
-    if height <= at: return f"only just past {name} (block {at}), too early to compare its state"
-    def root(u):
-        try: return rpc(u, "getstateroot", [height]).get("roothash")
-        except (Fail, *NET_ERRORS): return None
-    mine = root(url)
-    if not mine: return f"no state root at block {height} to compare (getstateroot)"
-    for ref in BACKUPS.get(net, []):
-        theirs = root(ref) if ref != url else None
-        if theirs: return "" if theirs == mine else f"state root at block {height} differs from {ref}'s: upgraded after {name} without a resync?"
-    return "" if url in BACKUPS.get(net, []) else f"no known good node answered to compare its state at block {height}"
+    try: st = rpc(url, "getstateheight", [])
+    except Fail as e: return f"no getstateheight (StateService), can't check its state against the state validators': {e}"
+    local, valid = st.get("localrootindex"), st.get("validatedrootindex")
+    if not isinstance(local, int) or not isinstance(valid, int):
+        return "no validated state root yet, can't check its state against the state validators'"
+    if height is not None and valid < height:
+        return f"the state validators haven't confirmed block {height} on this node yet (validated up to {valid})"
+    if local - valid > MAX_UNVALIDATED:
+        return (f"its state stopped matching the state validators' after block {valid} (own root at {local}): "
+                "not upgraded, upgraded late without a resync, or a build that computes differently (G207, G209)")
+    return ""
 
 
 def first_up(nodes, fn):
@@ -207,9 +214,10 @@ def check_event(url, txid, contract, event=None, wait=90, backups=True, trust=Fa
     while log is None:
         for u in nodes.urls:
             try:
-                old = behind_fork(u, backups, trust)
-                if old: seen[u] = f"ignored, not proven good after a hardfork ({old})"; continue
-                log = rpc(u, "getapplicationlog", [txid]); break
+                found = rpc(u, "getapplicationlog", [txid])
+                old = behind_fork(u, rpc(u, "gettransactionheight", [txid]), trust)
+                if old: seen[u] = f"ignored, its result isn't confirmed ({old})"; continue
+                log = found; break
             except Fail as e: seen[u] = f"not found ({e})"
             except NET_ERRORS as e: seen[u] = f"unreachable ({e})"
             try: pending = pending or txid in rpc(u, "getrawmempool", [])
@@ -217,7 +225,8 @@ def check_event(url, txid, contract, event=None, wait=90, backups=True, trust=Fa
         if log is None and not nodes.extend():
             if time.time() > deadline:
                 where = "; ".join(f"{u}: {v}" for u, v in seen.items())
-                state = "in a node's mempool (still pending)" if pending else "not found on any node"
+                state = ("found, but on no node whose state the state validators confirmed" if any(v.startswith("ignored") for v in seen.values())
+                         else "in a node's mempool (still pending)" if pending else "not found on any node")
                 raise Fail(f"{txid}: {state} after {wait:g} s ({where}). {UNKNOWN}", 3)
             time.sleep(3)
     ex = log["executions"][0]

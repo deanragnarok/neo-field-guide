@@ -7,12 +7,16 @@ and Neo 3.10.2 alike): NEO.totalSupply 65570, GAS.symbol 32802, strLen("e\\u0301
 result 2 on NeoGo and 1 on C# (G98). Huyao heights: TestNet 21,560,000, MainNet 15,990,000.
 After Huyao (TestNet, 2026-12-04, every node incl. NeoGo 0.124.0): NEO.totalSupply 36114, GAS.symbol 3346,
 strLen 3607 with result 2 everywhere; pico factor unchanged (10000). getversion lists the *configured* height.
-After the fork a node can list Huyao and still be wrong (upgraded late, not resynced), so past the fork each node's
-state root is compared with a known good node's (REFS, always asked, also when you check only your own node) at a
-height past the fork (G207).
+After the fork a node can list Huyao and still be wrong (upgraded late, not resynced, or a build that computes
+differently, G209), so past the fork each node's state is checked against the state validators' signed roots:
+`getstateheight` → validatedrootindex must be past the fork and close to its own localrootindex. A node stores the
+signed root only when it equals its own (C# StateService, NeoGo stateroot module), so a node whose state left the
+state validators' has a validated index stuck where that happened. No reference node is needed, so this works
+whichever build the other public nodes run (G207, G209).
 Exit 0: every node passed (before the fork: every node lists it, which says nothing about the state after it).
-Exit 2: a node past the fork has wrong state or doesn't know the fork. Exit 3: a node isn't proven good (unreachable, not upgraded yet,
-no getstateroot, not past the fork yet, no known good node to compare with, unknown network). Use only nodes from an exit 0.
+Exit 2: a node past the fork doesn't know the fork, or its state stopped matching the state validators'.
+Exit 3: a node isn't proven good (unreachable, not upgraded yet, no getstateheight, not past the fork yet, unknown network).
+Use only nodes from an exit 0.
 Usage: python3 scripts/check_huyao_live.py [testnet|mainnet|<rpc url> ...]   (default: testnet)
 """
 import json, sys, urllib.request
@@ -23,9 +27,7 @@ NETS = {
                 "https://n3seed1.ngd.network:10332", "https://n3seed2.ngd.network:10332"] + [f"http://seed{i}.neo.org:10332" for i in range(1, 6)],
 }
 HUYAO = {860833102: 15_990_000, 894710606: 21_560_000}
-# Known good nodes: they listed Huyao before the fork height (MainNet read 2026-12-21, TestNet 2026-12-04).
-REFS = {860833102: ["https://mainnet1.neo.coz.io:443", "https://mainnet2.neo.coz.io:443", "https://rpc10.n3.nspcc.ru:10331"],
-        894710606: ["http://seed1t5.neo.org:20332", "https://testnet1.neo.coz.io:443", "https://rpc.t5.n3.nspcc.ru:20331"]}
+MAX_UNVALIDATED = 20   # blocks the latest state-validator-signed root may trail the node's own root
 NEO = "0xef4073a0f2b305a38ec4050e4d3d28bc40ea63f5"
 GAS = "0xd2a4cff31913016155e38e474a2c06d08be276cf"
 STD = "0xacce6fd80d44e1796aa0c2c625e9e4e0ce39efc0"
@@ -45,33 +47,32 @@ def stack0(r):
     if r.get("state") != "HALT": return f"FAULT({r.get('exception')})"
     return r["stack"][0]["value"] if r["stack"] else None
 
-def compare(net, group, given):
-    """Past the fork: each given node's state root against a known good node's (REFS), pair by pair near the lower tip.
-    Returns (bad, unproven): nodes with wrong state, and nodes nothing could be proven about."""
-    at, bad, unproven = HUYAO[net], set(), set()
-    # (url, height, lists Huyao) of the reference nodes that know the fork and are past it
-    refs = [(u, h) for _, u, h, ok in group if u in REFS[net] and ok and h - 3 > at]
+def confirmed(net, group, given):
+    """Past the fork: each given node's state against the state validators' signed roots (getstateheight).
+    Returns (bad, unproven)."""
+    at, bad, unproven, stuck = HUYAO[net], set(), set(), {}
     for _, u, h, ok in group:
         if u not in given: continue
         if not ok:
             if h >= at: bad.add(u)
             else: unproven.add(u); print(f"  NOT PROVEN: {u}: at block {h}, the chain is past the fork at {at} and this node doesn't know it (G207)")
             continue
-        if h - 3 <= at:
-            unproven.add(u); print(f"  NOT PROVEN: {u}: at block {h}, not far enough past the fork at {at} to compare"); continue
-        verdict = None
-        for ref, rh in refs:
-            if ref == u: continue
-            b = min(h, rh) - 3
-            try: mine = rpc(u, "getstateroot", [b])["roothash"]
-            except Exception as e: verdict = f"no state root at {b} ({str(e)[:80]})"; break
-            try: theirs = rpc(ref, "getstateroot", [b])["roothash"]
-            except Exception: continue
-            if mine == theirs: verdict = ""; print(f"  state root ok: {u} agrees with {ref} at block {b}")
-            else: bad.add(u); verdict = ""; print(f"  STATE DIFFERS: {u} and {ref} at block {b}: one of the two has wrong state, don't use it until it's resynced (G207)")
-            break
-        if verdict is None: verdict = "no other known good node to compare with"
-        if verdict: unproven.add(u); print(f"  NOT PROVEN: {u}: {verdict}")
+        try: st = rpc(u, "getstateheight", [])
+        except Exception as e: unproven.add(u); print(f"  NOT PROVEN: {u}: no getstateheight ({str(e)[:80]})"); continue
+        local, valid = st.get("localrootindex"), st.get("validatedrootindex")
+        if not isinstance(local, int) or not isinstance(valid, int):
+            unproven.add(u); print(f"  NOT PROVEN: {u}: no validated state root"); continue
+        if local - valid > MAX_UNVALIDATED:
+            bad.add(u); stuck[u] = valid
+            print(f"  STATE NOT CONFIRMED: {u}: the state validators' roots stop matching after block {valid} (own root at {local}): "
+                  "wrong state, don't use it until it's resynced on the right version (G207, G209)")
+        elif valid <= at + 3:
+            unproven.add(u); print(f"  NOT PROVEN: {u}: validated up to block {valid}, not far enough past the fork at {at}")
+        else:
+            print(f"  state confirmed: {u}: the state validators' root matches up to block {valid} (own root at {local})")
+    if len(stuck) > 1 and len(set(stuck.values())) == 1 and len(stuck) == len([u for u in given if u in {g[1] for g in group}]):
+        print(f"  every node stops at block {next(iter(stuck.values()))}: the state validators may have stopped signing "
+              "(they disagree among themselves?), so no node can be confirmed now")
     return bad, unproven
 
 
@@ -101,18 +102,12 @@ def main(argv):
         group = [i for i in info if i[0] == net]
         if net not in HUYAO:
             unproven |= {i[1] for i in group}; print(f"network {net}: not MainNet or TestNet, nothing to compare with"); continue
-        for u in REFS[net]:                     # the known good nodes always take part, also when you check only your own
-            if u in urls: continue
-            try:
-                v, h, hf = read(u)
-                if v["protocol"]["network"] == net: group.append((net, u, h, "Huyao" in hf))
-            except Exception as e: print(f"  reference node {u}: {str(e)[:80]}")
         tip = max(i[2] for i in group)
         if tip < HUYAO[net]:
             unproven |= {u for _, u, _, ok in group if u in urls and not ok}   # will be wrong from the fork on unless upgraded
             print(f"network {net}: at block {tip}, before the fork at {HUYAO[net]}: this says nothing yet about the state after it, run it again then"); continue
-        print(f"network {net}: at block {tip}, past the fork at {HUYAO[net]}: state roots")
-        b, n = compare(net, group, urls); bad |= b; unproven |= n
+        print(f"network {net}: at block {tip}, past the fork at {HUYAO[net]}: state confirmed by the state validators?")
+        b, n = confirmed(net, group, urls); bad |= b; unproven |= n
     print(f"RESULT: {len(urls) - len(bad | unproven)} of {len(urls)} without a finding, {len(bad)} wrong, {len(unproven - bad)} not proven")
     return 2 if bad else 3 if unproven else 0
 

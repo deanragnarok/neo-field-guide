@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- NeoVersion = NuGet package of Neo core; or NeoSrc = path to a neo-project/neo checkout (built from source). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <NeoVersion Condition="'$(NeoVersion)'==''">3.11.3</NeoVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Neo" Version="$(NeoVersion)" Condition="'$(NeoSrc)'==''" />
+    <ProjectReference Include="$(NeoSrc)/src/Neo/Neo.csproj" Condition="'$(NeoSrc)'!=''" />
+    <None Include="scripts.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

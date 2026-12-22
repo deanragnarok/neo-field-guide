@@ -13,7 +13,7 @@ Each entry: **Gotcha** (symptom and cause) → **Fix** → **Confirmed** (how an
 | File | Read when the task involves | Gotchas |
 |---|---|---|
 | [`gotchas/n3-protocol.md`](gotchas/n3-protocol.md) | any N3 transaction, fee or address work; voting, claiming, candidates; deadlines and `Runtime.Time` | G11, G13, G17, G65, G71, G127, G150, G151, G193 |
-| [`gotchas/n3-hardforks.md`](gotchas/n3-hardforks.md) | local chains, gas figures, Huyao features (TemporaryStorage, `strLen`), anything that must behave like MainNet | G87, G89, G90, G98, G100 |
+| [`gotchas/n3-hardforks.md`](gotchas/n3-hardforks.md) | local chains, gas figures, Huyao features (TemporaryStorage, `strLen`), node versions and fee estimates across a fork, anything that must behave like MainNet | G87, G89, G90, G98, G100, G209 |
 | [`gotchas/n3-nodes-rpc.md`](gotchas/n3-nodes-rpc.md) | running a node, Neo-Express or Neo-WorkNet, NeoDebug, building neo-cli, calling public RPC nodes, indexing events | G2, G10, G23, G172, G70, G86, G91, G93, G111, G118, G128, G131, G142, G143, G149, G152, G160, G181, G185, G186, G190, G191, G195, G199, G200, G203, G204, G207 |
 | [`gotchas/csharp.md`](gotchas/csharp.md) | any C# contract (the default N3 language) | G3, G19, G20, G21, G22, G25, G26, G27, G28, G29, G34, G61, G68, G105, G126, G156, G158, G159, G164 |
 | [`gotchas/tokens.md`](gotchas/tokens.md) | any token or NFT contract or client; showing NFTs to users | G31, G32, G33, G67, G130, G187, G189, G196 |
@@ -96,7 +96,7 @@ Core numbers: G1, G5, G6, G7, G9, G12, G15, G18, G24, G30, G42, G56, G58, G66, G
 ### G18 · N3
 **Gotcha:** Fee estimates based on code defaults (FeePerByte 1000, ExecFeeFactor 30, StoragePrice 100000) are **30–100× too high**. Live: FeePerByte 20, ExecFeeFactor 1, StoragePrice 1000.
 
-**Fix:** Always get fees from `invokefunction` (gasconsumed) and `calculatenetworkfee` on the target network. Configure local chains with live values when estimating costs. **Get them from the network you'll pay on:** TestNet and MainNet have the same policy values, but **from 2026-12-03 until MainNet's Huyao (≈ 2026-12-24) TestNet execution is cheaper** (NEP-17 mint/transfer sysfee ≈ −60 %, netfee ≈ −80 %; G69), so a TestNet figure underestimates MainNet in that window. A test invoke against MainNet is free and needs no wallet. **A page before the wallet opens** can't call `calculatenetworkfee` for the user's own transaction; price it with a stand-in signer (G182).
+**Fix:** Always get fees from `invokefunction` (gasconsumed) and `calculatenetworkfee` on the target network. Configure local chains with live values when estimating costs. **Get them from the network you'll pay on:** TestNet and MainNet have the same policy values, but **from 2026-12-03 until MainNet's Huyao (≈ 2026-12-24) TestNet execution is cheaper** (NEP-17 mint/transfer sysfee ≈ −60 %, netfee ≈ −80 %; G69), so a TestNet figure underestimates MainNet in that window. A test invoke against MainNet is free and needs no wallet. **Nodes on different builds can estimate differently after a fork** (G209: a caught `THROW` costs less on Neo core 3.11.5+); add a margin for calls that can catch an exception. **A page before the wallet opens** can't call `calculatenetworkfee` for the user's own transaction; price it with a stand-in signer (G182).
 
 **Confirmed:** Live RPC, 2026-11-17. TestNet vs MainNet after TestNet's Huyao: 2026-12-04, `scripts/check_huyao_live.py` (same read call: 36,114 vs 65,570 gas) and `recipes/n3-testnet-deploy.md` run 4
 

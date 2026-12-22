@@ -1,0 +1,12 @@
+# name hex-script (shared with scripts/verify_throw_price.sh, which sends the same scripts to NeoGo)
+# catch: TRY → PUSH1 THROW → catch: DROP ENDTRY → PUSH1 RET
+catch 3B0500 113A 453D02 1140
+# finally rethrows to an outer catch
+finally-rethrow 3B0B00 3B0005 113A 3F2121 453D02 1140
+uncaught 113A
+# SETITEM out of range inside TRY (the VM makes the exception itself)
+setitem-oob 3B0900 11C31511D040 453D02 1140
+# ten caught throws in a loop
+catch-x10 1A 3B0500113A453D02 9D4A24F6 451140
+# GasLeft after one caught throw (a contract can branch on it)
+gasleft-after-catch 3B0500 113A 453D02 411488D8CE 40

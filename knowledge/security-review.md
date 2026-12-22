@@ -274,7 +274,8 @@ Severity used here:
   - Huyao features (TemporaryStorage, `FindWithStart`) on a network before its Huyao height: it deploys, then FAULTs when called (G90).
   - An outdated compiler (Red4Sec NBN-10).
   - Hard-coded network parameters such as block time or fees (SKILL.md rule).
-- **Test:** a dry-run deploy plus calls on the target network with `invokescript` (`scripts/check_tempstorage_live.sh` shows how).
+  - Logic that depends on exact `Runtime.GasLeft` values, or a client that sets the system fee to exactly `gasconsumed` for a call that can catch an exception: after Huyao, Neo core 3.11.5+ prices a caught `THROW` lower than 3.11.3 and NeoGo 0.124.0 (G209).
+- **Test:** a dry-run deploy plus calls on the target network with `invokescript` (`scripts/check_tempstorage_live.sh` shows how). For calls that can catch an exception, compare `gasconsumed` on a NeoGo node and a C# node and send with the higher figure plus a margin.
 
 ---
 
@@ -324,7 +325,7 @@ Severity used here:
 - **Look for:**
   - Indexers and pages that take notifications from FAULTed transactions.
   - Confirmations based on a single node.
-  - **After a hardfork, results taken from a node that wasn't upgraded** (MainNet Huyao: block 15,990,000, ≈ 2026-12-24). It has the right block hashes but can report `FAULT` for a payment that succeeded, **`HALT` with a `Transfer` event for a deposit that never happened** (which an attacker can arrange), and wrong balances (G207). For every node in use: `getversion` lists the fork, and its state root matches a node that was upgraded before it (a late upgrade without a resync passes the first check only). An index filled from such a node has to be rebuilt from the fork height.
+  - **After a hardfork, results taken from a node that wasn't upgraded** (MainNet Huyao: block 15,990,000, ≈ 2026-12-24). It has the right block hashes but can report `FAULT` for a payment that succeeded, **`HALT` with a `Transfer` event for a deposit that never happened** (which an attacker can arrange), and wrong balances (G207). For every node in use: `getversion` lists the fork, and **the state validators have confirmed its state at the block you read** (`getstateheight` → `validatedrootindex` ≥ that block, close to `localrootindex`; a late upgrade without a resync passes the first check only). The same check covers nodes whose build computes differently ([G209](gotchas/n3-hardforks.md#g209): after Huyao a caught `THROW` costs less on Neo core 3.11.5+, so a sender can set a fee that HALTs on one build and FAULTs on the other). An index filled from such a node has to be rebuilt from the fork height.
   - **Payment scripts that treat an RPC error after sending as "failed" and pay again**, or that retry by building a new transaction.
   - Lists read through RPC iterator sessions only (`traverseiterator`): most public nodes have sessions off and return the first 100 items, so holders, owned tokens or candidates past 100 silently disappear.
   - NFT or name metadata (`properties`, `tokenURI`, NNS records) shown with `innerHTML`, or its `image` loaded whatever its scheme: whoever mints or registers writes that text. Set text with `textContent` and load pictures only from `https:` (or `neofs:` through your own gateway choice).
@@ -622,7 +623,7 @@ The three Neo X templates pass the automated checks and have only owner powers t
 | MULTITRANSFER-ARGS | low | `review_sends.py` (`nep17 multitransfer` with several recipients in one argument or a flag after the recipients: refused with "invalid decimal format" / "send format must be…", G201) | §2.3 |
 | WORKNET-HUYAO | low | `review_sends.py` (a `neo-worknet` command or `Neo.WorkNet` install: pre-Huyao rules on NuGet's 3.10.1, no blocks past Huyao on any version, G191) | §0 step 5 |
 | SEND-FORCE-UNTESTED, MAMBA-INVOKE-UNTESTED / NEOXP-RUN-UNCHECKED | medium / low | `review_sends.py` (a send that skips or ignores a FAULTing test run: G112, G146, G83, G172) | §0 step 5 |
-| RESEND-ON-UNKNOWN / CHECK-EVENT-NO-BACKUPS | medium / low | `review_sends.py` (a new send after check-event didn't confirm; check-event with one node only, G181; `CHECK-EVENT-TRUST-NODE`, medium: the node's state isn't compared after a hardfork, G207) | §5.5 |
+| RESEND-ON-UNKNOWN / CHECK-EVENT-NO-BACKUPS | medium / low | `review_sends.py` (a new send after check-event didn't confirm; check-event with one node only, G181; `CHECK-EVENT-TRUST-NODE`, medium: the node's state isn't checked against the state validators', G207, G209) | §5.5 |
 | UNKNOWN-AS-FAILED / RPC-SINGLE-NODE | medium / low | `review_web.py` (a page or game that calls a missing app log or receipt "failed"; a config with one RPC URL, G181) | §5.5 |
 | NEP17-BY-SYMBOL | medium | `review_web.py` (`getnep17balances` results matched by symbol or name, G185) | §5.5 |
 | ITERATOR-SESSION-ONLY | low | `review_web.py` (`traverseiterator` with no inline/`truncated` handling or in-VM read, G186) | §5.5 |
