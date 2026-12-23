@@ -2,7 +2,7 @@
 
 A single English auction paid in GAS, written in Go for NeoGo. It shows how a contract **receives NEP-17 payments** (`onNEP17Payment`), **pays GAS out** (`gas.Transfer` from the contract) and **uses block time** (`runtime.GetTime`), and how to test time-based logic with `neotest`.
 
-**Status:** ✅ 2026-12-06 (neo-go v0.124.0, Go 1.27.4): 4 neotest tests pass, 94.7 % contract coverage; deployed and run on a single-node NeoGo privnet with three accounts (`scripts/verify_go_auction.sh`). Not deployed on TestNet.
+**Status:** ✅ 2026-12-24 (neo-go v0.125.0, Go 1.27.4): 4 neotest tests pass, 94.7 % contract coverage; deployed and run on a single-node NeoGo privnet with three accounts (`scripts/verify_go_auction.sh`). Not deployed on TestNet.
 
 ## How it works
 | Method | Who | What |

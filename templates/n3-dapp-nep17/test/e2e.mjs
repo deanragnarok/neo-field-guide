@@ -296,6 +296,7 @@ try {
 
   // Real transfer (to the NNS name when the script set one up: same recipient, so the checks below don't change)
   const TO = NNS ? NNS_NAME.replace(/^./, (c) => c.toUpperCase()).replace(".neo", ".Neo") : RECIPIENT;
+  await page.fill("#amount", "");      // no fee preview left over from the steps above
   await page.fill("#to", TO);
   if (NNS) {
     await page.dispatchEvent("#to", "change");
@@ -304,8 +305,12 @@ try {
   }
   await page.fill("#amount", "1.5");
   // Fee preview before the wallet opens (G182): test run with the real signer + network fee via a stand-in signer.
-  await page.waitForFunction(() => document.getElementById("fee").dataset.network, null, { timeout: 20000 }).catch(() => {});
-  const feeShown = await page.$eval("#fee", (e) => ({ text: e.textContent, system: e.dataset.system, network: e.dataset.network }));
+  // Wait and read in one step: leaving the To field starts another preview, which clears #fee before filling it again.
+  const readFee = (e) => ({ text: e.textContent, system: e.dataset.system, network: e.dataset.network });
+  const feeShown = await page.waitForFunction(() => {
+    const e = document.getElementById("fee");
+    return e.dataset.network ? { text: e.textContent, system: e.dataset.system, network: e.dataset.network } : null;
+  }, null, { timeout: 20000 }).then((h) => h.jsonValue()).catch(() => page.$eval("#fee", readFee));
   check(/^Fee about [\d.]+ GAS \(system [\d.]+ \+ network [\d.]+\)/.test(feeShown.text), "fee preview shown before the wallet opens", feeShown.text);
   await clickSend();
   await waitStatus(["pending"]);   // the previous step's error is still showing until the page starts
@@ -327,7 +332,7 @@ try {
 
   // More than the balance: with abortOnFail the test run FAULTs (ASSERT), so nothing should go through.
   await page.fill("#amount", "100000");
-  await page.waitForFunction(() => document.getElementById("fee").dataset.state === "error", null, { timeout: 20000 }).catch(() => {});
+  await page.waitForFunction(() => /test run fails/.test(document.getElementById("fee").textContent), null, { timeout: 20000 }).catch(() => {});
   check(/test run fails/.test(await page.textContent("#fee")), "fee preview: above balance → 'the test run fails' before the wallet opens", await page.textContent("#fee"));
   await clickSend();
   s = await waitStatus(["error"]);

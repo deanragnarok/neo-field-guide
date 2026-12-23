@@ -26,7 +26,7 @@ waitfor() { local t0=$SECONDS; while (( SECONDS - t0 < $1 )); do eval "$2" && re
 atleast() { local h; h="$(height "$1")"; [[ "$h" =~ ^[0-9]+$ ]] && [ "$h" -ge "$2" ]; }
 
 echo "== 0. Builds"
-MOD="$(go env GOMODCACHE)/github.com/nspcc-dev/neo-go@${NEOGO_MOD:-v0.124.0}"
+MOD="$(go env GOMODCACHE)/github.com/nspcc-dev/neo-go@${NEOGO_MOD:-v0.125.0}"
 for b in v310 v311; do [ -f "$CACHE/$b/cli/neo-cli.dll" ] || { echo "  ❌ $CACHE/$b missing: run scripts/verify_neo311.sh first"; exit 1; }; echo "    $b: $(cat "$CACHE/$b/plugins-ok")"; done
 for p in 0 1 2 3; do nc -z 127.0.0.1 $((PORT + p)) 2>/dev/null && { echo "  ❌ port $((PORT + p)) in use (set PORT)"; exit 1; }; done
 cp "$MOD/.docker/wallets/wallet1_solo.json" "$WORK/wallet.json" && chmod u+w "$WORK/wallet.json"

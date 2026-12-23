@@ -33,7 +33,7 @@ for c in python3.14 python3.13 python3; do
 done
 [ -n "$PY" ] || { echo "  ❌ Need Python 3.13 or 3.14 (brew install python@3.13)"; exit 1; }
 command -v neo-go >/dev/null || { echo "  ❌ neo-go not found"; exit 1; }
-MOD="$(go env GOMODCACHE)/github.com/nspcc-dev/neo-go@${NEOGO_MOD:-v0.124.0}"   # must match the neo-go binary on PATH (G100: 0.124 privnet = Huyao on at 0)
+MOD="$(go env GOMODCACHE)/github.com/nspcc-dev/neo-go@${NEOGO_MOD:-v0.125.0}"   # must match the neo-go binary on PATH (G100: 0.124 privnet = Huyao on at 0)
 [ -f "$MOD/config/protocol.privnet.docker.single.yml" ] || { echo "  ❌ neo-go module source not in GOMODCACHE"; exit 1; }
 if curl -s -m 1 "$R" >/dev/null 2>&1; then echo "  ❌ port 30333 already in use"; exit 1; fi
 $PY -m venv "$WORK/venv" && source "$WORK/venv/bin/activate"
@@ -110,3 +110,4 @@ else fail "G83 check (state $ST, fee $COST)"; fi
 echo
 if [ "$FAILED" = 0 ]; then echo "RESULT: ALL STEPS PASSED"; else echo "RESULT: SOME STEPS FAILED"; fi
 echo "Work folder: $WORK  (safe to delete)"
+exit "$FAILED"

@@ -43,7 +43,7 @@ cd "$WORK" || exit 1
 echo "== 0. Tools"
 command -v neo-go >/dev/null || { echo "  ❌ neo-go not found"; exit 1; }
 [ -f "$CACHE/v311/cli/neo-cli.dll" ] || { echo "  ❌ no neo-cli 3.11 build in $CACHE: run scripts/verify_neo311.sh once first"; exit 1; }
-MOD="$(go env GOMODCACHE)/github.com/nspcc-dev/neo-go@${NEOGO_MOD:-v0.124.0}"
+MOD="$(go env GOMODCACHE)/github.com/nspcc-dev/neo-go@${NEOGO_MOD:-v0.125.0}"
 [ -f "$MOD/.docker/wallets/wallet1_solo.json" ] || { echo "  ❌ neo-go module source not in GOMODCACHE"; exit 1; }
 if curl -s -m 1 "$R" >/dev/null 2>&1; then echo "  ❌ port 10332 already in use"; exit 1; fi
 cp "$MOD/.docker/wallets/wallet1_solo.json" "$WORK/wallet.json" && chmod u+w "$WORK/wallet.json"

@@ -19,7 +19,7 @@ echo "== 1. Toolchain"
 command -v go >/dev/null || { echo "  ❌ Go not installed (macOS: brew install go)"; exit 1; }
 pass "$(go version)"
 if ! command -v neo-go >/dev/null; then
-  echo "  ❌ neo-go not found. Install: go install github.com/nspcc-dev/neo-go/cli@v0.124.0 && mv ~/go/bin/cli ~/go/bin/neo-go"; exit 1
+  echo "  ❌ neo-go not found. Install: go install github.com/nspcc-dev/neo-go/cli@v0.125.0 && mv ~/go/bin/cli ~/go/bin/neo-go"; exit 1
 fi
 pass "neo-go at $(command -v neo-go) (go.mod pins neo-go $(grep -oE 'neo-go v[0-9.]+' "$TPL/go.mod" | awk '{print $2}'))"
 
@@ -120,3 +120,4 @@ grep -E 'cannot|error' "$WORK/probe.log" | head -5 | sed 's/^/    /'
 echo
 if [ "$FAILED" = 0 ]; then echo "RESULT: ALL STEPS PASSED"; else echo "RESULT: SOME STEPS FAILED"; fi
 echo "Work folder: $WORK  (safe to delete)"
+exit "$FAILED"

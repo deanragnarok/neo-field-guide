@@ -37,7 +37,7 @@ cd "$WORK" || exit 1
 
 echo "== 0. Tools"
 command -v neo-go >/dev/null || { echo "  ❌ neo-go not found"; exit 1; }
-MOD="$(go env GOMODCACHE 2>/dev/null || echo "$HOME/go/pkg/mod")/github.com/nspcc-dev/neo-go@${NEOGO_MOD:-v0.124.0}"   # NEOGO_MOD=v0.123.0 + that binary first on PATH
+MOD="$(go env GOMODCACHE 2>/dev/null || echo "$HOME/go/pkg/mod")/github.com/nspcc-dev/neo-go@${NEOGO_MOD:-v0.125.0}"   # NEOGO_MOD=v0.123.0 + that binary first on PATH
 [ -d "$MOD" ] || MOD="$(ls -d "$(go env GOMODCACHE)"/github.com/nspcc-dev/neo-go@v* 2>/dev/null | tail -1)"
 [ -f "$MOD/config/protocol.privnet.docker.single.yml" ] || { echo "  ❌ neo-go module source not in GOMODCACHE (go install github.com/nspcc-dev/neo-go/cli@vX first)"; exit 1; }
 echo "    neo-go module: $(basename "$MOD")"
@@ -187,3 +187,4 @@ done
 echo
 echo "work dir: $WORK"
 if [ "$FAILED" = 0 ]; then echo "RESULT: ALL STEPS PASSED"; else echo "RESULT: SOME STEPS FAILED"; fi
+exit "$FAILED"

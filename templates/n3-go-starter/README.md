@@ -4,14 +4,14 @@ Minimal NeoGo contract: owner recorded at deploy (from the tx sender, G53), owne
 
 | Status | Detail |
 |---|---|
-| ✅ Compiles | `neo-go contract compile`, NeoGo **v0.124.0** (built with `go install`), Go 1.27.4, macOS arm64, 2026-12-02: 313-byte NEF, Neo-Express deploy passes |
+| ✅ Compiles | `neo-go contract compile`, NeoGo **v0.125.0**, Go 1.27.4, macOS arm64, 2026-12-24: 313-byte NEF, Neo-Express deploy passes |
 | ✅ Tests | 4 tests pass, contract coverage 96.8% (`neotest`, same run) |
 | ✅ Automated | `scripts/verify_go.sh` (also re-checks the G51/G52 compiler behaviour) |
 
 ## Use
 Needs Go and the `neo-go` CLI. Install the CLI once:
 ```bash
-go install github.com/nspcc-dev/neo-go/cli@v0.124.0
+go install github.com/nspcc-dev/neo-go/cli@v0.125.0
 ```
 ```bash
 mv ~/go/bin/cli ~/go/bin/neo-go
@@ -32,7 +32,7 @@ go tool cover -func=cover.out
 - `mycontract.go`: the contract. Exported functions become ABI methods with a lower-case first letter (`BalanceOf` → `balanceOf`).
 - `mycontract.yml`: manifest config (name, safe methods, events, permissions). The compiler checks emitted events against it.
 - `tests/`: a separate package (contract `init()` would otherwise leak into the test binary).
-- `go.mod`: pins `github.com/nspcc-dev/neo-go v0.124.0` and `pkg/interop` `v0.0.0-20261202125046-48225b62a467` (the tag's commit).
+- `go.mod`: pins `github.com/nspcc-dev/neo-go v0.125.0` and `pkg/interop` `v0.0.0-20261207171658-42f0f7b051aa` (the version neo-go v0.125.0's own `go.mod` uses).
 
 ## Watch out for
 - `Owner()` returns a **Buffer** stack item, not a ByteString (G62). Tests compare with `stackitem.NewBuffer(...)`.

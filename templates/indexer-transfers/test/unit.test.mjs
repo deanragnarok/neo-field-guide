@@ -217,8 +217,14 @@ test("Neo X native GAS: own txs, failed tx fee, outflow with no tx, hidden by a 
 
 test("N3: refuses a node not upgraded for a past hardfork", async () => {
   const { n3Source } = await import("../n3.mjs");
-  const src = (count, forks) => n3Source({ contract: "0xd2a4cff31913016155e38e474a2c06d08be276cf", call: async (m) =>
-    m === "getblockcount" ? count : { useragent: "/Neo:3.10.2/", protocol: { network: 860833102, hardforks: forks.map((name) => ({ name })) } } });
+  const src = (count, forks, state = { localrootindex: count - 1, validatedrootindex: count - 1 }) => n3Source({ contract: "0xd2a4cff31913016155e38e474a2c06d08be276cf", call: async (m) =>
+    m === "getblockcount" ? count : m === "getstateheight" ? (state ?? (() => { throw new RpcError(m, { code: -32601, message: "Method not found" }); })()) : { useragent: "/Neo:3.10.2/", protocol: { network: 860833102, hardforks: forks.map((name) => ({ name })) } } });
   await assert.rejects(src(15990001, ["Gorgon"]).head(), /isn't upgraded for Huyao/);
   assert.equal(await src(15990000, ["Gorgon"]).head(), 15989999); assert.equal(await src(15990001, ["Gorgon", "Huyao"]).head(), 15990000);
+  // past the fork only blocks the state validators confirmed on this node are read (G209)
+  const at = (validatedrootindex, localrootindex = 15990100) => src(15990101, ["Huyao"], { localrootindex, validatedrootindex }).head();
+  assert.equal(await at(15990098), 15990098); assert.equal(await at(15990080), 15990080);
+  await assert.rejects(at(15990079), /isn't confirmed/); await assert.rejects(at(15989999, 15990005), /isn't confirmed/);
+  await assert.rejects(at(undefined), /isn't confirmed/); await assert.rejects(src(15990101, ["Huyao"], null).head(), /can't show that its state is confirmed/);
+  assert.equal(await src(15989000, ["Huyao"], null).head(), 15988999);   // before the fork nothing is asked
 });

@@ -41,7 +41,7 @@ fi
 [ -x "${JAVA_HOME:-/nonexistent}/bin/java" ] || { echo "  ❌ No JDK (brew install openjdk@21)"; exit 1; }
 command -v gradle >/dev/null || { echo "  ❌ Gradle not found (brew install gradle)"; exit 1; }
 command -v neo-go >/dev/null || { echo "  ❌ neo-go not found"; exit 1; }
-MOD="$(go env GOMODCACHE)/github.com/nspcc-dev/neo-go@${NEOGO_MOD:-v0.124.0}"   # must match the neo-go binary on PATH (G100: 0.124 privnet = Huyao on at 0)
+MOD="$(go env GOMODCACHE)/github.com/nspcc-dev/neo-go@${NEOGO_MOD:-v0.125.0}"   # must match the neo-go binary on PATH (G100: 0.124 privnet = Huyao on at 0)
 [ -f "$MOD/config/protocol.privnet.docker.single.yml" ] || { echo "  ❌ neo-go module source not in GOMODCACHE"; exit 1; }
 if curl -s -m 1 "$R" >/dev/null 2>&1; then echo "  ❌ port 30333 already in use"; exit 1; fi
 pass "$("$JAVA_HOME/bin/java" -version 2>&1 | head -1) | $(gradle --version 2>/dev/null | grep -E '^Gradle') | neo-go $(basename "$MOD" | sed 's/.*@//')"
@@ -152,3 +152,4 @@ fi
 echo
 if [ "$FAILED" = 0 ]; then echo "RESULT: ALL STEPS PASSED"; else echo "RESULT: SOME STEPS FAILED"; fi
 echo "Work folder: $WORK  (safe to delete)"
+exit "$FAILED"

@@ -51,7 +51,7 @@ cd "$WORK" || exit 1
 echo "== 0. Tools and builds"
 command -v neo-go >/dev/null || { echo "  ❌ neo-go not found"; exit 1; }
 command -v dotnet >/dev/null || { echo "  ❌ dotnet not found"; exit 1; }
-MOD="$(go env GOMODCACHE)/github.com/nspcc-dev/neo-go@${NEOGO_MOD:-v0.124.0}"   # NEOGO_MOD=v0.123.0 + that binary first on PATH for the old client
+MOD="$(go env GOMODCACHE)/github.com/nspcc-dev/neo-go@${NEOGO_MOD:-v0.125.0}"   # NEOGO_MOD=v0.123.0 + that binary first on PATH for the old client
 [ -f "$MOD/.docker/wallets/wallet1_solo.json" ] || { echo "  ❌ neo-go module source not in GOMODCACHE"; exit 1; }
 if curl -s -m 1 "$R" >/dev/null 2>&1; then echo "  ❌ port 10332 already in use"; exit 1; fi
 cp "$MOD/.docker/wallets/wallet1_solo.json" "$WORK/wallet.json" && chmod u+w "$WORK/wallet.json"

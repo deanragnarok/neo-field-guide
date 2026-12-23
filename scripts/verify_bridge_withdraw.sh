@@ -127,3 +127,4 @@ fi
 echo
 if [ "$FAILED" = 0 ]; then echo "RESULT: ALL CHECKS PASSED"; else echo "RESULT: SOME CHECKS FAILED"; fi
 echo "Work folder: $WORK  (safe to delete)"
+exit "$FAILED"

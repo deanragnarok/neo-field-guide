@@ -1,6 +1,6 @@
 # Writing Neo N3 Contracts in Go (NeoGo) and Java (neow3j)
 
-**Sources:** `nspcc-dev/neo-go` (release **v0.124.0**, 2026-12-02): `docs/compiler.md`, `examples/`, `pkg/neotest`, `pkg/interop`, `pkg/config/hardfork.go`. `neow3j/neow3j` (release **3.25.1**): README, `devpack/` annotations and contracts, `devpack-test`, `test-tools`, `gradle-plugin`. `bane-labs/bridge-neo-contracts` (a real neow3j project).
+**Sources:** `nspcc-dev/neo-go` (release **v0.124.0**, 2026-12-02; scripts re-run on **v0.125.0**, 2026-12-24): `docs/compiler.md`, `examples/`, `pkg/neotest`, `pkg/interop`, `pkg/config/hardfork.go`. `neow3j/neow3j` (release **3.25.1**): README, `devpack/` annotations and contracts, `devpack-test`, `test-tools`, `gradle-plugin`. `bane-labs/bridge-neo-contracts` (a real neow3j project).
 **Checked:** 2026-11-18. **Go part compile- and test-verified ✅ 2026-11-19** (NeoGo v0.123.0, Go 1.27.4): `templates/n3-go-starter`, `recipes/n3-go-contract-setup.md`, `scripts/verify_go.sh` (see G51, G52). **Run on a NeoGo single-node privnet ✅ 2026-11-22** (`scripts/verify_go_privnet.sh`, recipe §7; G71: NeoGo's BE/LE naming). **Java part compile- and run-verified ✅ 2026-11-19** (neow3j 3.24.2, Gradle 9.9.1, openjdk 21): `templates/n3-java-starter`, `recipes/n3-java-contract-setup.md`, `scripts/verify_java.sh`, deployed and called on Neo-Express. `devpack-test` (Docker) unit tests ✅ 2026-12-05 (G120, G121).
 **Gotchas for this area:** the core list in [`../gotchas.md`](../gotchas.md), then [`gotchas/go.md`](../gotchas/go.md), [`gotchas/java.md`](../gotchas/java.md).
 
@@ -9,7 +9,7 @@
 # Part A: Go (NeoGo)
 
 ## A1. Toolchain
-- **NeoGo CLI** (`neo-go`, from GitHub releases, `make build`, or **`go install github.com/nspcc-dev/neo-go/cli@v0.124.0`**, which installs it as `~/go/bin/cli`: rename it to `neo-go`) plus the **regular Go compiler**. NeoGo uses the Go parser and type checker, so `go` must be installed. Example contracts' `go.mod` say **`go 1.26`**.
+- **NeoGo CLI** (`neo-go`, from GitHub releases, `make build`, or **`go install github.com/nspcc-dev/neo-go/cli@v0.125.0`**, which installs it as `~/go/bin/cli`: rename it to `neo-go`) plus the **regular Go compiler**. NeoGo uses the Go parser and type checker, so `go` must be installed. Example contracts' `go.mod` say **`go 1.26`**.
 - Contracts import **`github.com/nspcc-dev/neo-go/pkg/interop`** (a separate small module) at a pseudo-version matching the NeoGo commit.
 ```bash
 neo-go contract init --name MyContract && cd MyContract && go mod tidy
@@ -20,7 +20,7 @@ neo-go contract update  -i contract.nef -m contract.manifest.json -r … -w … 
 ```
 Multi-file contracts: pass the package directory to `-i` (output `out.nef` by default).
 `contract invokefunction` sends **one call per transaction**. Pay-then-call (a GAS transfer to the contract, then a method that uses the credit) as two CLI commands is two transactions: if the second fails, the first is already spent (G183). Build both calls into one transaction with `scripts/n3_multicall.py` and sign it with `neo-go wallet sign` (`recipes/n3-neogo-multicall.md`).
-`contract init` writes `main.go`, `neo-go.yml` (the `-c` config) and a `go.mod` with `pkg/interop latest`, so `go mod tidy` pins **interop master**, not the CLI's release. For reproducible builds pin both: `go get github.com/nspcc-dev/neo-go@v0.124.0 github.com/nspcc-dev/neo-go/pkg/interop@48225b62a467` (as `templates/n3-go-starter` does, G88).
+`contract init` writes `main.go`, `neo-go.yml` (the `-c` config) and a `go.mod` with `pkg/interop latest`, so `go mod tidy` pins **interop master**, not the CLI's release. For reproducible builds pin both: `go get github.com/nspcc-dev/neo-go@v0.125.0 github.com/nspcc-dev/neo-go/pkg/interop@42f0f7b051aa` (as `templates/n3-go-starter` does, G88).
 
 ## A2. Contract shape
 ```go

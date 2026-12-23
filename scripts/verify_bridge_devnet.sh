@@ -161,3 +161,4 @@ fi
 
 echo
 if [ "$FAILED" = 0 ]; then echo "RESULT: ALL CHECKS PASSED"; else echo "RESULT: SOME CHECKS FAILED"; fi
+exit "$FAILED"

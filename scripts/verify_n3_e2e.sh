@@ -146,3 +146,4 @@ echo
 if [ "$FAILED" = 0 ]; then echo "RESULT: ALL STEPS RAN (check the printed stack values above)"; else echo "RESULT: SOME STEPS FAILED"; fi
 echo "Work folder: $WORK  (safe to delete)"
 echo "Paste this whole output back to Claude."
+exit "$FAILED"

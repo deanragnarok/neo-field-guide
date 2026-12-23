@@ -1,7 +1,7 @@
 # Recipe: Build and unit-test an N3 contract in Go (NeoGo + neotest)
 
-**Status:** ✅ Tested end to end, 2026-11-19; §8 (GAS auction) 2026-12-06; §7 (NeoGo privnet) 2026-11-22; **§2–§6 re-run on neo-go v0.124.0, 2026-12-02** (`verify_go.sh`: 313-byte NEF, 96.8 % coverage; `verify_go_e2e.sh` on Neo-Express passes)
-**Tested on:** macOS arm64 · Go 1.27.4 (Homebrew) · NeoGo CLI **v0.124.0** (built with `go install`, 2026-12-02) · `pkg/interop` **v0.0.0-20261202125046-48225b62a467** (the v0.124.0 commit; has the Huyao wrappers, G88).
+**Status:** ✅ Tested end to end, 2026-11-19; §8 (GAS auction) 2026-12-06; §7 (NeoGo privnet) 2026-11-22; **§2–§8 re-run on neo-go v0.125.0, 2026-12-24** (`verify_go.sh`: 313-byte NEF, 96.8 % coverage; `verify_go_e2e.sh` on Neo-Express passes)
+**Tested on:** macOS arm64 · Go 1.27.4 (Homebrew) · NeoGo CLI **v0.125.0** · `pkg/interop` **v0.0.0-20261207171658-42f0f7b051aa** (what neo-go v0.125.0's `go.mod` uses; has the Huyao wrappers, G88).
 **Automated check:** `scripts/verify_go.sh` reproduces §3–§5 and re-checks the G51/G52 compiler behaviour. `scripts/verify_go_e2e.sh` adds §6 (Neo-Express). `scripts/verify_go_privnet.sh` runs §7 (NeoGo privnet).
 **Time:** ~5 min the first time (Go module downloads), ~30 s after that.
 
@@ -15,7 +15,7 @@ Any Go ≥ 1.26 (the NeoGo examples' `go.mod` say `go 1.26`).
 
 ## 2. Install the NeoGo CLI
 ```bash
-go install github.com/nspcc-dev/neo-go/cli@v0.124.0
+go install github.com/nspcc-dev/neo-go/cli@v0.125.0
 ```
 ```bash
 mv ~/go/bin/cli ~/go/bin/neo-go
@@ -29,7 +29,7 @@ cp -R templates/n3-go-starter mycontract
 ```bash
 cd mycontract && go mod download
 ```
-The template's `go.mod` pins `github.com/nspcc-dev/neo-go v0.124.0` (needed for `neotest`) and the matching `pkg/interop` (`go get github.com/nspcc-dev/neo-go@v0.124.0 github.com/nspcc-dev/neo-go/pkg/interop@48225b62a467`; `go mod tidy` alone keeps whatever interop is already pinned). A project made with `neo-go contract init` instead gets `interop latest`, i.e. master (see `go-java-contracts.md` A1).
+The template's `go.mod` pins `github.com/nspcc-dev/neo-go v0.125.0` (needed for `neotest`) and the matching `pkg/interop` (`go get github.com/nspcc-dev/neo-go@v0.125.0 github.com/nspcc-dev/neo-go/pkg/interop@42f0f7b051aa`; `go mod tidy` alone keeps whatever interop is already pinned). A project made with `neo-go contract init` instead gets `interop latest`, i.e. master (see `go-java-contracts.md` A1).
 
 ## 4. Compile
 ```bash
@@ -67,7 +67,7 @@ bash scripts/verify_go_privnet.sh plain
 ```
 By hand (run each in a fresh empty folder; the script does the same with an in-memory DB and binds to 127.0.0.1):
 ```bash
-M="$(go env GOMODCACHE)/github.com/nspcc-dev/neo-go@v0.124.0"
+M="$(go env GOMODCACHE)/github.com/nspcc-dev/neo-go@v0.125.0"
 ```
 ```bash
 cp "$M/.docker/wallets/wallet1_solo.json" "$M/.docker/wallets/wallet1.json" . && chmod u+w *.json
@@ -95,12 +95,12 @@ neo-go contract invokefunction -r http://127.0.0.1:30333 --wallet-config wc.yml 
 ```
 Without `--force`, `invokefunction` and `deploy` stop and ask before relaying. Arguments after the method are auto-typed (addresses become Hash160); signers go after `--` as `<address>:<scope>`.
 
-**Expected with NeoGo v0.124.0** (2026-12-02, `NEOGO_MOD=v0.124.0 scripts/verify_go_privnet.sh plain oracle`, passes): `getversion` useragent `/NEO-GO:/` (no version in a `go install` build), `msperblock` 1000, hardforks Aspidochelone…Gorgon **and Huyao** at 0 (0.124.0's privnet config has no `Hardforks` list, so every fork it knows is on). Deploy HALT at **10.0318569 GAS**, `owner()` = `Buffer` with the deployer's stored-order bytes `ee9ea22c…48b2` (G62; that's the "BE" value in `neo-go util convert`, see G71), `balanceOf` unknown = `Integer 0`, `mint` by owner HALT at **0.03967149 GAS** (the Huyao drop, as on neo-cli 3.11.3, `n3-core.md`), `mint` signed by the committee account → FAULT `"only owner"`, oracle response netfee 0.01328081 (0.0220765 without Huyao). Gas is at **genesis policy** (ExecFeeFactor 30, FeePerByte 1000, StoragePrice 100000), so execution costs ~30× MainNet (G18, G19); use Neo-Express after `policy sync MainNet` or TestNet for real costs. To get MainNet's current (pre-Huyao) behaviour, add `Hardforks:` under `ProtocolConfiguration` listing the older forks at 0 and `Huyao: 100000000`.
+**Expected with NeoGo v0.125.0** (2026-12-24, `scripts/verify_go_privnet.sh`, passes; same gas as v0.124.0): `getversion` useragent `/NEO-GO:/` (no version in a `go install` build), `msperblock` 1000, hardforks Aspidochelone…Gorgon **and Huyao** at 0 (the shipped privnet config has no `Hardforks` list, so every fork it knows is on). Deploy HALT at **10.0318569 GAS**, `owner()` = `Buffer` with the deployer's stored-order bytes `ee9ea22c…48b2` (G62; that's the "BE" value in `neo-go util convert`, see G71), `balanceOf` unknown = `Integer 0`, `mint` by owner HALT at **0.03967149 GAS** (the Huyao drop, as on neo-cli 3.11.3, `n3-core.md`), `mint` signed by the committee account → FAULT `"only owner"`, oracle response netfee 0.01328081 (0.0220765 without Huyao). Gas is at **genesis policy** (ExecFeeFactor 30, FeePerByte 1000, StoragePrice 100000), so execution costs ~30× MainNet (G18, G19); use Neo-Express after `policy sync MainNet` or TestNet for real costs. To get MainNet's current (pre-Huyao) behaviour, add `Hardforks:` under `ProtocolConfiguration` listing the older forks at 0 and `Huyao: 100000000`.
 
-**A project on NeoGo v0.123.0** has no Huyao (hardforks up to **Gorgon** only, G9/G69): deploy **10.0416406 GAS** and mint **0.0817204 GAS** at genesis policy (checked 2026-11-22). Move it to v0.124.0 (binary and `pkg/interop` together, G88).
+**A project on NeoGo v0.123.0** has no Huyao (hardforks up to **Gorgon** only, G9/G69): deploy **10.0416406 GAS** and mint **0.0817204 GAS** at genesis policy (checked 2026-11-22). Move it to v0.125.0 (binary and `pkg/interop` together, G88).
 
 ## 8. A contract that receives and pays out GAS (auction template)
-`templates/n3-go-gas-auction` (tested 2026-12-06, neo-go v0.124.0) adds what the starter doesn't have: `onNEP17Payment`, `gas.Transfer` from the contract, a `runtime.GetTime` deadline, and tests that move time. From the repo root:
+`templates/n3-go-gas-auction` (tested 2026-12-24, neo-go v0.125.0) adds what the starter doesn't have: `onNEP17Payment`, `gas.Transfer` from the contract, a `runtime.GetTime` deadline, and tests that move time. From the repo root:
 ```bash
 bash scripts/verify_go_auction.sh
 ```

@@ -43,7 +43,8 @@ BACKUPS = {
     894710606: ["https://n3seed1.ngd.network:20332", "https://n3seed2.ngd.network:20332", "https://testnet1.neo.coz.io:443",
                 "https://testnet2.neo.coz.io:443", "https://rpc.t5.n3.nspcc.ru:20331", "http://seed1t5.neo.org:20332"],   # TestNet T5
     860833102: ["https://mainnet1.neo.coz.io:443", "https://mainnet2.neo.coz.io:443",
-                "https://rpc10.n3.nspcc.ru:10331"],   # MainNet: only nodes that had Huyao scheduled on 2026-12-21 (G207)
+                "https://rpc10.n3.nspcc.ru:10331", "https://n3seed1.ngd.network:10332", "https://n3seed2.ngd.network:10332",
+                "http://seed1.neo.org:10332"],   # MainNet: all had Huyao scheduled on 2026-12-24 (G207); NeoGo and C# builds (G209)
 }
 # Hardfork heights (neo-cli v3.11.3 configs). A node past the height that doesn't list the fork computes wrong results.
 FORKS = {860833102: ("Huyao", 15_990_000), 894710606: ("Huyao", 21_560_000)}

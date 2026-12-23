@@ -40,9 +40,9 @@ Each entry: **Gotcha** (symptom and cause) → **Fix** → **Confirmed** (how an
 
 <a id="g88"></a>
 ### G88 · Go / Huyao
-**Gotcha:** **Go wrappers for Huyao features (`interop/native/tempstorage`, `storage.FindWithStart`, `storage.LocalFindWithStart`) need neo-go v0.124.0's `pkg/interop`.** A project made with neo-go v0.123.0 pins the interop version that goes with it (`v0.0.0-20260827144453-45263cbaf873`), which doesn't have them; importing them fails with the unhelpful `could not import github.com/nspcc-dev/neo-go/pkg/interop/native/tempstorage (invalid package name: "")`. Related small traps: a `permissions` hash in the NeoGo `.yml` must have **no `0x`** (`bad config: expected string size of 40 got 42`), and so must a `hash160:` argument on the neo-go CLI.
+**Gotcha:** **Go wrappers for Huyao features (`interop/native/tempstorage`, `storage.FindWithStart`, `storage.LocalFindWithStart`) need the `pkg/interop` of neo-go v0.124.0 or later.** A project made with neo-go v0.123.0 pins the interop version that goes with it (`v0.0.0-20260827144453-45263cbaf873`), which doesn't have them; importing them fails with the unhelpful `could not import github.com/nspcc-dev/neo-go/pkg/interop/native/tempstorage (invalid package name: "")`. Related small traps: a `permissions` hash in the NeoGo `.yml` must have **no `0x`** (`bad config: expected string size of 40 got 42`), and so must a `hash160:` argument on the neo-go CLI.
 
-**Fix:** Use neo-go v0.124.0 and pin its interop in the contract's `go.mod`: `go get github.com/nspcc-dev/neo-go@v0.124.0 github.com/nspcc-dev/neo-go/pkg/interop@48225b62a467` (→ `v0.0.0-20261202125046-48225b62a467`, the commit of the tag). Add a `permissions` entry for `93463501fc72d6a55ba38ead9c8b1ae91b15c2bb` (TemporaryStorage). **Stuck on the v0.123.0 CLI?** Pin master interop instead (`go get github.com/nspcc-dev/neo-go/pkg/interop@a4b585589757` → `v0.0.0-20261116120251-a4b585589757`) and compile with v0.123.0; the output is byte-identical to NeoGo master's compiler (NEF and manifest compared).
+**Fix:** Use neo-go v0.125.0 and pin its interop in the contract's `go.mod`: `go get github.com/nspcc-dev/neo-go@v0.125.0 github.com/nspcc-dev/neo-go/pkg/interop@42f0f7b051aa` (→ `v0.0.0-20261207171658-42f0f7b051aa`, the version in neo-go v0.125.0's own `go.mod`). Add a `permissions` entry for `93463501fc72d6a55ba38ead9c8b1ae91b15c2bb` (TemporaryStorage). **Stuck on the v0.123.0 CLI?** Pin master interop instead (`go get github.com/nspcc-dev/neo-go/pkg/interop@a4b585589757` → `v0.0.0-20261116120251-a4b585589757`) and compile with v0.123.0; the output is byte-identical to NeoGo master's compiler (NEF and manifest compared).
 
 **Confirmed:** Run 2026-11-28 (`scripts/verify_tempstorage.sh` step 1: positive and negative compile; `cmp` of NEF + manifest against NeoGo master `fc0a592ed`). **2026-12-02:** packages listed in the v0.124.0 interop module; Go starter compiles and its tests pass on it
 
@@ -52,7 +52,7 @@ Each entry: **Gotcha** (symptom and cause) → **Fix** → **Confirmed** (how an
 
 **Fix:** Don't store named functions in variables, maps or struct fields; call them directly, or wrap them in a literal (`f := func() int { return seven() }`). Check `neo-go contract inspect` for `PUSHA` if you use function values. Related: G52 (closures).
 
-**Confirmed:** 2026-11-29, neo-go 0.123.0 **and a NeoGo master build (fc0a592, 2026-11-26)**: bytecode `INITSLOT LDLOC1 STLOC0 LDLOC0 RET`; on chain on all four test chains (a maintainers' probe). Not in NeoGo's `docs/compiler.md`. Re-run with neo-go v0.124.0 2026-12-02, neo-go v0.124.0 binary first on PATH, passed
+**Confirmed:** 2026-11-29, neo-go 0.123.0 **and a NeoGo master build (fc0a592, 2026-11-26)**: bytecode `INITSLOT LDLOC1 STLOC0 LDLOC0 RET`; on chain on all four test chains (a maintainers' probe). Not in NeoGo's `docs/compiler.md`. Re-run with neo-go v0.124.0 2026-12-02, neo-go v0.124.0 binary first on PATH, passed; the same on neo-go v0.125.0, 2026-12-24
 
 <a id="g112"></a>
 ### G112 · NeoGo CLI

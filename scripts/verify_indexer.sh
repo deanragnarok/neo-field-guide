@@ -46,7 +46,7 @@ grep -q '^ℹ fail 0' "$WORK/unit.log" && pass "$(grep -E '^ℹ pass' "$WORK/uni
 # ------------------------------------------------------------------ N3
 if [[ " ${PARTS[*]} " == *" n3 "* ]]; then
 echo "== 2. N3: NeoGo privnet"
-MOD="$(go env GOMODCACHE)/github.com/nspcc-dev/neo-go@${NEOGO_MOD:-v0.124.0}"
+MOD="$(go env GOMODCACHE)/github.com/nspcc-dev/neo-go@${NEOGO_MOD:-v0.125.0}"
 [ -f "$MOD/config/protocol.privnet.docker.single.yml" ] || { echo "  ❌ neo-go module source missing"; exit 1; }
 R="http://127.0.0.1:$PORT"
 if curl -s -m 1 "$R" >/dev/null 2>&1; then echo "  ❌ port $PORT in use (NEOGO_RPC_PORT)"; exit 1; fi
@@ -231,3 +231,4 @@ fi
 echo
 if [ "$FAILED" = 0 ]; then echo "RESULT: ALL STEPS PASSED"; else echo "RESULT: SOME STEPS FAILED"; fi
 echo "Work folder: $WORK"
+exit "$FAILED"

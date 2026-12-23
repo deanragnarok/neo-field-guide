@@ -55,18 +55,30 @@ function collect(out, notifications, contract, block, tx, time) {
 /** Hardfork heights per network (neo-cli v3.11.3 configs). Add the next fork here when it gets a height. */
 const FORKS = { 860833102: ["Huyao", 15990000], 894710606: ["Huyao", 21560000] };
 
+/** Blocks the state validators' signature may trail the node's own state (normally 1 or 2) before the feed stops. */
+const MAX_UNCONFIRMED = 20;
+
 export function n3Source({ call, contract, mode = "auto" }) {
   contract = normHash(contract);
   let useBlockNotifications = mode === "blocknotifications" ? true : mode === "applog" ? false : null;
   return {
     chain: "n3",
-    /** Highest final block. */
+    /** Highest final block; on MainNet/TestNet past the fork, the highest one with a confirmed state. */
     async head() {
       const h = (await call("getblockcount")) - 1, v = await call("getversion"), [name, at] = FORKS[v.protocol.network] ?? [];
       // A node not upgraded for a fork keeps following with the right hashes and wrong results (G207): stand still.
       if (name && h >= at && !(v.protocol.hardforks ?? []).some((x) => x.name.replace(/^HF_/, "") === name))
         throw new Error(`this node (${v.useragent}) isn't upgraded for ${name} (block ${at}): its results can't be trusted`);
-      return h;
+      if (!name || h < at) return h;
+      // Past the fork builds can still compute differently from one block to the next (G209), so read only blocks whose
+      // state the state validators confirmed on this node: it stores their signed root only when it equals its own.
+      let r;
+      try { r = await call("getstateheight"); }
+      catch (e) { throw new Error(`this node (${v.useragent}) can't show that its state is confirmed (getstateheight: ${e.message}): use one with StateService`); }
+      const ok = r?.validatedrootindex, own = r?.localrootindex;
+      if (!Number.isInteger(ok) || !Number.isInteger(own) || ok < at || own - ok > MAX_UNCONFIRMED)
+        throw new Error(`this node's (${v.useragent}) state isn't confirmed by the state validators past block ${ok ?? "?"} (own state at ${own ?? "?"}): its results can't be trusted`);
+      return Math.min(h, ok);
     },
     async blockHash(n) { return normHash(await call("getblockhash", [n])); },
     /** Transfers in block n, plus the block's hash and its parent's (for the continuity check). */

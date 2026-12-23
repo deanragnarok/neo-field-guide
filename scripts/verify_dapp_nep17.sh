@@ -35,7 +35,7 @@ cd "$WORK" || exit 1
 
 echo "== 0. Tools"
 command -v neo-go >/dev/null || { echo "  ❌ neo-go not found"; exit 1; }
-MOD="$(go env GOMODCACHE)/github.com/nspcc-dev/neo-go@${NEOGO_MOD:-v0.124.0}"   # must match the neo-go binary on PATH
+MOD="$(go env GOMODCACHE)/github.com/nspcc-dev/neo-go@${NEOGO_MOD:-v0.125.0}"   # must match the neo-go binary on PATH
 [ -f "$MOD/config/protocol.privnet.docker.single.yml" ] || { echo "  ❌ neo-go module source not in GOMODCACHE"; exit 1; }
 if curl -s -m 1 "$R" >/dev/null 2>&1; then echo "  ❌ port $PORT already in use (set NEOGO_RPC_PORT)"; exit 1; fi
 pass "dotnet $(dotnet --version) | node $(node --version) | neo-go $(basename "$MOD" | sed 's/.*@//')"
@@ -137,3 +137,4 @@ echo "    $FAULTS transactions in $N blocks (fund, deploy, mint,$([ "$NNS_TX" = 
 echo
 if [ "$FAILED" = 0 ]; then echo "RESULT: ALL STEPS PASSED"; else echo "RESULT: SOME STEPS FAILED"; fi
 echo "Work folder: $WORK  (safe to delete)"
+exit "$FAILED"

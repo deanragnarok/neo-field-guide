@@ -120,3 +120,4 @@ VOTES="$(inv $NEO getCandidateVote "[{\"type\":\"PublicKey\",\"value\":\"$PUB\"}
 echo
 [ "$FAILED" = 0 ] && echo "RESULT: ALL STEPS PASSED" || echo "RESULT: SOME STEPS FAILED"
 echo "work dir: $WORK"
+exit "$FAILED"

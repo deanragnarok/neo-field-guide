@@ -30,7 +30,7 @@ cd "$WORK" || exit 1
 
 echo "== 0. Tools"
 command -v neo-go >/dev/null || { echo "  ❌ neo-go not found"; exit 1; }
-MOD="$(go env GOMODCACHE)/github.com/nspcc-dev/neo-go@${NEOGO_MOD:-v0.124.0}"   # must match the neo-go binary on PATH (G100: 0.124 privnet = Huyao on at 0)
+MOD="$(go env GOMODCACHE)/github.com/nspcc-dev/neo-go@${NEOGO_MOD:-v0.125.0}"   # must match the neo-go binary on PATH (G100: 0.124 privnet = Huyao on at 0)
 [ -f "$MOD/config/protocol.privnet.docker.single.yml" ] || { echo "  ❌ neo-go module source not in GOMODCACHE"; exit 1; }
 if curl -s -m 1 "$R" >/dev/null 2>&1; then echo "  ❌ port 30333 already in use"; exit 1; fi
 for w in wallet1_solo wallet1 wallet2 wallet3; do cp "$MOD/.docker/wallets/$w.json" "$WORK/"; done; chmod u+w "$WORK"/*.json
@@ -67,3 +67,4 @@ grep -iE "notary|fallback" "$WORK/node.log" | grep -iE "error|warn" | head -5 | 
 echo
 if [ "$FAILED" = 0 ]; then echo "RESULT: ALL STEPS PASSED"; else echo "RESULT: SOME STEPS FAILED"; fi
 echo "Work folder: $WORK  (safe to delete)"
+exit "$FAILED"

@@ -20,7 +20,7 @@
 - **Head:** `getblockcount − 1` is final. Throughput from Australia to public TestNet nodes: ~2 blocks/s one at a time, 13–17 blocks/s with 8 blocks fetched in parallel and committed in order (500 blocks: 292 s → 38 s on COZ, 216 s → 29 s on seed1t5). A full TestNet backfill (21.6 M blocks) through public RPC isn't realistic; start at the contract's deploy block (`getcontractstate` doesn't give it: use the deploy tx's height, or the first block you care about).
 - **C# nodes cap JSON-RPC batches at 10** (G131), which is why the template sends single calls in parallel instead of batches.
 - **Node transfer logs (`getnep17transfers`/`getnep11transfers`) are not an index.** NeoGo nodes never list transfers a contract makes in its deploy block, such as a mint in `_deploy` (G199); C# nodes leave out fee burns and GAS rewards, so their history doesn't add up to the balance (G111). Index from app logs as above.
-- **Call `getapplicationlog` without a trigger filter.** `"All"` and `"System"` return no executions on C# nodes (G200); filter by each execution's `trigger` yourself.
+- **Call `getapplicationlog` without a trigger filter.** `"All"` and `"System"` return no executions on C# nodes up to neo-cli 3.11.3, and NeoGo refuses `"System"` (G200); filter by each execution's `trigger` yourself.
 
 ### Reading a contract's own lists without an indexer (`findstorage`)
 A contract that keeps its lists in storage under a prefix (one entry per item, e.g. `0x13 + account + gameId` for "games of an account") can be read off-chain directly: **no events, no history node, no indexer.** RPC `findstorage(<contract hash or id>, <base64 prefix>[, <start>])` returns the raw entries under that prefix from any node with RpcServer (public TestNet and MainNet seeds have it).

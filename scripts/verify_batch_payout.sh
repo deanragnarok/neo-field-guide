@@ -132,13 +132,13 @@ B2=$(bal "$B")
 grep -q "^HALT \['Transfer', 'Paid'\]" "$WORK/s4.applog" && [ "$(python3 -c "print(round($B1-$B2,8))")" = "1.0" ] \
   && pass "on chain: bob withdrew his 1 GAS while the receiver still throws (batcher $B1 → $B2)" || fail "withdraw: $(cat "$WORK/s4.applog"), batcher $B1 → $B2"
 
-echo "== 5. Same NEFs on a NeoGo privnet (neo-go ${NEOGO_MOD:-v0.124.0} node)"
+echo "== 5. Same NEFs on a NeoGo privnet (neo-go ${NEOGO_MOD:-v0.125.0} node)"
 export PATH="$PATH:$HOME/go/bin"
 GRP=${GO_RPC_PORT:-31334}; GPP=${GO_P2P_PORT:-21334}   # own ports, so a NeoGo node on the usual 30333 can keep running
 GR=http://127.0.0.1:$GRP
 OWN=Nhfg3TbpwogLvDGVvAvqyThbsHgoSUKwtn   # NeoGo's public privnet test wallet (wallet1_solo.json, password "one")
 COM=NfgHwwTi3wHAS8aFAN243C5vGbkYDpqLHP   # its 1-of-1 committee account (holds the GAS)
-MOD="$(go env GOMODCACHE 2>/dev/null || echo "$HOME/go/pkg/mod")/github.com/nspcc-dev/neo-go@${NEOGO_MOD:-v0.124.0}"
+MOD="$(go env GOMODCACHE 2>/dev/null || echo "$HOME/go/pkg/mod")/github.com/nspcc-dev/neo-go@${NEOGO_MOD:-v0.125.0}"
 if ! command -v neo-go >/dev/null || [ ! -f "$MOD/config/protocol.privnet.docker.single.yml" ]; then
   echo "  ⚠️  neo-go or its module source missing: NeoGo stage skipped (recipes/n3-go-contract-setup.md)"
 elif curl -s -m 1 "$GR" >/dev/null 2>&1; then

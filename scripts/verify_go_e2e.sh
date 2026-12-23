@@ -24,3 +24,4 @@ bash "$REPO/scripts/neoxp_smoke.sh" "$WORK/MyContract.nef" MyContract || FAILED=
 
 echo
 if [ "$FAILED" = 0 ]; then echo "RESULT: ALL STEPS PASSED"; else echo "RESULT: SOME STEPS FAILED"; fi
+exit "$FAILED"

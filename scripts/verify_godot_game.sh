@@ -40,7 +40,7 @@ echo "== 0. Tools"
 [ -x "$GODOT" ] || { echo "  ❌ Godot .NET not found: set GODOT=/path/to/Godot (mono build)"; exit 1; }
 echo "    $("$GODOT" --version 2>/dev/null | tail -1), dotnet $(dotnet --version), $(neo-go --version 2>/dev/null | head -1 || neo-go -v | head -1), $(forge --version | head -1)"
 for p in $N3_PORT $P2P_PORT $EVM_PORT $SRV_PORT; do busy "$p" && { echo "  ❌ port $p in use (set N3_PORT/P2P_PORT/EVM_PORT/SRV_PORT)"; exit 1; }; done
-MOD="$(go env GOMODCACHE 2>/dev/null || echo "$HOME/go/pkg/mod")/github.com/nspcc-dev/neo-go@${NEOGO_MOD:-v0.124.0}"
+MOD="$(go env GOMODCACHE 2>/dev/null || echo "$HOME/go/pkg/mod")/github.com/nspcc-dev/neo-go@${NEOGO_MOD:-v0.125.0}"
 [ -f "$MOD/config/protocol.privnet.docker.single.yml" ] || { echo "  ❌ neo-go module source not in GOMODCACHE"; exit 1; }
 cp "$MOD"/.docker/wallets/wallet{1_solo,1,2,3}.json "$WORK/" && chmod u+w "$WORK"/*.json
 printf 'Path: "%s/wallet1_solo.json"\nPassword: "one"\n' "$WORK" > "$WORK/wc.yml"

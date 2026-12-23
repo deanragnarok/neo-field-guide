@@ -101,3 +101,4 @@ waitheight $((H4 + 5)) 1 120 && pass "blocks resume once E's node is up: $H4 →
 grep -qi "approving block\|sending PrepareRequest\|sending Commit\|commit" node5.log && pass "node five (E) takes part in consensus (its log has dBFT messages)" || echo "    (node5 log has no dBFT lines; check node5.log)"
 echo; [ "$FAILED" = 0 ] && echo "RESULT: ALL STEPS PASSED" || echo "RESULT: SOME STEPS FAILED"
 echo "work dir: $WORK"
+exit "$FAILED"
