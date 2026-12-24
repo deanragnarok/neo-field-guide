@@ -1,7 +1,7 @@
 # Recipe: a single-node neo-cli privnet on Neo 3.11 (Huyao on or off) on a Mac
 
-**Status:** ✅ Tested on macOS arm64 (.NET SDK 11.0.100 only, `DOTNET_ROLL_FORWARD=Major`). §2–§6 run literally in that order on **2026-12-12** on the **v3.11.3 tag** (`832f61d`) with **neo-go v0.124.0** as the client (Go 1.27.4): `/Neo:3.11.3/`, forks Aspidochelone…Huyao at 0, 12 natives ending in `TemporaryStorage`, the GAS transfer HALTs, `strLen` returns 2, Iara activates on chain (height 28) without showing in `getversion`, `activateHardfork string:Huyao` FAULTs (*must be activated via ProtocolSettings configuration*). §7 (the OracleService plugin) was run on 2026-11-30 with neo-go 0.123.0. `bash scripts/verify_neo311.sh` builds the v3.11.3 tag and does the same for three chains (3.10.2, 3.11.3 Huyao off, 3.11.3 Huyao on) and compares gas.
-**Why:** to run Huyao (TemporaryStorage, new prices, `strLen` in code points, on-chain hardfork activation) on a real C# node with its plugins (OracleService, RpcServer), with Huyao on or off. The scripts build the **v3.11.3** release tag (`832f61d`, see the note at the end of §1). For contract work alone, Neo-Express 3.11.3 and devpack Testing 3.11.3 also have Huyao (G9) and are quicker to set up.
+**Status:** ✅ Tested on macOS arm64 (.NET SDK 11.0.100 only, `DOTNET_ROLL_FORWARD=Major`). §2–§6 run in that order on **2026-12-24** on the **v3.11.6 tag** (`8183b51`) with **neo-go v0.125.0** as the client (another folder and other ports, otherwise as written): `/Neo:3.11.6/`, forks Aspidochelone…Huyao at 0, 12 natives ending in `TemporaryStorage`, the GAS transfer HALTs, `strLen` returns 2, Iara activates on chain without showing in `getversion`, `activateHardfork string:Huyao` FAULTs (*must be activated via ProtocolSettings configuration*). §7 (the OracleService plugin) step by step 2026-11-30; its script on v3.11.6 2026-12-24. `bash scripts/verify_neo311.sh` builds the v3.11.6 tag and does the same for three chains (3.10.2, 3.11.6 Huyao off, 3.11.6 Huyao on) and compares gas.
+**Why:** to run Huyao (TemporaryStorage, new prices, `strLen` in code points, on-chain hardfork activation) on a real C# node with its plugins (OracleService, RpcServer), with Huyao on or off. For contract work alone, Neo-Express 3.11.3 and devpack Testing 3.11.3 also have Huyao (G9) and are quicker to set up.
 **Local only.** The validator key is NeoGo's **public** test key (`wallet1_solo.json`, password `one`, shipped in the neo-go module). No keys are created.
 
 ## 1. The quick way
@@ -10,18 +10,21 @@ bash scripts/verify_neo311.sh
 ```
 First run builds both node versions into `$TMPDIR/neo311-cache` (~3 min, needs NuGet/MyGet), then ~4 min for the chains. `bash scripts/verify_neo311.sh v311-on` runs only the Huyao chain.
 
-**Run 2026-12-01 on the release:** neo-node **v3.11.3** (released 2026-11-30, tag `832f61d`, on Neo 3.11.3, schedules Huyao for MainNet/TestNet). The scripts build that tag by default (`NODE_REF`, cache rebuilt when the commit changes). `verify_neo311.sh`, `verify_oracle_csharp.sh`, `verify_tempstorage.sh` and a maintainers' probe all pass on it. macOS: `$TMPDIR` gets cleaned, so a half-deleted cache (`neo-cli.dll` gone) makes the scripts stop with "no cached build"; re-run `verify_neo311.sh` to rebuild. **Official binary, run 2026-12-02:** `NEO311_BIN=release bash scripts/verify_neo311.sh v311-off v311-on iara` downloads `neo-cli.v3.11.3-osx-arm64.tar.gz` + the DBFTPlugin/RpcServer/ApplicationLogs zips from the v3.11.3 release (SHA-256 checked) and gives **identical results** to the source build. It's a self-contained single-file binary: **no .NET runtime and no §2 build/copy steps** (G86 1 and 2 don't apply), run it as `./neo-cli --background </dev/null` instead of `dotnet neo-cli.dll`. G86 (3) still applies: it needs `--background` without a TTY and only `kill -9` stops it. Unzip each plugin zip in the node folder (`unzip -o RpcServer.zip`, it contains `Plugins/RpcServer/`), then edit the JSONs as in §3. The other `verify_*` scripts still use the source build.
+The scripts build the **v3.11.6** tag by default (`NODE_REF`, `NEO311`; the cache is rebuilt when the commit changes) and take `RPC_PORT` (default 10332; P2P is one below) when that port is in use. **Run 2026-12-24 on v3.11.6:** `verify_neo311.sh`, `verify_oracle_csharp.sh`, `verify_tempstorage.sh` and `verify_fork_laggard.sh` pass, with every gas figure in this recipe the same as on v3.11.3. For another version, give it its own cache: `NEO311_CACHE=<folder> NODE_REF=832f61d NEO311=3.11.3 bash scripts/verify_neo311.sh`. macOS: `$TMPDIR` gets cleaned, so a half-deleted cache (`neo-cli.dll` gone) makes the scripts stop with "no cached build"; re-run `verify_neo311.sh` to rebuild.
 
-## 2. Build neo-cli and three plugins on Neo 3.11.3
+**Official binary:** `NEO311_BIN=release bash scripts/verify_neo311.sh v311-off v311-on iara` downloads `neo-cli.v3.11.6-osx-arm64.tar.gz` and the three plugin zips (SHA-256 checked) instead of building. Run 2026-12-24 (the two Huyao chains and the `HF_Iara` check): same gas as the source build. It's a self-contained single-file binary: **no .NET runtime and no §2 build/copy steps** (G86 1 and 2 don't apply), run it as `./neo-cli --background </dev/null` instead of `dotnet neo-cli.dll`. G86 (3) still applies: it needs `--background` without a TTY and only `kill -9` stops it. Unzip each plugin zip in the node folder (`unzip -o RpcServer.zip`, it contains `Plugins/RpcServer/`), then edit the JSONs as in §3. The other `verify_*` scripts use the source build.
+
+## 2. Build neo-cli and three plugins on Neo 3.11.6
+If `mkdir` says the folder exists, a node from an earlier run may still be running in it (`lsof -a -c dotnet -d cwd` shows each one's folder): stop that node first or use another folder.
 ```bash
-mkdir -p /tmp/neocli-recipe && cd /tmp/neocli-recipe
+mkdir /tmp/neocli-recipe && cd /tmp/neocli-recipe
 ```
 ```bash
-git clone -q https://github.com/neo-project/neo-node src && git -C src checkout -q v3.11.3
+git clone -q https://github.com/neo-project/neo-node src && git -C src checkout -q v3.11.6
 ```
-The v3.11.3 tag already references `Neo` 3.11.3, so the next command changes nothing there; it's needed only for a neo-node commit that pins a Neo CI build (G86).
+The v3.11.6 tag already references `Neo` 3.11.6, so the next command changes nothing there; it's needed only for a neo-node commit that pins a Neo CI build (G86).
 ```bash
-sed -i '' -E 's#Include="Neo" Version="[^"]+"#Include="Neo" Version="3.11.3"#' src/src/Neo.CLI/Neo.CLI.csproj src/plugins/Directory.Build.props
+sed -i '' -E 's#Include="Neo" Version="[^"]+"#Include="Neo" Version="3.11.6"#' src/src/Neo.CLI/Neo.CLI.csproj src/plugins/Directory.Build.props
 ```
 ```bash
 dotnet publish src/src/Neo.CLI -c Release -o cli
@@ -29,15 +32,15 @@ dotnet publish src/src/Neo.CLI -c Release -o cli
 ```bash
 for p in DBFTPlugin RpcServer ApplicationLogs; do dotnet build src/plugins/$p -c Release -o b-$p && mkdir -p cli/Plugins/$p && cp b-$p/$p.dll b-$p/$p.json cli/Plugins/$p/; done
 ```
-The publish output lacks `System.ServiceProcess.ServiceController.dll`, so neo-cli would die at startup (G86). Add it and drop `deps.json`:
+The publish output lacks `System.ServiceProcess.ServiceController.dll`, so neo-cli would die at startup (G86). Add the version this tag was built with (11.0.1 for v3.11.6, 10.0.9 for v3.11.3) and drop `deps.json`:
 ```bash
-cp ~/.nuget/packages/system.serviceprocess.servicecontroller/10.0.9/lib/net10.0/System.ServiceProcess.ServiceController.dll cli/ && mv cli/neo-cli.deps.json cli/neo-cli.deps.json.off
+cp ~/.nuget/packages/system.serviceprocess.servicecontroller/11.0.1/lib/net10.0/System.ServiceProcess.ServiceController.dll cli/ && mv cli/neo-cli.deps.json cli/neo-cli.deps.json.off
 ```
 The plugins' default JSON is fine for a local node: RpcServer on `127.0.0.1:10332`, ApplicationLogs (needed for `--await` in neo-go) using the node's storage engine.
 
 ## 3. Config: one validator, every fork at 0, Huyao on
 ```bash
-cp "$(go env GOMODCACHE)/github.com/nspcc-dev/neo-go@v0.124.0/.docker/wallets/wallet1_solo.json" wallet.json && chmod u+w wallet.json
+cp "$(go env GOMODCACHE)/github.com/nspcc-dev/neo-go@v0.125.0/.docker/wallets/wallet1_solo.json" wallet.json && chmod u+w wallet.json
 ```
 ```bash
 cat > cli/config.json <<'EOF'
@@ -59,19 +62,23 @@ cat > cli/config.json <<'EOF'
 }
 EOF
 ```
-- To match today's MainNet/TestNet, set `"HF_Huyao": 100000000` instead. Gas is then identical to Neo 3.10.2 (checked to the datoshi).
+- For the rules before Huyao, set `"HF_Huyao": 100000000` instead. Gas is then identical to Neo 3.10.2 (checked to the datoshi).
 - Don't add `HF_Iara`/`HF_Jackalope`: the node refuses to start (G69). Activate them on chain (§6).
 - `MemoryStore` needs no native LevelDB; the chain is gone when the node stops.
 
 ## 4. Start, check, stop
 ```bash
-cd /tmp/neocli-recipe/cli && DOTNET_ROLL_FORWARD=Major dotnet neo-cli.dll --background </dev/null > ../node.log 2>&1 &
+cd /tmp/neocli-recipe/cli
 ```
+```bash
+DOTNET_ROLL_FORWARD=Major dotnet neo-cli.dll --background </dev/null > ../node.log 2>&1 & echo $! > ../node.pid
+```
+Keep the `cd` on its own line: with `cd … && dotnet … &`, bash saves the PID of a subshell, and killing that leaves the node running.
 `--background` is needed because the interactive console throws without a TTY (G86). `DOTNET_ROLL_FORWARD=Major` only if you have no .NET 10 runtime.
 ```bash
 curl -s -X POST http://127.0.0.1:10332 -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"getversion","params":[]}'
 ```
-Expect `"useragent":"/Neo:3.11.3/"` and hardforks `Aspidochelone … Huyao` at 0. `getnativecontracts` lists 12 natives, the last being `TemporaryStorage`.
+Expect `"useragent":"/Neo:3.11.6/"` and hardforks `Aspidochelone … Huyao` at 0. `getnativecontracts` lists 12 natives, the last being `TemporaryStorage`.
 
 ## 5. Use it from neo-go
 ```bash
@@ -95,13 +102,13 @@ neo-go contract testinvokefunction -r http://127.0.0.1:10332 0xcc5e4edd9f5f8dba8
 ```
 Returns the persisting block + 5. **`getversion` will not show Iara** (G87). `activateHardfork string:Huyao …` FAULTs: config-managed forks can't be activated this way.
 
-Stop the node (`--background` ignores SIGTERM):
+**Stop the node when you're done** (`--background` ignores SIGTERM and closing the terminal, and a forgotten one-validator node keeps a CPU core busy for days):
 ```bash
-pkill -9 -f "neo-cli.dll --background"
+kill -9 "$(cat /tmp/neocli-recipe/node.pid)"; sleep 1; curl -s -m 2 http://127.0.0.1:10332 >/dev/null && echo "still running" || echo stopped
 ```
 
 ## 7. A real C# oracle node (OracleService plugin)
-Run 2026-11-30, literally, on a fresh `/tmp/neocli-recipe` (§2, §3, then this section's install steps, then §4, §5). The node fetches real URLs, so it needs internet. `bash scripts/verify_oracle_csharp.sh` runs the full set of checks on 3.10.2 and 3.11.3.
+Run 2026-11-30, literally, on a fresh `/tmp/neocli-recipe` (§2, §3, then this section's install steps, then §4, §5). The node fetches real URLs, so it needs internet. `bash scripts/verify_oracle_csharp.sh` runs the full set of checks on 3.10.2 and 3.11.6.
 
 Install the plugin **before starting the node** (§4). It brings NuGet deps (gRPC, protobuf, `Neo.FileStorage.API`); copy only DLLs neo-cli doesn't already have. A second `RpcServer.dll` in the plugin folder is loaded as a second RpcServer and the node dies with `Failed to bind to address http://127.0.0.1:10332: address already in use`.
 ```bash

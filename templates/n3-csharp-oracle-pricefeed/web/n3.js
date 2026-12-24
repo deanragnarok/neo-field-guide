@@ -344,17 +344,29 @@ export function isWcCancel(e) {
 // Hardfork heights per network (neo-cli v3.11.3 configs). Add the next fork here when it gets a height.
 export const FORKS = { 860833102: ["Huyao", 15990000], 894710606: ["Huyao", 21560000] };
 
-/** Wraps rpcAt so a node that wasn't upgraded for a hardfork its chain has passed counts as "didn't answer": it keeps
- *  following with the right block hashes but can report FAULT for a transaction that succeeded, and wrong balances
- *  (G207). Each node is asked once a minute at most; networks not in FORKS (private chains) always pass. */
+// Blocks the state validators' latest signed root may trail the node's own (public nodes: 1-3).
+export const MAX_UNCONFIRMED = 20;
+
+/** Wraps rpcAt so a node whose results can't be trusted past a hardfork counts as "didn't answer": one that wasn't
+ *  upgraded keeps following with the right block hashes but can report FAULT for a transaction that succeeded, and
+ *  wrong balances (G207); one on a build that computes differently goes wrong at some later block (G209). So past the
+ *  fork the node must list it, and the state validators must have confirmed its state up to about now: a node stores
+ *  their signed root only when it equals its own (getstateheight). Asked once a minute per node at most, so a node that
+ *  goes wrong is dropped within about two minutes, not at once. Networks not in FORKS (private chains) always pass. */
 export function guardForks(rpcAt, { ttlMs = 60000, now = Date.now } = {}) {
   const seen = new Map();
   const problem = async (url) => {
     let v;
     try { v = await rpcAt(url, "getversion", []); } catch (e) { if (e?.rpc) return null; throw e; }   // no getversion: can't tell
     const [name, at] = FORKS[v?.protocol?.network] ?? [];
-    if (!name || (v.protocol.hardforks ?? []).some((h) => h.name.replace(/^HF_/, "") === name)) return null;
-    return (await rpcAt(url, "getblockcount", [])) > at ? `node not upgraded for ${name} (${v.useragent})` : null;
+    if (!name || (await rpcAt(url, "getblockcount", [])) <= at) return null;
+    if (!(v.protocol.hardforks ?? []).some((h) => h.name.replace(/^HF_/, "") === name)) return `node not upgraded for ${name} (${v.useragent})`;
+    let s;
+    try { s = await rpcAt(url, "getstateheight", []); }
+    catch (e) { if (e?.rpc) return `node can't show that its state is confirmed (${v.useragent}, no getstateheight)`; throw e; }
+    const ok = s?.validatedrootindex, own = s?.localrootindex;
+    return Number.isInteger(ok) && Number.isInteger(own) && own - ok <= MAX_UNCONFIRMED ? null
+      : `node's state not confirmed by the state validators after block ${ok ?? "?"} (${v.useragent}, own state at ${own ?? "?"})`;
   };
   return async (url, method, params) => {
     let c = seen.get(url);

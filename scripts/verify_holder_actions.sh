@@ -4,7 +4,7 @@
 #   register as candidate (register price burned) → vote → voter reward on top → failure cases (test runs) →
 #   move NEO while voted (votes follow the balance) → unvote.
 # Only NeoGo's public privnet wallet (wallet1_solo.json, password "one"). Ports: RPC 31533, P2P 21533 (override
-# with HOLDER_RPC_PORT). Needs neo-go v0.124.0 (CLI + module source in GOMODCACHE), python3.
+# with HOLDER_RPC_PORT). Needs neo-go v0.125.0 (CLI + module source in GOMODCACHE), python3.
 set -uo pipefail
 export PATH="$PATH:$HOME/go/bin"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -17,7 +17,7 @@ FAILED=0; pass() { printf "  ✅ %s\n" "$1"; }; fail() { printf "  ❌ %s\n" "$1
 cleanup() { [ -n "${NODE_PID:-}" ] && kill "$NODE_PID" 2>/dev/null; }; trap cleanup EXIT
 cd "$WORK" || exit 1
 
-MOD="$(go env GOMODCACHE)/github.com/nspcc-dev/neo-go@v0.124.0"
+MOD="$(go env GOMODCACHE)/github.com/nspcc-dev/neo-go@${NEOGO_MOD:-v0.125.0}"
 D="$(dirname "$(find "$MOD" -name wallet1_solo.json | head -1)")"
 cp "$D/wallet1_solo.json" "$D/wallet1.json" "$D/wallet2.json" .
 lsof -nP -iTCP:"$PORT" -sTCP:LISTEN >/dev/null 2>&1 && { echo "port $PORT busy; set HOLDER_RPC_PORT"; exit 1; }

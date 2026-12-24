@@ -8,13 +8,13 @@
 #   5. stop node two → 2 of 4 validators online → no new blocks
 #   6. start a fifth node with E's key → 3 of 4 → blocks resume
 # Only NeoGo's public test wallets (.docker/wallets wallet1-4, cli/testdata/testwallet.json "testpass").
-# Ports: P2P 21631-21635, RPC 31631-31635 (CONS_BASE=31630 to move them). Needs neo-go v0.124.0 CLI + module source.
+# Ports: P2P 21631-21635, RPC 31631-31635 (CONS_BASE=31630 to move them). Needs neo-go v0.125.0 CLI + module source.
 set -uo pipefail
 export PATH="$PATH:$HOME/go/bin"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 BASE="${CONS_BASE:-31630}"; P2PB=$((BASE - 10000))
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/consensus4.XXXXXX")"
-MOD="$(go env GOMODCACHE)/github.com/nspcc-dev/neo-go@v0.124.0"; W="$MOD/.docker/wallets"
+MOD="$(go env GOMODCACHE)/github.com/nspcc-dev/neo-go@${NEOGO_MOD:-v0.125.0}"; W="$MOD/.docker/wallets"
 FAILED=0; pass() { printf "  ✅ %s\n" "$1"; }; fail() { printf "  ❌ %s\n" "$1"; FAILED=1; }
 PIDS=(); cleanup() { for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null; done; }; trap cleanup EXIT
 cd "$WORK" || exit 1

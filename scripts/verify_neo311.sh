@@ -2,31 +2,31 @@
 # Neo 3.11 (Huyao) on a real C# node: single-node neo-cli privnets, driven with the neo-go CLI.
 #   Builds neo-cli + DBFTPlugin/RpcServer/ApplicationLogs twice (cached in $CACHE):
 #     v310 = neo-node tag v3.10.2 (Neo 3.10.2)
-#     v311 = neo-node @ $NODE_REF (default: the v3.11.3 release tag) with the Neo package set to $NEO311 (NuGet)
+#     v311 = neo-node @ $NODE_REF (default: the v3.11.6 release tag) with the Neo package set to $NEO311 (NuGet)
 #   Then runs three chains with the same genesis, policy and transactions:
 #     v310      Neo 3.10.2, every hardfork at 0 (HF_Huyao is an empty placeholder there, G69)
-#     v311-off  Neo 3.11.x, HF_Huyao at height 100000000 (what MainNet/TestNet run today)
-#     v311-on   Neo 3.11.x, HF_Huyao at 0 (what Neo-Express/Testing will do once they move to 3.11)
+#     v311-off  Neo 3.11.x, HF_Huyao at height 100000000 (the rules before Huyao)
+#     v311-on   Neo 3.11.x, HF_Huyao at 0 (what MainNet and TestNet run)
 #   Each chain: fund deployer from the committee, deploy templates/n3-go-starter, mint, GAS transfer,
 #   read-only probes (StdLib.strLen, natives list, Policy.activateHardfork), all gas recorded.
 #   Plus: v311 refuses HF_Iara in config (G69).
 # Signing uses NeoGo's public privnet test wallet (wallet1_solo.json, password "one", shipped in the
 # neo-go module): its key is the single validator. No keys are created, read or printed.
 # Needs: .NET SDK (10 or 11; runs with DOTNET_ROLL_FORWARD=Major on 11), Go + neo-go CLI, python3,
-#        internet for the first build (NuGet). Free ports 10331/10332.
+#        internet for the first build (NuGet). Free ports 10331/10332 (or set RPC_PORT; P2P = RPC_PORT - 1).
 # Usage: bash scripts/verify_neo311.sh [v310 v311-off v311-on iara]   (default: all)
-#   NEO311_BIN=release: use the official neo-cli v3.11.3 osx-arm64 release binary + plugin zips for the v311
+#   NEO311_BIN=release: use the official neo-cli v3.11.6 osx-arm64 release binary + plugin zips for the v311
 #   chains instead of a source build (self-contained, no .NET runtime needed; G86 (3) still applies).
 set -uo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/neo311.XXXXXX")"
 CACHE="${NEO311_CACHE:-${TMPDIR:-/tmp}/neo311-cache}"
-NODE_REF="${NODE_REF:-832f61d}"     # neo-node tag v3.11.3 (2026-11-30; was master dfc9ab4 until 2026-12-01)
-NEO311="${NEO311:-3.11.3}"
+NODE_REF="${NODE_REF:-8183b51}"     # neo-node tag v3.11.6 (2026-12-22); v3.11.3: NODE_REF=832f61d NEO311=3.11.3 and its own NEO311_CACHE
+NEO311="${NEO311:-3.11.6}"
 NEO311_BIN="${NEO311_BIN:-source}"   # source | release
 export PATH="$PATH:$HOME/go/bin" DOTNET_ROLL_FORWARD=Major DOTNET_CLI_TELEMETRY_OPTOUT=1
 if [ $# -eq 0 ]; then VARIANTS=(v310 v311-off v311-on iara); else VARIANTS=("$@"); fi
-R=http://127.0.0.1:10332
+RPC_PORT="${RPC_PORT:-10332}"; R=http://127.0.0.1:$RPC_PORT   # P2P: RPC_PORT - 1
 OWN=Nhfg3TbpwogLvDGVvAvqyThbsHgoSUKwtn   # single-sig account in wallet1_solo.json
 COM=NfgHwwTi3wHAS8aFAN243C5vGbkYDpqLHP   # 1-of-1 committee multisig in the same wallet
 PUB=02b3622bf4017bdfe317c58aed5f4c753f206b7db896046fa7d774bbc4bf7f8dc2
@@ -53,7 +53,7 @@ command -v neo-go >/dev/null || { echo "  ❌ neo-go not found"; exit 1; }
 command -v dotnet >/dev/null || { echo "  ❌ dotnet not found"; exit 1; }
 MOD="$(go env GOMODCACHE)/github.com/nspcc-dev/neo-go@${NEOGO_MOD:-v0.125.0}"   # NEOGO_MOD=v0.123.0 + that binary first on PATH for the old client
 [ -f "$MOD/.docker/wallets/wallet1_solo.json" ] || { echo "  ❌ neo-go module source not in GOMODCACHE"; exit 1; }
-if curl -s -m 1 "$R" >/dev/null 2>&1; then echo "  ❌ port 10332 already in use"; exit 1; fi
+if curl -s -m 1 "$R" >/dev/null 2>&1; then echo "  ❌ port $RPC_PORT already in use (set RPC_PORT)"; exit 1; fi
 cp "$MOD/.docker/wallets/wallet1_solo.json" "$WORK/wallet.json" && chmod u+w "$WORK/wallet.json"
 printf 'Path: "%s/wallet.json"\nPassword: "one"\n' "$WORK" > "$WORK/wc.yml"
 echo "    dotnet $(dotnet --version), neo-go module $(basename "$MOD")"
@@ -85,28 +85,28 @@ build() {  # name git-ref neo-package-version(or "")
   echo "    $1: built ($(cat "$out/plugins-ok"))"
 }
 build v310 01afd3b 3.10.2 && pass "neo-cli v3.10.2 built (release branch 01afd3b; the tag 03174d5 pins a vanished CI package)" || { fail "build v3.10.2"; exit 1; }
-fetch_release() {  # name: official v3.11.3 osx-arm64 binary + plugin zips, checked against the SHA-256s seen 2026-12-02
+fetch_release() {  # name: official v3.11.6 osx-arm64 binary + plugin zips, checked against the SHA-256s GitHub lists (2026-12-24)
   local out="$CACHE/$1"
   [ -x "$out/cli/neo-cli" ] && [ -f "$out/plugins-ok" ] && { echo "    $1: cached ($(cat "$out/plugins-ok"))"; return 0; }
   [ "$(uname -sm)" = "Darwin arm64" ] || { echo "    release binary option is for macOS arm64 only"; return 1; }
   rm -rf "$out" && mkdir -p "$out/dl" "$out/cli"
-  local b=https://github.com/neo-project/neo-node/releases/download/v3.11.3 f
+  local b=https://github.com/neo-project/neo-node/releases/download/v3.11.6 f
   while read -r sum f; do
     curl -sfL -o "$out/dl/$f" "$b/$f" || { echo "    download $f failed"; return 1; }
     [ "$(shasum -a 256 "$out/dl/$f" | cut -d' ' -f1)" = "$sum" ] || { echo "    $f: SHA-256 mismatch"; return 1; }
   done <<'SUMS'
-2b56a27ca549bcea61abe3d40b6052912276c7c363494dd4d806fed915f8e99c neo-cli.v3.11.3-osx-arm64.tar.gz
-4eb6aeb81744d139cc2b92f7fa14f058a82e9388767c4efc55eaecd038e74441 DBFTPlugin.zip
-5940b1a1120f078022f301aa0939f5c9c1dd729250b426f221c2f24eda9231f6 RpcServer.zip
-89dba5804ea807185bbd36522724681cc98e568a7b6f0ed9cd945492b8ae2213 ApplicationLogs.zip
+3ec5772147389bb3c29449a08eaa9eefcb7ec1f2925db06452856f27320ef180 neo-cli.v3.11.6-osx-arm64.tar.gz
+74c148d1cbb5436005c02c9f94b4f32dce45b03362413d5fdd7b301454bc83bc DBFTPlugin.zip
+a75494cd73961ef720197cff20f0a9f929524baeb43db46216cf3c1e2631a3db RpcServer.zip
+ab7687b7f3e64bc2f6468027627aa6e8193f5ba6ea8b0ed6b0bd501b27998883 ApplicationLogs.zip
 SUMS
-  tar -xzf "$out/dl/neo-cli.v3.11.3-osx-arm64.tar.gz" -C "$out/dl" && cp -R "$out/dl/neo-cli-v3.11.3/." "$out/cli/" || return 1
+  tar -xzf "$out/dl/neo-cli.v3.11.6-osx-arm64.tar.gz" -C "$out/dl" && cp -R "$out/dl/neo-cli-v3.11.6/." "$out/cli/" || return 1
   for f in DBFTPlugin RpcServer ApplicationLogs; do unzip -q -o "$out/dl/$f.zip" -d "$out/cli" || return 1; done  # zips hold Plugins/<Name>/
-  echo "neo-cli v3.11.3 release binary (osx-arm64), Neo 3.11.3" > "$out/plugins-ok"
+  echo "neo-cli v3.11.6 release binary (osx-arm64), Neo 3.11.6" > "$out/plugins-ok"
   echo "    $1: downloaded ($(cat "$out/plugins-ok"))"
 }
 if [ "$NEO311_BIN" = release ]; then
-  B311=v311rel; fetch_release v311rel && pass "official neo-cli v3.11.3 osx-arm64 release binary + plugins (SHA-256 checked)" || { fail "release binary"; exit 1; }
+  B311=v311rel; fetch_release v311rel && pass "official neo-cli v3.11.6 osx-arm64 release binary + plugins (SHA-256 checked)" || { fail "release binary"; exit 1; }
 else
   B311=v311; build v311 "$NODE_REF" "$NEO311" && pass "neo-cli @ $NODE_REF + Neo $NEO311 built" || { fail "build v311"; exit 1; }
 fi
@@ -120,10 +120,10 @@ mknode() {  # variant build huyao-height extra-hardfork-json
   local d="$WORK/node-$1"
   cp -R "$CACHE/$2/cli" "$d"
   # Privnet RPC: bind locally, sessions on, generous gas for test invokes.
-  python3 - "$d" <<'PY'
+  python3 - "$d" "$RPC_PORT" <<'PY'
 import json,sys
 p=sys.argv[1]+"/Plugins/RpcServer/RpcServer.json"; c=json.load(open(p))
-s=c["PluginConfiguration"]["Servers"][0]; s.update({"Port":10332,"SessionEnabled":True,"MaxGasInvoke":200,"MaxFee":20})
+s=c["PluginConfiguration"]["Servers"][0]; s.update({"Port":int(sys.argv[2]),"SessionEnabled":True,"MaxGasInvoke":200,"MaxFee":20})
 c["PluginConfiguration"]["Servers"]=[s]; json.dump(c,open(p,"w"),indent=1)
 p=sys.argv[1]+"/Plugins/ApplicationLogs/ApplicationLogs.json"; c=json.load(open(p))
 c["PluginConfiguration"]["Path"]=sys.argv[1]+"/AppLogs_{0}"; json.dump(c,open(p,"w"),indent=1)
@@ -133,7 +133,7 @@ PY
   "ApplicationConfiguration": {
     "Logger": { "Path": "Logs", "ConsoleOutput": true, "Active": true },
     "Storage": { "Engine": "MemoryStore", "Path": "Data_{0}" },
-    "P2P": { "Port": 10331, "EnableCompression": true, "MinDesiredConnections": 0, "MaxConnections": 10, "MaxKnownHashes": 1000, "MaxConnectionsPerAddress": 3 },
+    "P2P": { "Port": $((RPC_PORT - 1)), "EnableCompression": true, "MinDesiredConnections": 0, "MaxConnections": 10, "MaxKnownHashes": 1000, "MaxConnectionsPerAddress": 3 },
     "UnlockWallet": { "Path": "$WORK/wallet.json", "Password": "one", "IsActive": true },
     "Contracts": { "NeoNameService": "0x50ac1c37690cc2cfc594472833cf57505d5f46de" },
     "Plugins": { "DownloadUrl": "https://127.0.0.1:1/none" }

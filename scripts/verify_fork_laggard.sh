@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# What does an N3 node that wasn't upgraded do after a hardfork? One neo-cli 3.11.3 node produces blocks across
+# What does an N3 node that wasn't upgraded do after a hardfork? One neo-cli 3.11.x node (v3.11.6 by default) produces blocks across
 # HF_Huyao (height $FORK); a neo-cli 3.10.2 node, which doesn't know the fork, follows it over P2P.
 # Compared before and after the fork: height, block hashes, a GAS transfer's result on each node, balances, strLen.
 # Local chain only. Signs with NeoGo's public privnet test wallet (wallet1_solo.json); no keys created or printed.
@@ -28,6 +28,7 @@ atleast() { local h; h="$(height "$1")"; [[ "$h" =~ ^[0-9]+$ ]] && [ "$h" -ge "$
 echo "== 0. Builds"
 MOD="$(go env GOMODCACHE)/github.com/nspcc-dev/neo-go@${NEOGO_MOD:-v0.125.0}"
 for b in v310 v311; do [ -f "$CACHE/$b/cli/neo-cli.dll" ] || { echo "  ❌ $CACHE/$b missing: run scripts/verify_neo311.sh first"; exit 1; }; echo "    $b: $(cat "$CACHE/$b/plugins-ok")"; done
+NEWV="$(grep -Eo "Neo [0-9.]+" "$CACHE/v311/plugins-ok" | tail -1 | cut -d" " -f2)"   # for the labels
 for p in 0 1 2 3; do nc -z 127.0.0.1 $((PORT + p)) 2>/dev/null && { echo "  ❌ port $((PORT + p)) in use (set PORT)"; exit 1; }; done
 cp "$MOD/.docker/wallets/wallet1_solo.json" "$WORK/wallet.json" && chmod u+w "$WORK/wallet.json"
 printf 'Path: "%s/wallet.json"\nPassword: "one"\n' "$WORK" >"$WORK/wc.yml"
@@ -72,9 +73,9 @@ compare() {  # label txid
   local h; h="$(height "$NEW")"; waitfor 10 "atleast '$OLD' $h"
   echo "    $1: heights new $(height "$NEW") / old $(height "$OLD"); block $h same hash: $([ "$(rpc "$NEW" getblockhash "[$h]" | js r)" = "$(rpc "$OLD" getblockhash "[$h]" | js r)" ] && echo yes || echo no)"
   NL="$(applog "$NEW" "$2")"; OL="$(applog "$OLD" "$2")"
-  echo "      transfer 0x$2"; echo "        3.11.3: $NL"; echo "        3.10.2: $OL"
-  NB="$(bal "$NEW" "$OWNH")"; OB="$(bal "$OLD" "$OWNH")"; echo "      sender's GAS balance: 3.11.3 $NB / 3.10.2 $OB"
-  echo "      strLen(e + U+0301): 3.11.3 $(strlen "$NEW") / 3.10.2 $(strlen "$OLD")"
+  echo "      transfer 0x$2"; echo "        $NEWV: $NL"; echo "        3.10.2: $OL"
+  NB="$(bal "$NEW" "$OWNH")"; OB="$(bal "$OLD" "$OWNH")"; echo "      sender's GAS balance: $NEWV $NB / 3.10.2 $OB"
+  echo "      strLen(e + U+0301): $NEWV $(strlen "$NEW") / 3.10.2 $(strlen "$OLD")"
 }
 OWNH="0x$(python3 - "$OWN" <<'PY'
 import sys
@@ -91,18 +92,18 @@ T1="$(send "$OWN" "$COM" 100000000 before)"; compare before "$T1"
 echo "== 3. After the fork"
 waitfor $((FORK + 30)) "atleast '$NEW' $((FORK + 2))" || fail "fork height not reached"
 T2="$(send "$OWN" "$COM" 100000000 after)"; compare after "$T2"
-[[ "$NL" == HALT* && "$OL" == FAULT* ]] && pass "same tx, same block hash: 3.11.3 says HALT, 3.10.2 says FAULT" || fail "expected HALT / FAULT"
+[[ "$NL" == HALT* && "$OL" == FAULT* ]] && pass "same tx, same block hash: $NEWV says HALT, 3.10.2 says FAULT" || fail "expected HALT / FAULT"
 [ "$NB" != "$OB" ] && pass "balances differ" || fail "balances equal"
 # The other direction: the old node kept the sender's GAS, so a transfer of more than the sender really has goes through there.
 events() { rpc "$1" getapplicationlog "[\"$2\"]" | js 'str(r["executions"][0]["vmstate"])+" "+str(len([n for n in r["executions"][0]["notifications"] if n["eventname"]=="Transfer"]))+" Transfer event(s), returned "+str(r["executions"][0]["stack"][0]["value"] if r["executions"][0]["stack"] else None)'; }
 neo-go contract invokefunction -r "$NEW" --wallet-config "$WORK/wc.yml" -a "$OWN" --force --await --sysgas 0.2 "$GASH" transfer "$OWN" "$COM" "$NB" any -- "$OWN:CalledByEntry" >"$WORK/fake.log" 2>&1
 T3="$(grep -Eo '[0-9a-f]{64}' "$WORK/fake.log" | head -1)"; waitfor 10 '[ "$(events "$OLD" "$T3")" != ERR ]'
 NE="$(events "$NEW" "$T3")"; OE="$(events "$OLD" "$T3")"
-echo "    transfer of $NB (more than the sender has after the fee), 0x$T3"; echo "        3.11.3: $NE"; echo "        3.10.2: $OE"
-[[ "$NE" == *" 0 Transfer"*"returned False" && "$OE" == "HALT 1 Transfer"*"returned True" ]] && pass "a deposit that never happened shows as HALT, true, with a Transfer event on 3.10.2" || fail "expected no transfer on 3.11.3 and one on 3.10.2"
+echo "    transfer of $NB (more than the sender has after the fee), 0x$T3"; echo "        $NEWV: $NE"; echo "        3.10.2: $OE"
+[[ "$NE" == *" 0 Transfer"*"returned False" && "$OE" == "HALT 1 Transfer"*"returned True" ]] && pass "a deposit that never happened shows as HALT, true, with a Transfer event on 3.10.2" || fail "expected no transfer on $NEWV and one on 3.10.2"
 H1="$(height "$OLD")"; waitfor 15 "atleast '$OLD' $((H1 + 3))" && pass "3.10.2 keeps following: $H1 → $(height "$OLD")" || fail "3.10.2 stopped at $H1 (new at $(height "$NEW"))"
 W="$(grep -ciE 'warn|error|fail|exception' "$WORK/old.log")"; [ "$W" = 0 ] && pass "nothing in the 3.10.2 log says so" || { fail "3.10.2 log has $W warning line(s)"; grep -iE 'warn|error|fail|exception' "$WORK/old.log" | tail -5 | cut -c1-200; }
-echo "    sendrawtransaction to 3.10.2 of a tx priced by 3.11.3:"
+echo "    sendrawtransaction to 3.10.2 of a tx priced by $NEWV:"
 neo-go contract invokefunction -r "$NEW" --wallet-config "$WORK/wc.yml" -a "$OWN" --force --out "$WORK/raw.json" "$GASH" transfer "$OWN" "$COM" 100000000 any -- "$OWN:CalledByEntry" >"$WORK/raw.log" 2>&1
 SENT="$([ -f "$WORK/raw.json" ] && neo-go wallet sign --wallet-config "$WORK/wc.yml" -a "$OWN" --in "$WORK/raw.json" -r "$OLD" 2>&1 | tail -2 | cut -c1-300)"
 [[ "$SENT" == *InsufficientFunds* ]] && pass "refused: $SENT" || fail "expected InsufficientFunds: $SENT"

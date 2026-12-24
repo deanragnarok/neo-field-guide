@@ -88,7 +88,7 @@ test("n3.js fee-preview section is identical to templates/n3-dapp-nep17/web/nep1
 });
 
 test("guardForks: a node not upgraded for a past hardfork counts as not answering", async () => {
-  const node = (forks, count, network = 860833102) => ({ getversion: () => ({ useragent: "/Neo:x/", protocol: { network, hardforks: forks.map((name) => ({ name, blockheight: 1 })) } }), getblockcount: () => count, x: () => "answer" });
+  const node = (forks, count, network = 860833102) => ({ getversion: () => ({ useragent: "/Neo:x/", protocol: { network, hardforks: forks.map((name) => ({ name, blockheight: 1 })) } }), getblockcount: () => count, getstateheight: () => ({ localrootindex: count - 1, validatedrootindex: count - 2 }), x: () => "answer" });
   let asked = 0, t = 0, down = false;
   const nodes = { old: node(["Gorgon"], 15990001), early: node(["Gorgon"], 15990000), ok: node(["Gorgon", "Huyao"], 15990001), priv: node([], 5, 56753), stub: { x: () => "answer" } };
   const raw = async (url, method) => {
@@ -105,4 +105,20 @@ test("guardForks: a node not upgraded for a past hardfork counts as not answerin
   await assert.rejects(g("early", "x", []), /not upgraded/, "the chain passed the fork while the page was open");
   t = 120000; down = true; await assert.rejects(g("ok", "x", []), /refused/);
   down = false; assert.equal(await g("ok", "x", []), "answer", "back up: asked again at once");
+});
+
+test("guardForks: past a hardfork a node's state must be confirmed by the state validators (G207, G209)", async () => {
+  const rpcErr = () => { throw Object.assign(new Error("Method not found"), { rpc: true }); };
+  const node = (state, count = 15990500) => ({ getversion: () => ({ useragent: "/Neo:x/", protocol: { network: 860833102, hardforks: [{ name: "Huyao", blockheight: 15990000 }] } }), getblockcount: () => count, getstateheight: state, x: () => "answer" });
+  const at = (own, ok) => () => ({ localrootindex: own, validatedrootindex: ok });
+  const nodes = { good: node(at(15990499, 15990498)), lag20: node(at(15990499, 15990479)), stuck: node(at(15990499, 15990478)), never: node(at(15990499, null)),
+    none: node(rpcErr), justPast: node(at(15990000, 15989998), 15990001), before: node(rpcErr, 15990000), flaky: node(() => { throw new Error("timeout"); }) };
+  let t = 0;
+  const g = guardForks(async (url, method) => nodes[url][method](), { now: () => t });
+  for (const u of ["good", "lag20", "justPast", "before"]) assert.equal(await g(u, "x", []), "answer", u);
+  for (const u of ["stuck", "never"]) await assert.rejects(g(u, "x", []), (e) => /not confirmed by the state validators/.test(e.message) && !e.rpc, u);
+  await assert.rejects(g("none", "x", []), (e) => /no getstateheight/.test(e.message) && !e.rpc);
+  await assert.rejects(g("flaky", "x", []), /timeout/);
+  nodes.good.getstateheight = at(15990530, 15990498); t = 60000;
+  await assert.rejects(g("good", "x", []), /after block 15990498/, "goes wrong while the page is open");
 });

@@ -15,6 +15,7 @@ LIVE = "--live" in sys.argv
 URL = "https://rpc.t5.n3.nspcc.ru:20331"
 
 NEOFS = "0x3c3f4b84773ef0141576e48c3ff60e5078235891"
+GAS = "0xd2a4cff31913016155e38e474a2c06d08be276cf"
 NEOFS_ADDR = "NZAUkYbJ1Cb2HrNmwZ1pg9xYHBhm2FgtKV"
 BE_LINE_ADDR = "NRQXZ5XGj6WSHcVoeV7XDhVV2MWeGGRmC2"       # what util convert's first line gave
 LOST_TX = "0xb11e8cf3a039354ea7c403df09c133a1b05332b1f2546090af7ccb3ec2acbd68"   # 0.9 GAS to BE_LINE_ADDR
@@ -28,6 +29,7 @@ class Fake(http.server.BaseHTTPRequestHandler):
         if req["method"] == "getblockcount": FIX.setdefault(key, {"jsonrpc": "2.0", "result": 21_000_000})   # before Huyao, as when recorded
         if req["method"] == "getstateheight": FIX.setdefault(key, {"jsonrpc": "2.0", "result": {"localrootindex": 20_999_999, "validatedrootindex": 20_999_998}})
         if req["method"] == "gettransactionheight" and key.endswith((GOOD_TX, LOST_TX)): FIX.setdefault(key, {"jsonrpc": "2.0", "result": 20_999_000})
+        if key == "getcontractstate " + GAS: FIX.setdefault(key, {"jsonrpc": "2.0", "result": {"id": -6, "hash": GAS, "manifest": {"name": "GasToken"}}})
         body = FIX.get(key) or {"jsonrpc": "2.0", "error": {"code": -102 if req["method"] == "getcontractstate" else -100,
                                                            "message": "Unknown contract" if req["method"] == "getcontractstate" else "Unknown transaction"}}
         out = json.dumps({**body, "id": req["id"]}).encode()
@@ -137,6 +139,50 @@ class T(unittest.TestCase):
         unknown("old", "doesn't know Huyao", trust=True)              # --trust-node never covers a missing fork
         self.assertEqual(nc.behind_fork("early", TX_AT - 100), "")   # last block before the fork, validated
         self.assertIn("haven't confirmed", nc.behind_fork("diverged", TX_AT))
+
+    def test_a_deposit_is_checked_by_recipient_and_amount(self):
+        # `check-event <tx> <token> Transfer` says ok for any transfer of the token: to someone else, or of 1 datoshi.
+        chk = lambda *a: run("check-event", URL, GOOD_TX, GAS, "Transfer", *a)
+        self.assertEqual(chk()[0], 0)                                   # the name alone: anybody's transfer passes
+        self.assertEqual(chk("--to", NEOFS_ADDR, "--amount", "5000000")[:2], (0, "ok: Transfer"))
+        self.assertEqual(chk("--to", NEOFS)[0], 0)                      # a script hash works too
+        rc, out, err = chk("--to", BE_LINE_ADDR, "--amount", "5000000")
+        self.assertEqual((rc, out), (1, "")); self.assertIn("made no Transfer of 5000000 to " + BE_LINE_ADDR, err); self.assertIn("Don't credit it", err)
+        self.assertEqual(chk("--to", NEOFS_ADDR, "--amount", "5000001")[0], 1)
+        self.assertEqual(chk("--to", NEOFS_ADDR, "--from", NEOFS_ADDR)[0], 1)
+        for bad in (("--amount", "0.05"), ("--amount",), ("--to", "GasToken"), ("--confirm", "0"), ("--ammount", "5")):
+            self.assertEqual(chk(*bad)[0], 64, bad)                      # a typo never becomes a pass, or "unknown"
+        self.assertEqual(run("check-event", URL, GOOD_TX, NEOFS, "Deposit", "--to", NEOFS_ADDR)[0], 64)
+
+    def test_confirm_needs_agreeing_nodes(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("nc3", TOOL); nc = importlib.util.module_from_spec(spec); spec.loader.exec_module(nc)
+        import base64
+        a = lambda c: {"type": "ByteString", "value": base64.b64encode(bytes([c]) * 20).decode()}
+        shop, payer = "0x" + "02" * 20, "0x" + "01" * 20
+        def node(moves, vm="HALT"):
+            def answer(method, params):
+                if method == "getversion": return {"useragent": "x", "protocol": {"network": 5, "hardforks": []}}
+                if method == "getcontractstate": return {"hash": NEOFS}
+                if method == "gettransactionheight": return 7
+                if method == "getrawmempool": return []
+                if moves is None: raise nc.Fail("Unknown transaction", 3)
+                return {"executions": [{"vmstate": vm, "notifications": [{"eventname": "Transfer", "contract": NEOFS, "state": {"type": "Array",
+                        "value": [f, t, {"type": "Integer", "value": str(n)}]}} for f, t, n in moves]}]}
+            return answer
+        paid = [(a(1), a(2), 500)]
+        nets = {"a": node(paid), "b": node(paid), "fault": node(paid, "FAULT"), "less": node([(a(1), a(2), 5)]), "none": node(None),
+                "split": node([(a(1), a(2), 5), (a(1), a(3), 500)]), "mint": node([({"type": "Any"}, a(2), 500)])}
+        nc.rpc = lambda url, method, params: nets[url](method, params)
+        go = lambda urls, n=2, **k: nc.check_event(urls, GOOD_TX, NEOFS, "Transfer", wait=0, backups=False, to=shop, amount=500, confirm=n, **k)
+        def code(c, *x, **k):
+            with self.assertRaises(nc.Fail) as e: go(*x, **k)
+            self.assertEqual(e.exception.code, c, e.exception); return str(e.exception)
+        self.assertEqual(go("a,b"), ["Transfer"]); self.assertEqual(go("a,none,b"), ["Transfer"])
+        self.assertIn("disagree", code(3, "a,fault")); self.assertIn("disagree", code(3, "a,less"))
+        self.assertIn("1 of the 2", code(3, "a,none")); code(64, "a"); code(64, "a,a")   # one node twice isn't two
+        code(1, "split", 1)                    # right amount to someone else + a small one to the shop is not the deposit
+        self.assertEqual(go("mint", 1), ["Transfer"]); code(1, "mint", 1, sender=payer)
 
     def test_bad_checksum_is_rejected_locally(self):
         rc, _, err = run("is-contract", URL, NEOFS_ADDR[:-1] + ("L" if NEOFS_ADDR[-1] != "L" else "M"))

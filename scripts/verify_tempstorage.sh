@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Huyao TemporaryStorage + System.Storage.FindWithStart from a contract, on a neo-cli Neo 3.11.x privnet.
 #   Uses the neo-cli build cached by scripts/verify_neo311.sh (run that once first) and compiles
-#   scripts/probes/go-tempstorage with the installed neo-go (v0.124.0); the probe's go.mod pins the released
+#   scripts/probes/go-tempstorage with the installed neo-go (v0.125.0); the probe's go.mod pins the released
 #   v0.124.0 pkg/interop, which has the tempstorage/FindWithStart wrappers (G88). neo-go is also the RPC client.
 #   NEOGO_MOD=v0.123.0 picks an older module's wallet (put the matching binary first on PATH).
 #   Chain "on"  (HF_Huyao at 0): fees by TTL vs permanent storage, read/expiry/cleanup, renew, delete,
 #                cross-contract reads, limits, FindWithStart forward/backward/local.
-#   Chain "off" (HF_Huyao at 100000000, i.e. MainNet/TestNet today): what a Huyao contract does there.
+#   Chain "off" (HF_Huyao at 100000000, the rules before Huyao): what a Huyao contract does there.
 # Signing uses NeoGo's public privnet test wallet (wallet1_solo.json, password "one"). No keys are
 # created, read or printed.
 # Usage: bash scripts/verify_tempstorage.sh [on off]   (default: both)
@@ -16,7 +16,7 @@ WORK="$(mktemp -d "${TMPDIR:-/tmp}/tempstor.XXXXXX")"
 CACHE="${NEO311_CACHE:-${TMPDIR:-/tmp}/neo311-cache}"
 export PATH="$PATH:$HOME/go/bin" DOTNET_ROLL_FORWARD=Major DOTNET_CLI_TELEMETRY_OPTOUT=1
 if [ $# -eq 0 ]; then VARIANTS=(on off); else VARIANTS=("$@"); fi
-R=http://127.0.0.1:10332
+RPC_PORT="${RPC_PORT:-10332}"; R=http://127.0.0.1:$RPC_PORT   # P2P: RPC_PORT - 1
 OWN=Nhfg3TbpwogLvDGVvAvqyThbsHgoSUKwtn   # single-sig account in wallet1_solo.json
 COM=NfgHwwTi3wHAS8aFAN243C5vGbkYDpqLHP   # 1-of-1 committee multisig in the same wallet
 PUB=02b3622bf4017bdfe317c58aed5f4c753f206b7db896046fa7d774bbc4bf7f8dc2
@@ -45,7 +45,7 @@ command -v neo-go >/dev/null || { echo "  ❌ neo-go not found"; exit 1; }
 [ -f "$CACHE/v311/cli/neo-cli.dll" ] || { echo "  ❌ no neo-cli 3.11 build in $CACHE: run scripts/verify_neo311.sh once first"; exit 1; }
 MOD="$(go env GOMODCACHE)/github.com/nspcc-dev/neo-go@${NEOGO_MOD:-v0.125.0}"
 [ -f "$MOD/.docker/wallets/wallet1_solo.json" ] || { echo "  ❌ neo-go module source not in GOMODCACHE"; exit 1; }
-if curl -s -m 1 "$R" >/dev/null 2>&1; then echo "  ❌ port 10332 already in use"; exit 1; fi
+if curl -s -m 1 "$R" >/dev/null 2>&1; then echo "  ❌ port $RPC_PORT already in use (set RPC_PORT)"; exit 1; fi
 cp "$MOD/.docker/wallets/wallet1_solo.json" "$WORK/wallet.json" && chmod u+w "$WORK/wallet.json"
 printf 'Path: "%s/wallet.json"\nPassword: "one"\n' "$WORK" > "$WORK/wc.yml"
 pass "neo-cli $(cat "$CACHE/v311/plugins-ok"); neo-go $(basename "$MOD" | sed 's/.*@//') as compiler and client"
@@ -71,10 +71,10 @@ cp -R "$WORK/probe" "$WORK/probe-old"
 mknode() {  # variant huyao-height
   local d="$WORK/node-$1"
   cp -R "$CACHE/v311/cli" "$d"
-  python3 - "$d" <<'PY'
+  python3 - "$d" "$RPC_PORT" <<'PY'
 import json,sys
 p=sys.argv[1]+"/Plugins/RpcServer/RpcServer.json"; c=json.load(open(p))
-s=c["PluginConfiguration"]["Servers"][0]; s.update({"Port":10332,"SessionEnabled":True,"MaxGasInvoke":200,"MaxFee":20})
+s=c["PluginConfiguration"]["Servers"][0]; s.update({"Port":int(sys.argv[2]),"SessionEnabled":True,"MaxGasInvoke":200,"MaxFee":20})
 c["PluginConfiguration"]["Servers"]=[s]; json.dump(c,open(p,"w"),indent=1)
 p=sys.argv[1]+"/Plugins/ApplicationLogs/ApplicationLogs.json"; c=json.load(open(p))
 c["PluginConfiguration"]["Path"]=sys.argv[1]+"/AppLogs_{0}"; json.dump(c,open(p,"w"),indent=1)
@@ -84,7 +84,7 @@ PY
   "ApplicationConfiguration": {
     "Logger": { "Path": "Logs", "ConsoleOutput": true, "Active": true },
     "Storage": { "Engine": "MemoryStore", "Path": "Data_{0}" },
-    "P2P": { "Port": 10331, "EnableCompression": true, "MinDesiredConnections": 0, "MaxConnections": 10, "MaxKnownHashes": 1000, "MaxConnectionsPerAddress": 3 },
+    "P2P": { "Port": $((RPC_PORT - 1)), "EnableCompression": true, "MinDesiredConnections": 0, "MaxConnections": 10, "MaxKnownHashes": 1000, "MaxConnectionsPerAddress": 3 },
     "UnlockWallet": { "Path": "$WORK/wallet.json", "Password": "one", "IsActive": true },
     "Contracts": { "NeoNameService": "0x50ac1c37690cc2cfc594472833cf57505d5f46de" },
     "Plugins": { "DownloadUrl": "https://127.0.0.1:1/none" }
@@ -270,7 +270,7 @@ sys.exit(0 if b"x001" not in ks and b"x002" not in ks and b"t001" in ks else 1)'
 }
 
 run_off() {
-  echo "== 8. Same Neo 3.11 node, HF_Huyao at 100000000 (MainNet/TestNet today)"
+  echo "== 8. Same Neo 3.11 node, HF_Huyao at 100000000 (the rules before Huyao)"
   mknode off 100000000
   start_node off && pass "node up" || { fail "node did not start"; tail -30 "$WORK/node-off.log"; return; }
   fund && pass "fund" || { fail "fund"; return; }

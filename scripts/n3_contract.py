@@ -3,11 +3,20 @@
 
   n3_contract.py address     <rpc> <contract>          → prints the contract's N-address (stdout), name + hash (stderr)
   n3_contract.py is-contract <rpc> <address|hash>      → exit 0 if a contract is deployed there, 1 if it's a plain account
-  n3_contract.py check-event <rpc> <txid> <contract> [Event] [--wait S] [--no-backups] [--trust-node]
+  n3_contract.py check-event <rpc> <txid> <contract> [Event] [--to A] [--from A] [--amount I] [--confirm N]
+                             [--wait S] [--no-backups] [--trust-node]
                                                        → exit 0 if the tx HALTed and <contract> emitted [Event]
                                                          (any event if none named); 1 if not; 2 if the tx FAULTed;
-                                                         3 if the outcome is UNKNOWN (no node reachable, or the tx not
-                                                         found on any node within --wait, default 90 s)
+                                                         3 if the outcome is UNKNOWN (no node reachable, the tx not
+                                                         found on any node within --wait, default 90 s, or two nodes
+                                                         disagree)
+
+Before crediting a deposit, the event name isn't enough: any transfer of the token has a Transfer event. Name the
+recipient and the amount, and ask two nodes:
+  check-event <rpc1>,<rpc2> <txid> <token hash> Transfer --to <your address> --amount <raw integer> --confirm 2
+--to, --from and --amount match one single Transfer event of <contract> (amount exact, in the token's smallest unit).
+--confirm N needs the same answer from N different nodes. Credit each txid once: the check says the transfer happened,
+not that you haven't credited it already.
 
 <rpc> may be several URLs separated by commas. The script also tries the known public nodes of the same network
 (checked by its magic; TestNet and MainNet lists below) unless --no-backups is given, and retries until --wait runs
@@ -202,8 +211,54 @@ def first_up(nodes, fn):
             raise Fail(f"no RPC answered ({', '.join(nodes.urls)}; last error: {last})", 3)
 
 
-def check_event(url, txid, contract, event=None, wait=90, backups=True, trust=False):
+def _transfer(n):
+    """(from, to, amount) of a NEP-17/NEP-11 Transfer notification: 0x hashes (None = mint/burn) and an int; None if it isn't one."""
+    v = n.get("state", {}).get("value") if isinstance(n.get("state"), dict) else None
+    if n.get("eventname") != "Transfer" or not isinstance(v, list) or len(v) < 3: return None
+    def acct(x):
+        if not isinstance(x, dict) or x.get("type") not in ("ByteString", "Buffer"): return None
+        b = base64.b64decode(x.get("value") or "")
+        return "0x" + b[::-1].hex() if len(b) == 20 else None
+    if not isinstance(v[2], dict): return None
+    try: amount = (int(v[2]["value"]) if v[2]["type"] == "Integer"
+                   else int.from_bytes(base64.b64decode(v[2]["value"]), "little", signed=True))
+    except (KeyError, TypeError, ValueError): return None
+    return acct(v[0]), acct(v[1]), amount
+
+
+def judge(log, want, event, to, sender, amount):
+    """→ (exit code, matching event names, why not) for one node's application log."""
+    ex = log["executions"][0]
+    if ex["vmstate"] != "HALT":
+        return 2, [], f"{ex['vmstate']} {ex.get('exception') or ''} (a FAULTed tx moves no tokens; only its fees are spent)"
+    notes = ex.get("notifications", [])
+    mine = [n for n in notes if n["contract"].lower() == want and (not event or n["eventname"] == event)]
+    if to or sender or amount is not None:
+        moves = [t for t in map(_transfer, mine) if t]
+        if any((not to or t[1] == to) and (not sender or t[0] == sender) and (amount is None or t[2] == amount) for t in moves):
+            return 0, ["Transfer"], ""
+        name = lambda h: hash_to_address(h) if h else "null"
+        asked = " ".join(x for x in (f"of {amount}" if amount is not None else "", f"from {name(sender)}" if sender else "", f"to {name(to)}" if to else "") if x)
+        return 1, [], (f"HALTed but {want} made no Transfer {asked} (its transfers: "
+                       + ("; ".join(f"{t[2]} from {name(t[0])} to {name(t[1])}" for t in moves) or "none") + "). Don't credit it.")
+    if mine: return 0, [n["eventname"] for n in mine], ""
+    seen = ", ".join(f"{n['eventname']} from {n['contract']}" for n in notes) or "none"
+    return 1, [], (f"HALTed but {want} emitted {'no ' + event if event else 'no event'} (events: {seen}). "
+                   "If you meant to pay that contract, the tokens went to a plain account instead.")
+
+
+def check_event(url, txid, contract, event=None, wait=90, backups=True, trust=False, to=None, sender=None, amount=None, confirm=1):
     nodes = Nodes(url, backups)
+    nodes.urls = list(dict.fromkeys(nodes.urls))   # the same node twice isn't a second opinion
+    if (to or sender or amount is not None) and event not in (None, "Transfer"):
+        raise Fail("--to, --from and --amount match Transfer events: name Transfer (or no event)", 64)
+    if not backups and len(nodes.urls) < confirm:
+        raise Fail(f"--confirm {confirm} with --no-backups needs {confirm} different RPC URLs", 64)
+    parties = []
+    for a in (to, sender):
+        h = _norm(a) if a else None
+        if h and not (h.startswith("0x") and len(h) == 42): raise Fail(f"not an address or script hash: {a!r}", 64)
+        parties.append(h)
     try:
         want = first_up(nodes, lambda u: contract_state(u, contract))["hash"].lower()
     except Fail as e:
@@ -211,41 +266,52 @@ def check_event(url, txid, contract, event=None, wait=90, backups=True, trust=Fa
         raise
     txid = "0x" + txid.lower().removeprefix("0x")
     deadline = time.time() + wait
-    log, seen, pending = None, {}, False
-    while log is None:
+    seen, pending, said = {}, False, {}      # said: node → its verdict, only from nodes whose state is confirmed
+    while len(said) < confirm:
         for u in nodes.urls:
+            if u in said: continue
             try:
                 found = rpc(u, "getapplicationlog", [txid])
                 old = behind_fork(u, rpc(u, "gettransactionheight", [txid]), trust)
                 if old: seen[u] = f"ignored, its result isn't confirmed ({old})"; continue
-                log = found; break
+                said[u] = judge(found, want, event, *parties, amount); seen.pop(u, None)
+                if len(said) == confirm: break
+                continue
             except Fail as e: seen[u] = f"not found ({e})"
             except NET_ERRORS as e: seen[u] = f"unreachable ({e})"
             try: pending = pending or txid in rpc(u, "getrawmempool", [])
             except (Fail, *NET_ERRORS): pass
-        if log is None and not nodes.extend():
+        if len(said) < confirm and not nodes.extend():
             if time.time() > deadline:
                 where = "; ".join(f"{u}: {v}" for u, v in seen.items())
-                state = ("found, but on no node whose state the state validators confirmed" if any(v.startswith("ignored") for v in seen.values())
+                state = (f"answered by {len(said)} of the {confirm} nodes asked for" if said
+                         else "found, but on no node whose state the state validators confirmed" if any(v.startswith("ignored") for v in seen.values())
                          else "in a node's mempool (still pending)" if pending else "not found on any node")
                 raise Fail(f"{txid}: {state} after {wait:g} s ({where}). {UNKNOWN}", 3)
             time.sleep(3)
-    ex = log["executions"][0]
-    if ex["vmstate"] != "HALT":
-        raise Fail(f"{txid}: {ex['vmstate']} {ex.get('exception') or ''} (a FAULTed tx moves no tokens; only its fees are spent)", 2)
-    notes = ex.get("notifications", [])
-    mine = [n["eventname"] for n in notes if n["contract"].lower() == want]
-    if (event and event in mine) or (not event and mine):
-        return mine
-    seen = ", ".join(f"{n['eventname']} from {n['contract']}" for n in notes) or "none"
-    raise Fail(f"{txid} HALTed but {want} emitted {'no ' + event if event else 'no event'} (events: {seen}). "
-               "If you meant to pay that contract, the tokens went to a plain account instead.", 1)
+    if len({(c, tuple(m)) for c, m, _ in said.values()}) > 1:
+        raise Fail(f"{txid}: the nodes disagree (" + "; ".join(f"{u}: {'ok ' + ', '.join(m) if c == 0 else why}" for u, (c, m, why) in said.items())
+                   + f"). {UNKNOWN}", 3)
+    code, mine, why = next(iter(said.values()))
+    if code: raise Fail(f"{txid} {why}" if code == 1 else f"{txid}: {why}", code)
+    return mine
 
 
 def main(argv):
-    args = [a for a in argv if not a.startswith("--")]
-    wait, backups = 90, "--no-backups" not in argv
-    if "--wait" in argv: wait = float(argv[argv.index("--wait") + 1]); args.remove(argv[argv.index("--wait") + 1])
+    args, opt, flags, it = [], {}, set(), iter(argv)
+    for a in it:
+        if a in ("--wait", "--to", "--from", "--amount", "--confirm"): opt[a] = next(it, "")
+        elif a in ("--no-backups", "--trust-node"): flags.add(a)
+        elif a.startswith("--"): print(f"n3_contract: unknown option {a}", file=sys.stderr); return 64
+        else: args.append(a)
+    try:
+        wait, confirm = float(opt.get("--wait", 90)), int(opt.get("--confirm", 1))
+        amount = int(opt["--amount"]) if "--amount" in opt else None
+        if confirm < 1 or (amount is not None and amount < 0) or "" in opt.values(): raise ValueError
+    except ValueError:
+        print("n3_contract: --wait needs seconds, --confirm a number of nodes, --amount a whole number in the token's smallest unit, "
+              "--to/--from an address", file=sys.stderr); return 64
+    backups = "--no-backups" not in flags
     if len(args) < 3: print(__doc__, file=sys.stderr); return 64
     cmd, url = args[0], args[1]
     try:
@@ -257,7 +323,8 @@ def main(argv):
             _, st = first_up(Nodes(url, backups), lambda u: contract_address(u, args[2]))
             print(f"contract {st['manifest']['name']} {st['hash']}")
         elif cmd == "check-event" and len(args) >= 4:
-            mine = check_event(url, args[2], args[3], args[4] if len(args) > 4 else None, wait, backups, "--trust-node" in argv)
+            mine = check_event(url, args[2], args[3], args[4] if len(args) > 4 else None, wait, backups, "--trust-node" in flags,
+                               opt.get("--to"), opt.get("--from"), amount, confirm)
             print(f"ok: {', '.join(mine)}")
         else:
             print(__doc__, file=sys.stderr); return 64

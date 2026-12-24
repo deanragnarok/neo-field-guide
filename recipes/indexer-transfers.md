@@ -6,7 +6,7 @@
 **Template:** `templates/indexer-transfers/`. **Background:** `knowledge/concepts/indexing.md`.
 
 ## 1. Pick the node
-- **N3:** any public node works for polling if it passes `python3 scripts/check_huyao_live.py mainnet` (or `testnet`); the feed keeps checking the node's confirmed state while it runs (G207, G209). Before crediting a deposit of value, confirm it on more than one node with `scripts/n3_contract.py check-event`. With a NeoGo node (`*.neo.coz.io`) each block is 2 calls (`getblocknotifications`); with a C# node (`seed*.neo.org`) it is 2 + one per tx, and you must drop FAULTed executions (G142). For WebSocket push you need **your own NeoGo node** (public ones refuse `/ws`, G143).
+- **N3:** any public node works for polling if it passes `python3 scripts/check_huyao_live.py mainnet` (or `testnet`); the feed keeps checking the node's confirmed state while it runs (G207, G209). Before crediting a deposit of value, confirm the recipient and the amount on two nodes: `python3 scripts/n3_contract.py check-event <rpc1>,<rpc2> <txid> <token hash> Transfer --to <your address> --amount <raw integer> --confirm 2`. Without `--to` and `--amount` it says `ok` for any transfer of that token, to anyone. Exit 3 means unknown: don't credit yet. Record each txid you credit, so it's credited once. With a NeoGo node (`*.neo.coz.io`) each block is 2 calls (`getblocknotifications`); with a C# node (`seed*.neo.org`) it is 2 + one per tx, and you must drop FAULTed executions (G142). For WebSocket push you need **your own NeoGo node** (public ones refuse `/ws`, G143).
 - **Neo X:** the public RPCs answer any `eth_getLogs` range; WebSocket `wss://neoxt4wss1.ngd.network` (T4), `wss://mainnet.wss1.banelabs.org` (MainNet).
 
 ## 2. Backfill, then follow

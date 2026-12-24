@@ -120,8 +120,9 @@ Returns `aGVsbG8=` (`hello`). `expires` returns a 13-digit ms timestamp. Passing
 - `extend … string:s1 86400000` HALTs; `close … string:s1` HALTs and `get` then returns null.
 
 ## 5. Stop
+The node's PID file from `n3-neocli-311-privnet.md` §4 (don't `pkill` by name: that stops every neo-cli on the machine):
 ```bash
-pkill -9 -f "neo-cli.dll --background"
+kill -9 "$(cat /tmp/neocli-recipe/node.pid)"
 ```
 
 ## From C# (devpack 3.11.3: unit tests and Neo-Express 3.11.3)

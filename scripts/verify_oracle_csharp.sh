@@ -3,7 +3,7 @@
 #   Reuses the neo-cli builds cached by scripts/verify_neo311.sh (run that once first) and adds the
 #   OracleService plugin to each:
 #     v310     neo-cli v3.10.2 (Neo 3.10.2): what MainNet/TestNet oracle nodes run today
-#     v311-on  neo-node master @ verify_neo311.sh's NODE_REF + Neo 3.11.3, HF_Huyao at 0
+#     v311-on  verify_neo311.sh's v311 build (Neo 3.11.6), HF_Huyao at 0
 #   Each chain: committee designates the node key as Oracle (role 8), deploy scripts/probes/go-oracle2,
 #   then requests whose answers the callback stores per tag:
 #     filter output format (string, integer, object, no match), 404, text/html, private host,
@@ -19,7 +19,7 @@ WORK="$(mktemp -d "${TMPDIR:-/tmp}/oraclecs.XXXXXX")"
 CACHE="${NEO311_CACHE:-${TMPDIR:-/tmp}/neo311-cache}"
 export PATH="$PATH:$HOME/go/bin" DOTNET_ROLL_FORWARD=Major DOTNET_CLI_TELEMETRY_OPTOUT=1
 if [ $# -eq 0 ]; then VARIANTS=(v310 v311-on); else VARIANTS=("$@"); fi
-R=http://127.0.0.1:10332
+RPC_PORT="${RPC_PORT:-10332}"; R=http://127.0.0.1:$RPC_PORT   # P2P: RPC_PORT - 1
 OWN=Nhfg3TbpwogLvDGVvAvqyThbsHgoSUKwtn   # single-sig account in wallet1_solo.json
 COM=NfgHwwTi3wHAS8aFAN243C5vGbkYDpqLHP   # 1-of-1 committee multisig in the same wallet
 PUB=02b3622bf4017bdfe317c58aed5f4c753f206b7db896046fa7d774bbc4bf7f8dc2
@@ -48,7 +48,7 @@ echo "== 0. Tools and builds"
 command -v neo-go >/dev/null || { echo "  ❌ neo-go not found"; exit 1; }
 MOD="$(go env GOMODCACHE)/github.com/nspcc-dev/neo-go@${NEOGO_MOD:-v0.125.0}"   # NEOGO_MOD=v0.123.0 + that binary first on PATH for the old client
 [ -f "$MOD/.docker/wallets/wallet1_solo.json" ] || { echo "  ❌ neo-go module source not in GOMODCACHE"; exit 1; }
-if curl -s -m 1 "$R" >/dev/null 2>&1; then echo "  ❌ port 10332 already in use"; exit 1; fi
+if curl -s -m 1 "$R" >/dev/null 2>&1; then echo "  ❌ port $RPC_PORT already in use (set RPC_PORT)"; exit 1; fi
 cp "$MOD/.docker/wallets/wallet1_solo.json" "$WORK/wallet.json" && chmod u+w "$WORK/wallet.json"
 printf 'Path: "%s/wallet.json"\nPassword: "one"\n' "$WORK" > "$WORK/wc.yml"
 build_oracle() {  # build-name
@@ -97,10 +97,10 @@ mknode() {  # variant build huyao-height
   done
   echo "    plugin folder: $(ls "$d/Plugins/OracleService" | tr '\n' ' ')"
   cp "$CACHE/$2/b-OracleService/OracleService.json" "$d/Plugins/OracleService/"
-  python3 - "$d" <<'PY'
+  python3 - "$d" "$RPC_PORT" <<'PY'
 import json,sys
 p=sys.argv[1]+"/Plugins/RpcServer/RpcServer.json"; c=json.load(open(p))
-s=c["PluginConfiguration"]["Servers"][0]; s.update({"Port":10332,"SessionEnabled":True,"MaxGasInvoke":200,"MaxFee":20})
+s=c["PluginConfiguration"]["Servers"][0]; s.update({"Port":int(sys.argv[2]),"SessionEnabled":True,"MaxGasInvoke":200,"MaxFee":20})
 c["PluginConfiguration"]["Servers"]=[s]; json.dump(c,open(p,"w"),indent=1)
 p=sys.argv[1]+"/Plugins/ApplicationLogs/ApplicationLogs.json"; c=json.load(open(p))
 c["PluginConfiguration"]["Path"]=sys.argv[1]+"/AppLogs_{0}"; json.dump(c,open(p,"w"),indent=1)
@@ -114,7 +114,7 @@ PY
   "ApplicationConfiguration": {
     "Logger": { "Path": "Logs", "ConsoleOutput": true, "Active": true },
     "Storage": { "Engine": "MemoryStore", "Path": "Data_{0}" },
-    "P2P": { "Port": 10331, "EnableCompression": true, "MinDesiredConnections": 0, "MaxConnections": 10, "MaxKnownHashes": 1000, "MaxConnectionsPerAddress": 3 },
+    "P2P": { "Port": $((RPC_PORT - 1)), "EnableCompression": true, "MinDesiredConnections": 0, "MaxConnections": 10, "MaxKnownHashes": 1000, "MaxConnectionsPerAddress": 3 },
     "UnlockWallet": { "Path": "$WORK/wallet.json", "Password": "one", "IsActive": true },
     "Contracts": { "NeoNameService": "0x50ac1c37690cc2cfc594472833cf57505d5f46de" },
     "Plugins": { "DownloadUrl": "https://127.0.0.1:1/none" }
