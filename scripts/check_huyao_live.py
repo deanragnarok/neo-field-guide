@@ -5,7 +5,7 @@ For each RPC: user agent, height, whether getversion lists Huyao, Policy pico fe
 and gas + result of three read calls. Baseline 2026-12-01 (pre-Huyao, both networks, NeoGo 0.123.0
 and Neo 3.10.2 alike): NEO.totalSupply 65570, GAS.symbol 32802, strLen("e\\u0301") 35099 with
 result 2 on NeoGo and 1 on C# (G98). Huyao heights: TestNet 21,560,000, MainNet 15,990,000.
-After Huyao (TestNet, 2026-12-04, every node incl. NeoGo 0.124.0): NEO.totalSupply 36114, GAS.symbol 3346,
+After Huyao (TestNet 2026-12-04, MainNet 2026-12-25, every node): NEO.totalSupply 36114, GAS.symbol 3346,
 strLen 3607 with result 2 everywhere; pico factor unchanged (10000). getversion lists the *configured* height.
 After the fork a node can list Huyao and still be wrong (upgraded late, not resynced, or a build that computes
 differently, G209), so past the fork each node's state is checked against the state validators' signed roots:

@@ -34,7 +34,7 @@ You are building on **Neo N3** (NeoVM, multi-language contracts) and/or **Neo X*
 |---|---|---|
 | `knowledge/gotchas.md` | Known traps and fixes: the always-read **core** (15) + a table of the area files | Active; maintainers add to it (see *When the knowledge base doesn't cover something*) |
 | `knowledge/gotchas/*.md` | The other gotchas, one file per area; `index.md` lists every G-number with its file | Active |
-| `knowledge/source-map.md` | Every repo/tool/doc/network with version and status | Checked 2026-11-17; latest release check 2026-12-13 (**Huyao live on TestNet since 2026-12-03; MainNet ≈ 2026-12-24**; Neo-Express 3.11.3 released 2026-12-08) |
+| `knowledge/source-map.md` | Every repo/tool/doc/network with version and status | Checked 2026-11-17; latest release check 2026-12-25 (**Huyao live on both networks: TestNet since 2026-12-03, MainNet since 2026-12-24**; Neo-Express 3.11.3 released 2026-12-08) |
 | `knowledge/concepts/n3-core.md` | Networks, hardforks, NEO/GAS, addresses, transactions, witness scopes, fees (incl. live values), contract lifecycle, native contracts and hashes, oracles, NeoVM | Source + live RPC, 2026-11-17 |
 | `knowledge/concepts/csharp-contracts.md` | C# toolchain, templates, contract anatomy, base classes, attributes, API map, unsupported C#, testing, Neo-Express, security checklist | Source 2026-11-17; **verified** with devpack 3.11.3 on Neo-Express 3.11.3, 2026-12-09 |
 | `knowledge/concepts/token-standards.md` | NEP-17, NEP-11 (divisible/non-divisible), NEP-24 royalties, NEP-26/27 receivers, C# base classes, reserved storage prefixes, client transfer flow, token security checklist | Spec + source 2026-11-18 |

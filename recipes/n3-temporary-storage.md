@@ -2,13 +2,19 @@
 
 **Status:** ✅ §1–§4 run literally on **2026-12-12** (macOS arm64, Go 1.27.4): node from `n3-neocli-311-privnet.md` §2–§5 (neo-node **v3.11.3** tag, Huyao at 0), neo-go **v0.124.0** with its interop pin `48225b62a467`. 416-byte NEF, SHA-1 of NEF and manifest `d33a8318…` / `4ded98e0…`, contract `f8bd4641…e316`; every §4 result as written (`hello`, 13-digit expiry, `not owner` FAULT, `s3` null after 8 s, extend/close then null). `bash scripts/verify_tempstorage.sh` covers much more (fees by TTL at genesis and MainNet policy, expiry cleanup, limits, cross-contract reads, `FindWithStart`, behaviour before Huyao).
 **Task it answers:** "build me a contract that keeps short-lived per-user data (sessions, quotes, challenges) that disappears on its own."
-**TestNet: live since block 21,560,000 (2026-12-03 17:46:56 UTC);** the native contract is deployed there and `Policy.getTemporaryStorageMaxTTL` reads 31,536,000,000 (checked 2026-12-04 on C# and NeoGo nodes; this recipe's contract has not been deployed to TestNet). **MainNet: not yet**, block 15,990,000 ≈ 2026-12-24 (G69); before that a contract using it deploys but FAULTs when called (G90). Neo-Express 3.11.3 and devpack Testing 3.11.3 have it; a project on Neo-Express 3.10.1 doesn't (bump it, G9).
+**TestNet: live since block 21,560,000 (2026-12-03 17:46:56 UTC);** the native contract is deployed there and `Policy.getTemporaryStorageMaxTTL` reads 31,536,000,000 (checked 2026-12-04 on C# and NeoGo nodes; this recipe's contract has not been deployed to TestNet). **MainNet: live since block 15,990,000 (2026-12-24 17:50:05 UTC)**, test runs there cost the same as on TestNet (checked 2026-12-25; this recipe's contract has not been deployed to MainNet). Neo-Express 3.11.3 and devpack Testing 3.11.3 have it; a project on Neo-Express 3.10.1 doesn't (bump it, G9).
 
 ## What TemporaryStorage is (checked against `TemporaryStorage.cs` at v3.11.3 and run)
 - Native contract `0x93463501fc72d6a55ba38ead9c8b1ae91b15c2bb` (id −12), only once Huyao is active.
 - Methods (all scoped to the **calling contract**): `put(key, value, validTill)`, `get(key)`, `getExpiration(key)`, `renew(key, validTill)`, `delete(key)`, `find(prefix, options)`. `get`, `getExpiration` and `find` also take a contract hash first, so **any contract can read any contract's records**.
 - `validTill` is an **absolute block timestamp in milliseconds** (use `Runtime.Time` + TTL), at most now + `Policy.getTemporaryStorageMaxTTL()` (31,536,000,000 ms = 1 year). Past or too far → FAULT (`validTill has already expired` / `validTill exceeds max limit`).
 - Expired records are invisible at once (`get` → null, `getExpiration` → 0, `find` skips them) and are purged in the next block's PostPersist (up to 10,000 per block). `renew` of an expired key fails with **`old record is expired`** until the purge and with **`old record not found`** after it (`TemporaryStorage.cs` v3.11.3 lines 265/268; both seen in the C# probe below, 2026-12-03).
+- **Don't store here** (a record vanishes at `validTill` with no event or callback; reasoned from that, not run):
+  - balances, deposits, escrow, ownership: when the record goes, the tokens stay in the contract with no owner on record;
+  - a pause, a lock or a block list: when it expires, the contract reads "not paused";
+  - a used nonce, unless its `validTill` is at or after the last moment the signature is accepted and the contract checks that deadline itself. Otherwise the signature works again once the nonce is gone.
+
+  Fine: sessions, quotes, challenges and caches, where a missing record means "refuse, start again".
 - Key ≤ 64 bytes, value ≤ 65,535 bytes (same as `Storage.Put`).
 - **Price (G89):** `max(10 %, TTL / 1 year) × (key + value + 5) × StoragePrice` on top of execution. Any TTL up to 36.5 days costs the same; 1 year costs a bit more than permanent storage.
 
@@ -139,9 +145,9 @@ cd scripts/probes/csharp-tempstorage && DOTNET_ROLL_FORWARD=Major dotnet test Te
 ## On live networks (free test runs, no deploy)
 `bash scripts/check_tempstorage_live.sh` compiles the probe contract (`scripts/probes/go-tempstorage`), and on each node sends `invokescript` test runs that **deploy it and call it inside the same script** (`scripts/probes/n3-testnet/dryrun_deploy.py`; nothing signed or sent, no wallet; the n3-account address is only named as signer). Gas is shown over a deploy-only run, so it is the whole call through the probe contract.
 
-**Run 2026-12-04** (neo-go v0.124.0 compiler), identical on both node types per network:
+**Run 2026-12-25 on MainNet** (`seed1.neo.org` Neo 3.11.6, COZ `mainnet1` NeoGo 0.125.0) **and 2026-12-04 on TestNet** (NSPCC NeoGo 0.124.0, `seed1t5` Neo 3.11.3): identical figures on all four. The last column is what a chain without Huyao does, seen on MainNet before its fork (2026-12-04):
 
-| Call (4-byte key) | TestNet, Huyao on (NSPCC NeoGo 0.124.0, `seed1t5` Neo 3.11.3) | MainNet, before Huyao (`seed1` Neo 3.10.2, COZ `mainnet1` NeoGo 0.124.0) |
+| Call (4-byte key) | MainNet and TestNet (Huyao) | Without Huyao |
 |---|---|---|
 | `Storage.Put`, 100-byte value | 0.00145808 | 0.00171708 |
 | temp, 100 B, 1 min / 1 day / 30 days | 0.00056052 | FAULT (G90) at 0.00067711 |
@@ -153,7 +159,7 @@ cd scripts/probes/csharp-tempstorage && DOTNET_ROLL_FORWARD=Major dotnet test Te
 | `validTill` = 1 / now + 1 year + 1 ms | FAULT `validTill has already expired` / `exceeds max limit` | FAULT (G90) |
 | deploy only | 10.00003371 | 10.00035861 |
 
-The TestNet column matches the privnet "MainNet policy" column above (0.00146 / 0.00056 / 0.00154 / 0.00047 / 0.00046), so the G89 price model holds live. About 0.00045 GAS of each figure is the call itself (a FAULT right at the `put` costs 0.00045133), so for small values the TTL fee is a rounding error next to the call. MainNet FAULT text: C# `Called Contract Does Not Exist: 0x93463501…`, NeoGo `token contract 93463501… not found: key not found`. Expiry and the PostPersist purge can't be seen this way (one test run = one block); they're covered by `verify_tempstorage.sh`.
+The first column matches the privnet "MainNet policy" column above (0.00146 / 0.00056 / 0.00154 / 0.00047 / 0.00046), so the G89 price model holds live. About 0.00045 GAS of each figure is the call itself (a FAULT right at the `put` costs 0.00045133), so for small values the TTL fee is a rounding error next to the call. FAULT text without Huyao: C# `Called Contract Does Not Exist: 0x93463501…`, NeoGo `token contract 93463501… not found: key not found`. Expiry and the PostPersist purge can't be seen this way (one test run = one block); they're covered by `verify_tempstorage.sh`.
 
 ## Also checked (`verify_tempstorage.sh`)
 - **`System.Storage.FindWithStart` / `Local.FindWithStart`** (Huyao): `storage.FindWithStart(ctx, prefix, start, opts)` starts at `prefix+start` **inclusive**; `start` is a key suffix, not an index (`0303` between `03` and `04` starts at `04`); with `Backwards` it walks down from `start` (`03,02,01,00`). Go wrappers need neo-go v0.124.0's `pkg/interop` (G88).

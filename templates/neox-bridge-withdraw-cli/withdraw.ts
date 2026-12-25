@@ -143,7 +143,7 @@ if (n3rpc) {
       const n3nonce = BigInt(j.result.stack[0].value);
       const gap = withdrawalState.nonce - n3nonce;
       if (gap > 0n) console.log(`WARNING          relay is ${gap} withdrawal(s) behind (Neo X nonce ${withdrawalState.nonce}, N3 ${n3nonce}): re-check in a few minutes; if the gap doesn't close, the relay is stalled and this withdrawal waits until it resumes (not lost: 14 days on TestNet after Huyao, bridge.md §1 box)`);
-      else console.log(`relay            caught up (Neo X withdrawal nonce ${withdrawalState.nonce} = N3 ${n3nonce})`);
+      else console.log(`relay            nothing waiting (Neo X withdrawal nonce ${withdrawalState.nonce} = N3 ${n3nonce}). This doesn't show that the relay is running: unless a withdrawal crossed recently, send a small one first`);
     } catch (e) { console.log(`relay check      skipped (${(e as Error).message})`); }
   }
 }

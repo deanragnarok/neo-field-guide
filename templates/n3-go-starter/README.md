@@ -37,4 +37,4 @@ go tool cover -func=cover.out
 ## Watch out for
 - `Owner()` returns a **Buffer** stack item, not a ByteString (G62). Tests compare with `stackitem.NewBuffer(...)`.
 - **Don't use closures.** They compile, but captured variables read as Null on chain (G52). Pass values as lambda parameters.
-- Hardforks: `neotest`'s chain enables all stable forks up to Gorgon (not Huyao).
+- Hardforks: `neotest`'s chain enables all stable forks up to Huyao (neo-go v0.125.0 source), like MainNet and TestNet.

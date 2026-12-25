@@ -15,8 +15,13 @@ Before crediting a deposit, the event name isn't enough: any transfer of the tok
 recipient and the amount, and ask two nodes:
   check-event <rpc1>,<rpc2> <txid> <token hash> Transfer --to <your address> --amount <raw integer> --confirm 2
 --to, --from and --amount match one single Transfer event of <contract> (amount exact, in the token's smallest unit).
---confirm N needs the same answer from N different nodes. Credit each txid once: the check says the transfer happened,
-not that you haven't credited it already.
+--confirm N needs the same answer from N nodes of different operators (told apart by domain: mainnet1 and mainnet2
+.neo.coz.io count as one). The matching events are listed on stderr with their number in the tx (from 0) and the payer.
+The check says the transfer happened. It doesn't say WHOSE deposit it is, or that you haven't credited it already:
+  - txids are public. If users hand in a txid, a stranger can hand in somebody else's. Tie the payment to the customer:
+    a deposit address per customer, an order id your contract stores with the payment, or --from with an address the
+    customer has proved is theirs by signing in.
+  - credit each txid + event number once, not each txid: one tx can hold several deposits.
 
 <rpc> may be several URLs separated by commas. The script also tries the known public nodes of the same network
 (checked by its magic; TestNet and MainNet lists below) unless --no-backups is given, and retries until --wait runs
@@ -41,7 +46,7 @@ A contract that accepts payments runs onNEP17Payment and usually emits its own e
 
 Stdlib only. Tests: scripts/tests/test_n3_contract.py (offline, recorded TestNet replies; --live hits TestNet).
 """
-import base64, hashlib, itertools, json, sys, time, urllib.error, urllib.request
+import base64, hashlib, ipaddress, itertools, json, sys, time, urllib.error, urllib.parse, urllib.request
 
 B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 ADDRESS_VERSION = 0x35
@@ -53,7 +58,7 @@ BACKUPS = {
                 "https://testnet2.neo.coz.io:443", "https://rpc.t5.n3.nspcc.ru:20331", "http://seed1t5.neo.org:20332"],   # TestNet T5
     860833102: ["https://mainnet1.neo.coz.io:443", "https://mainnet2.neo.coz.io:443",
                 "https://rpc10.n3.nspcc.ru:10331", "https://n3seed1.ngd.network:10332", "https://n3seed2.ngd.network:10332",
-                "http://seed1.neo.org:10332"],   # MainNet: all had Huyao scheduled on 2026-12-24 (G207); NeoGo and C# builds (G209)
+                "http://seed1.neo.org:10332"],   # MainNet: all passed check_huyao_live.py after Huyao, 2026-12-25 (G207); NeoGo and C# builds (G209)
 }
 # Hardfork heights (neo-cli v3.11.3 configs). A node past the height that doesn't list the fork computes wrong results.
 FORKS = {860833102: ("Huyao", 15_990_000), 894710606: ("Huyao", 21_560_000)}
@@ -134,11 +139,19 @@ def contract_address(url, contract):
     return hash_to_address(st["hash"]), st
 
 
+def operator(url):
+    """Who runs a node, as far as its URL tells: the last two labels of the host name; host:port for an IP or a bare name."""
+    p = urllib.parse.urlsplit(url); host = (p.hostname or url).rstrip(".")
+    try: ipaddress.ip_address(host); named = False
+    except ValueError: named = "." in host
+    return ".".join(host.split(".")[-2:]) if named else f"{host}:{p.port or ''}"
+
+
 class Nodes:
     """The given URLs (comma-separated) first; when they fail, the known public nodes of the same network (BACKUPS),
     each added only after its own getversion reports the magic of a given node (or TestNet's, if none answered)."""
     def __init__(self, rpcs, backups=True):
-        self.urls = [u.strip() for u in rpcs.split(",") if u.strip()]
+        self.urls = list(dict.fromkeys(u.strip().rstrip("/") for u in rpcs.split(",") if u.strip()))
         self.backups, self.extended = backups, False
 
     def extend(self):
@@ -227,33 +240,34 @@ def _transfer(n):
 
 
 def judge(log, want, event, to, sender, amount):
-    """→ (exit code, matching event names, why not) for one node's application log."""
+    """→ (exit code, matching event names, why not, the matching events in words) for one node's application log."""
+    if not log.get("executions"): raise Fail("its application log lists no executions", 3)   # no verdict, so not "no event"
     ex = log["executions"][0]
     if ex["vmstate"] != "HALT":
-        return 2, [], f"{ex['vmstate']} {ex.get('exception') or ''} (a FAULTed tx moves no tokens; only its fees are spent)"
+        return 2, [], f"{ex['vmstate']} {ex.get('exception') or ''} (a FAULTed tx moves no tokens; only its fees are spent)", []
     notes = ex.get("notifications", [])
-    mine = [n for n in notes if n["contract"].lower() == want and (not event or n["eventname"] == event)]
+    mine = [(i, n) for i, n in enumerate(notes) if n["contract"].lower() == want and (not event or n["eventname"] == event)]
+    name = lambda h: hash_to_address(h) if h else "null"
     if to or sender or amount is not None:
-        moves = [t for t in map(_transfer, mine) if t]
-        if any((not to or t[1] == to) and (not sender or t[0] == sender) and (amount is None or t[2] == amount) for t in moves):
-            return 0, ["Transfer"], ""
-        name = lambda h: hash_to_address(h) if h else "null"
+        moves = [(i, *t) for i, t in ((i, _transfer(n)) for i, n in mine) if t]
+        hits = [f"event {i}: {n} from {name(f)} to {name(t)}" for i, f, t, n in moves
+                if (not to or t == to) and (not sender or f == sender) and (amount is None or n == amount)]
+        if hits: return 0, ["Transfer"], "", hits
         asked = " ".join(x for x in (f"of {amount}" if amount is not None else "", f"from {name(sender)}" if sender else "", f"to {name(to)}" if to else "") if x)
         return 1, [], (f"HALTed but {want} made no Transfer {asked} (its transfers: "
-                       + ("; ".join(f"{t[2]} from {name(t[0])} to {name(t[1])}" for t in moves) or "none") + "). Don't credit it.")
-    if mine: return 0, [n["eventname"] for n in mine], ""
+                       + ("; ".join(f"{n} from {name(f)} to {name(t)}" for _, f, t, n in moves) or "none") + "). Don't credit it."), []
+    if mine: return 0, [n["eventname"] for _, n in mine], "", [f"event {i}: {n['eventname']}" for i, n in mine]
     seen = ", ".join(f"{n['eventname']} from {n['contract']}" for n in notes) or "none"
     return 1, [], (f"HALTed but {want} emitted {'no ' + event if event else 'no event'} (events: {seen}). "
-                   "If you meant to pay that contract, the tokens went to a plain account instead.")
+                   "If you meant to pay that contract, the tokens went to a plain account instead."), []
 
 
 def check_event(url, txid, contract, event=None, wait=90, backups=True, trust=False, to=None, sender=None, amount=None, confirm=1):
     nodes = Nodes(url, backups)
-    nodes.urls = list(dict.fromkeys(nodes.urls))   # the same node twice isn't a second opinion
     if (to or sender or amount is not None) and event not in (None, "Transfer"):
         raise Fail("--to, --from and --amount match Transfer events: name Transfer (or no event)", 64)
-    if not backups and len(nodes.urls) < confirm:
-        raise Fail(f"--confirm {confirm} with --no-backups needs {confirm} different RPC URLs", 64)
+    if not backups and len({operator(u) for u in nodes.urls}) < confirm:   # one operator's nodes aren't a second opinion
+        raise Fail(f"--confirm {confirm} with --no-backups needs RPC URLs of {confirm} different operators (domains)", 64)
     parties = []
     for a in (to, sender):
         h = _norm(a) if a else None
@@ -269,7 +283,7 @@ def check_event(url, txid, contract, event=None, wait=90, backups=True, trust=Fa
     seen, pending, said = {}, False, {}      # said: node → its verdict, only from nodes whose state is confirmed
     while len(said) < confirm:
         for u in nodes.urls:
-            if u in said: continue
+            if operator(u) in map(operator, said): continue
             try:
                 found = rpc(u, "getapplicationlog", [txid])
                 old = behind_fork(u, rpc(u, "gettransactionheight", [txid]), trust)
@@ -277,23 +291,24 @@ def check_event(url, txid, contract, event=None, wait=90, backups=True, trust=Fa
                 said[u] = judge(found, want, event, *parties, amount); seen.pop(u, None)
                 if len(said) == confirm: break
                 continue
-            except Fail as e: seen[u] = f"not found ({e})"
+            except Fail as e: seen[u] = f"no usable result ({e})"
             except NET_ERRORS as e: seen[u] = f"unreachable ({e})"
             try: pending = pending or txid in rpc(u, "getrawmempool", [])
             except (Fail, *NET_ERRORS): pass
         if len(said) < confirm and not nodes.extend():
             if time.time() > deadline:
                 where = "; ".join(f"{u}: {v}" for u, v in seen.items())
-                state = (f"answered by {len(said)} of the {confirm} nodes asked for" if said
+                state = (f"answered by {len(said)} of the {confirm} operators asked for" if said
                          else "found, but on no node whose state the state validators confirmed" if any(v.startswith("ignored") for v in seen.values())
                          else "in a node's mempool (still pending)" if pending else "not found on any node")
                 raise Fail(f"{txid}: {state} after {wait:g} s ({where}). {UNKNOWN}", 3)
             time.sleep(3)
-    if len({(c, tuple(m)) for c, m, _ in said.values()}) > 1:
-        raise Fail(f"{txid}: the nodes disagree (" + "; ".join(f"{u}: {'ok ' + ', '.join(m) if c == 0 else why}" for u, (c, m, why) in said.items())
+    if len({(c, tuple(m), tuple(d)) for c, m, _, d in said.values()}) > 1:
+        raise Fail(f"{txid}: the nodes disagree (" + "; ".join(f"{u}: {'ok ' + ', '.join(d) if c == 0 else why}" for u, (c, _, why, d) in said.items())
                    + f"). {UNKNOWN}", 3)
-    code, mine, why = next(iter(said.values()))
+    code, mine, why, hits = next(iter(said.values()))
     if code: raise Fail(f"{txid} {why}" if code == 1 else f"{txid}: {why}", code)
+    print(f"n3_contract: matching in {txid}: {'; '.join(hits)}", file=sys.stderr)
     return mine
 
 

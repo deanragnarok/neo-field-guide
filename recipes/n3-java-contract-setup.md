@@ -37,7 +37,7 @@ bash scripts/neoxp_smoke.sh "$PWD/myjavacontract/build/neow3j/MyJavaContract.nef
 Expected:
 - `contract deploy` HALTs, gasconsumed 10.00057241 GAS (the 10 GAS deploy minimum); Neo-Express 3.11.3 charges ~1.1 GAS more unless `--gas 0` (G58). On Neo-Express 3.10.1 it exits 0 but FAULTs a few datoshi short, and the script redeploys through ContractManagement with `--gas 1`.
 - `owner()` returns alice's script hash (little-endian on the stack): the deploy tx sender (G53).
-- `balanceOf` of an unknown account = 0; `mint @bob 10` signed by alice → HALT, **0.00080905** GAS with Huyao on (Neo-Express 3.11.3, 2026-12-09; the Go starter's `mint` costs exactly the same, checked on one chain) or 0.00202900 with Huyao off (MainNet until ≈ 2026-12-24); then `balanceOf @bob` = 10.
+- `balanceOf` of an unknown account = 0; `mint @bob 10` signed by alice → HALT, **0.00080905** GAS with Huyao on (Neo-Express 3.11.3, 2026-12-09; the Go starter's `mint` costs exactly the same, checked on one chain) (0.00202900 with Huyao off, the price before MainNet's fork of 2026-12-24); then `balanceOf @bob` = 10.
 - `mint` signed by bob → FAULT `only owner`.
 
 ## 4. Unit tests with devpack-test (Docker)

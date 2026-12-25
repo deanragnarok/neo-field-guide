@@ -258,20 +258,23 @@ Severity used here:
 - **Look for:**
   - Own prefixes that overlap the devpack token base classes (`0x00`–`0x06`, G33).
   - Static fields used as state, e.g. a "paused" flag; they reset every invocation (G21, and the devpack 3.11.3 pause example, G159; fixed on `master-n3`).
+  - **TemporaryStorage holding something that must not disappear** (G89): a record vanishes at `validTill` with no event. Balances, escrow, ownership, pauses and locks belong in permanent storage; a used nonce must outlive the signature it belongs to; a missing record must mean "refuse". Rule `N3-TEMP-STORAGE` (info).
   - Data that should be private: all storage is public, and a `[Safe]` getter that "checks the requester" hides nothing.
-- **Test:** unit tests that read every value back after a second invocation.
+- **Test:** unit tests that read every value back after a second invocation. With TemporaryStorage: move the time past `validTill` and call every method that reads the record, including a replay of an already used signature.
 
 ### 4.3 Inputs
 - **Look for:**
   - C#: `UInt160.IsValid && NotZero`.
   - Go/Python/Java: a `Hash160` argument's length (20).
   - Lengths of strings and arrays capped; amounts > 0.
+  - A text limit built on `StdLib.strLen` (C# also `TextElementCount()`): it counts code points since Huyao, and counted text elements before it on C# nodes, so a contract deployed before the fork (MainNet: 2026-12-24) refuses some text it used to accept: emoji, separate accents, Hindi, Thai or Tamil (G98). Python's `len()` of a `str` is the same call. Cap the byte length to protect storage, with a number raised to match (up to 4 bytes per character). Rule `N3-STRLEN` (low).
+  - A length check on text that is already stored, repeated at each update or transfer: records written under an older rule get stuck. Check new text only.
 - **Why:** malformed input reaches storage keys and loops (OWASP SC05; Red4Sec NBN-03).
-- **Test:** unit tests with a 19-byte hash, an empty string and a negative amount.
+- **Test:** unit tests with a 19-byte hash, an empty string, a negative amount, and text at the limit made of emoji and combining accents.
 
 ### 4.4 Network features and versions
 - **Look for:**
-  - Huyao features (TemporaryStorage, `FindWithStart`) on a network before its Huyao height: it deploys, then FAULTs when called (G90).
+  - Features of a hardfork that isn't active on the target chain: the contract deploys, then FAULTs when called (G90). Huyao's (TemporaryStorage, `FindWithStart`) are active on MainNet and TestNet.
   - An outdated compiler (Red4Sec NBN-10).
   - Hard-coded network parameters such as block time or fees (SKILL.md rule).
   - Logic that depends on exact `Runtime.GasLeft` values, or a client that sets the system fee to exactly `gasconsumed` for a call that can catch an exception: after Huyao, Neo 3.11.6 and NeoGo 0.125.0 price a caught `THROW` lower than Neo 3.11.3 and NeoGo 0.124.0 (G209).
@@ -325,8 +328,9 @@ Severity used here:
 - **Look for:**
   - Indexers and pages that take notifications from FAULTed transactions.
   - Confirmations based on a single node.
-  - **A deposit credited on the event name alone.** Every transfer of a token emits `Transfer`, so "HALT and a `Transfer` from the token" also fits a transfer to someone else, or of 1 datoshi. Compare the contract, the recipient and the exact amount of one event, and credit each txid (or txid + event) once.
-  - **After a hardfork, results taken from a node that wasn't upgraded** (MainNet Huyao: block 15,990,000, ≈ 2026-12-24). It has the right block hashes but can report `FAULT` for a payment that succeeded, **`HALT` with a `Transfer` event for a deposit that never happened** (which an attacker can arrange), and wrong balances (G207). For every node in use: `getversion` lists the fork, and **the state validators have confirmed its state at the block you read** (`getstateheight` → `validatedrootindex` ≥ that block, close to `localrootindex`; a late upgrade without a resync passes the first check only). The same check covers nodes whose build computes differently ([G209](gotchas/n3-hardforks.md#g209): after Huyao a caught `THROW` costs less on Neo 3.11.6 and NeoGo 0.125.0 than on 3.11.3 and 0.124.0). An index filled from such a node has to be rebuilt from the fork height.
+  - **A deposit credited on the event name alone.** Every transfer of a token emits `Transfer`, so "HALT and a `Transfer` from the token" also fits a transfer to someone else, or of 1 datoshi. Compare the contract, the recipient and the exact amount of one event, on nodes of two different operators, and credit each **txid + event number** once: one transaction can hold several deposits.
+  - **A deposit credited to whoever hands in the txid.** Txids are public, so a stranger can submit somebody else's payment first and take the credit; the real payer is then refused. Tie the payment to the customer: a deposit address per customer, an order id the receiving contract stores with the payment (the pattern in `concepts/game-engines.md`), or a payer address the customer has proved is theirs by signing in (§5.6).
+  - **After a hardfork, results taken from a node that wasn't upgraded** (MainNet Huyao: block 15,990,000, 2026-12-24). It has the right block hashes but can report `FAULT` for a payment that succeeded, **`HALT` with a `Transfer` event for a deposit that never happened** (which an attacker can arrange), and wrong balances (G207). For every node in use: `getversion` lists the fork, and **the state validators have confirmed its state at the block you read** (`getstateheight` → `validatedrootindex` ≥ that block, close to `localrootindex`; a late upgrade without a resync passes the first check only). The same check covers nodes whose build computes differently ([G209](gotchas/n3-hardforks.md#g209): after Huyao a caught `THROW` costs less on Neo 3.11.6 and NeoGo 0.125.0 than on 3.11.3 and 0.124.0). An index filled from such a node has to be rebuilt from the fork height.
   - **Payment scripts that treat an RPC error after sending as "failed" and pay again**, or that retry by building a new transaction.
   - Lists read through RPC iterator sessions only (`traverseiterator`): most public nodes have sessions off and return the first 100 items, so holders, owned tokens or candidates past 100 silently disappear.
   - NFT or name metadata (`properties`, `tokenURI`, NNS records) shown with `innerHTML`, or its `image` loaded whatever its scheme: whoever mints or registers writes that text. Set text with `textContent` and load pictures only from `https:` (or `neofs:` through your own gateway choice).
@@ -342,6 +346,7 @@ Severity used here:
 - **Test:**
   - Take notifications only from `vmstate == "HALT"` executions (`templates/indexer-transfers`).
   - A FAULTing transfer in the test run must leave no row.
+  - A second user submits the first user's txid: refused, and the first user is still credited. One transaction with two deposits is credited twice, the same event never.
   - A deposit check refuses a transfer to another address, a wrong amount, and a small transfer to you next to a large one to someone else in the same transaction; nodes that disagree give "unknown" (`n3_contract.py check-event … --to --amount --confirm 2`, `scripts/tests/test_n3_contract.py`).
   - Pages and scripts list several RPC nodes and fail over mid-session (`templates/n3-dapp-nep17` `rpcCall`, `n3_contract.py`).
   - Rules `N3-DEPLOY-MINT` (info) and `APPLOG-TRIGGER` (low). For history, compare a deploy-block mint on a NeoGo and a C# node, or read the deploy block from app logs (`templates/indexer-transfers` reads app logs, not `getnep17transfers`).
@@ -604,6 +609,8 @@ The three Neo X templates pass the automated checks and have only owner powers t
 | N3-LOCKED-FUNDS, N3-WRITE-AFTER-TRANSFER, N3-BATCH-PAYOUT | medium | `review_n3.py` | §2.3 |
 | N3-ORACLE-CALLER / N3-ORACLE-WITNESS | high / medium | `review_n3.py` | §2.4 |
 | N3-TIME / N3-RANDOM / N3-HASH-RANDOM | info / medium / medium | `review_n3.py` | §3.1, §3.2 |
+| N3-TEMP-STORAGE | info | `review_n3.py` (a `TemporaryStorage.put`: read what happens when the record is gone, G89) | §4.2 |
+| N3-STRLEN | low | `review_n3.py` (`strLen` in a contract: what it counts changed at Huyao, G98) | §4.3 |
 | N3-DEPLOY-MINT | info | `review_n3.py` (a mint or `Transfer` in `_deploy`: NeoGo's transfer log never lists it, G199) | §5.5 |
 | N3-REVERSED-HASH | high | `review_n3.py`, `review_sends.py` | §4.1 |
 | N3-STATIC-STATE | medium | `review_n3.py` | §4.2 |

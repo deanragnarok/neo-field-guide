@@ -1,5 +1,5 @@
 {
- "checked": "2026-12-23",
+ "checked": "2026-12-25",
  "examples": [
   {
    "call": "GasToken.symbol()",
@@ -24,11 +24,11 @@
   {
    "call": "GasToken.totalSupply()",
    "results": {
-    "mainnet-csharp": "HALT Integer 9288110541334281",
-    "mainnet-neogo": "HALT Integer 9288110541334281",
+    "mainnet-csharp": "HALT Integer 9290498875789373",
+    "mainnet-neogo": "HALT Integer 9290498875789373",
     "privnet-neogo": "HALT Integer 5200000600000000",
-    "testnet-csharp": "HALT Integer 7636546109255786",
-    "testnet-neogo": "HALT Integer 7636546109255786"
+    "testnet-csharp": "HALT Integer 7637092304540457",
+    "testnet-neogo": "HALT Integer 7637092294540457"
    }
   },
   {
@@ -104,11 +104,11 @@
   {
    "call": "LedgerContract.currentIndex()",
    "results": {
-    "mainnet-csharp": "HALT Integer 15960523",
-    "mainnet-neogo": "HALT Integer 15960522",
-    "privnet-neogo": "HALT Integer 13",
-    "testnet-csharp": "HALT Integer 22100177",
-    "testnet-neogo": "HALT Integer 22100177"
+    "mainnet-csharp": "HALT Integer 16013822",
+    "mainnet-neogo": "HALT Integer 16013822",
+    "privnet-neogo": "HALT Integer 14",
+    "testnet-csharp": "HALT Integer 22154808",
+    "testnet-neogo": "HALT Integer 22154807"
    }
   },
   {
@@ -292,6 +292,7 @@
     },
     "PolicyContract": {
      "events": [
+      "HardforkActivationScheduled(String,Integer)",
       "MillisecondsPerBlockChanged(Integer,Integer)",
       "RecoveredFund(Hash160)",
       "WhitelistFeeChanged(Hash160,String,Integer,Any)"
@@ -299,16 +300,19 @@
      "hash": "0xcc5e4edd9f5f8dba8bb65734541df7a1c081c67b",
      "id": -7,
      "methods": [
+      "activateHardfork(String,Integer) -> Void",
       "blockAccount(Hash160) -> Boolean",
       "getAttributeFee(Integer) -> Integer [safe]",
       "getBlockedAccounts() -> InteropInterface [safe]",
       "getExecFeeFactor() -> Integer [safe]",
       "getExecPicoFeeFactor() -> Integer [safe]",
       "getFeePerByte() -> Integer [safe]",
+      "getHardforkActivationHeight(String) -> Integer [safe]",
       "getMaxTraceableBlocks() -> Integer [safe]",
       "getMaxValidUntilBlockIncrement() -> Integer [safe]",
       "getMillisecondsPerBlock() -> Integer [safe]",
       "getStoragePrice() -> Integer [safe]",
+      "getTemporaryStorageMaxTTL() -> Integer [safe]",
       "getWhitelistFeeContracts() -> InteropInterface [safe]",
       "isBlocked(Hash160) -> Boolean [safe]",
       "recoverFund(Hash160,Hash160) -> Boolean",
@@ -320,6 +324,7 @@
       "setMaxValidUntilBlockIncrement(Integer) -> Void",
       "setMillisecondsPerBlock(Integer) -> Void",
       "setStoragePrice(Integer) -> Void",
+      "setTemporaryStorageMaxTTL(Integer) -> Void",
       "setWhitelistFeeContract(Hash160,String,Integer,Integer) -> Void",
       "unblockAccount(Hash160) -> Boolean"
      ]
@@ -365,6 +370,22 @@
       "strLen(String) -> Integer [safe]",
       "stringSplit(String,String) -> Array [safe]",
       "stringSplit(String,String,Boolean) -> Array [safe]"
+     ]
+    },
+    "TemporaryStorage": {
+     "events": [],
+     "hash": "0x93463501fc72d6a55ba38ead9c8b1ae91b15c2bb",
+     "id": -12,
+     "methods": [
+      "delete(ByteArray) -> Void",
+      "find(ByteArray,Integer) -> InteropInterface [safe]",
+      "find(Hash160,ByteArray,Integer) -> InteropInterface [safe]",
+      "get(ByteArray) -> ByteArray [safe]",
+      "get(Hash160,ByteArray) -> ByteArray [safe]",
+      "getExpiration(ByteArray) -> Integer [safe]",
+      "getExpiration(Hash160,ByteArray) -> Integer [safe]",
+      "put(ByteArray,ByteArray,Integer) -> Void",
+      "renew(ByteArray,Integer) -> Void"
      ]
     },
     "Treasury": {
@@ -604,6 +625,7 @@
     },
     "PolicyContract": {
      "events": [
+      "HardforkActivationScheduled(String,Integer)",
       "MillisecondsPerBlockChanged(Integer,Integer)",
       "RecoveredFund(Hash160)",
       "WhitelistFeeChanged(Hash160,String,Integer,Any)"
@@ -611,16 +633,19 @@
      "hash": "0xcc5e4edd9f5f8dba8bb65734541df7a1c081c67b",
      "id": -7,
      "methods": [
+      "activateHardfork(String,Integer) -> Void",
       "blockAccount(Hash160) -> Boolean",
       "getAttributeFee(Integer) -> Integer [safe]",
       "getBlockedAccounts() -> InteropInterface [safe]",
       "getExecFeeFactor() -> Integer [safe]",
       "getExecPicoFeeFactor() -> Integer [safe]",
       "getFeePerByte() -> Integer [safe]",
+      "getHardforkActivationHeight(String) -> Integer [safe]",
       "getMaxTraceableBlocks() -> Integer [safe]",
       "getMaxValidUntilBlockIncrement() -> Integer [safe]",
       "getMillisecondsPerBlock() -> Integer [safe]",
       "getStoragePrice() -> Integer [safe]",
+      "getTemporaryStorageMaxTTL() -> Integer [safe]",
       "getWhitelistFeeContracts() -> InteropInterface [safe]",
       "isBlocked(Hash160) -> Boolean [safe]",
       "recoverFund(Hash160,Hash160) -> Boolean",
@@ -632,6 +657,7 @@
       "setMaxValidUntilBlockIncrement(Integer) -> Void",
       "setMillisecondsPerBlock(Integer) -> Void",
       "setStoragePrice(Integer) -> Void",
+      "setTemporaryStorageMaxTTL(Integer) -> Void",
       "setWhitelistFeeContract(Hash160,String,Integer,Integer) -> Void",
       "unblockAccount(Hash160) -> Boolean"
      ]
@@ -677,6 +703,22 @@
       "strLen(String) -> Integer [safe]",
       "stringSplit(String,String) -> Array [safe]",
       "stringSplit(String,String,Boolean) -> Array [safe]"
+     ]
+    },
+    "TemporaryStorage": {
+     "events": [],
+     "hash": "0x93463501fc72d6a55ba38ead9c8b1ae91b15c2bb",
+     "id": -12,
+     "methods": [
+      "delete(ByteArray) -> Void",
+      "find(ByteArray,Integer) -> InteropInterface [safe]",
+      "find(Hash160,ByteArray,Integer) -> InteropInterface [safe]",
+      "get(ByteArray) -> ByteArray [safe]",
+      "get(Hash160,ByteArray) -> ByteArray [safe]",
+      "getExpiration(ByteArray) -> Integer [safe]",
+      "getExpiration(Hash160,ByteArray) -> Integer [safe]",
+      "put(ByteArray,ByteArray,Integer) -> Void",
+      "renew(ByteArray,Integer) -> Void"
      ]
     },
     "Treasury": {
@@ -769,7 +811,7 @@
     "verifyproof": "present"
    },
    "url": "https://mainnet1.neo.coz.io:443",
-   "useragent": "/NEO-GO:0.124.0/"
+   "useragent": "/NEO-GO:0.125.0/"
   },
   "privnet-neogo": {
    "natives": {
@@ -1095,7 +1137,7 @@
     "verifymsg": "missing",
     "verifyproof": "present"
    },
-   "url": "http://127.0.0.1:21535",
+   "url": "http://127.0.0.1:30333",
    "useragent": "/NEO-GO:0.125.0/"
   },
   "testnet-csharp": {
@@ -1429,7 +1471,7 @@
     "verifyproof": "present"
    },
    "url": "http://seed1t5.neo.org:20332",
-   "useragent": "/Neo:3.11.3/"
+   "useragent": "/Neo:3.11.6/"
   },
   "testnet-neogo": {
    "natives": {

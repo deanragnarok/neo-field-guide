@@ -35,7 +35,7 @@ Rules:
                                  typed `ByteArray` `0x…` value with an odd byte count (read as base64), Neo-Express 3.11.3;
                                  and `neoxp contract deploy --data 0x<40 hex>`: `_deploy` gets the reversed hash (G190)
   WORKNET-HUYAO          low     a `neo-worknet` command or a `Neo.WorkNet` install: NuGet has only 3.10.1 (pre-Huyao
-                                 rules and gas, wrong for TestNet now and MainNet from block 15,990,000), and no
+                                 rules and gas, wrong for TestNet and MainNet), and no
                                  version can mint a block on a branch past Huyao, so nothing can be sent on it (G191)
   APPLOG-TRIGGER         low     `getapplicationlog` called with the trigger filter "All" or "System": C# nodes
                                  (neo-cli 3.10.2 and 3.11.3) return an empty `executions` list, NeoGo refuses
@@ -387,8 +387,8 @@ def check_worknet(path, text: str):
     """G191: Neo-WorkNet branches of TestNet/MainNet past Huyao."""
     for start, head, cmd in shell_commands(text, WORKNET):
         yield Finding("WORKNET-HUYAO", "low", str(path), line_of(text, start),
-                      "Neo-WorkNet on NuGet is 3.10.1: a branch runs pre-Huyao rules and gas (wrong for TestNet now and "
-                      "MainNet from block 15,990,000), and no WorkNet version can mint a block on a branch past Huyao "
+                      "Neo-WorkNet on NuGet is 3.10.1: a branch runs pre-Huyao rules and gas (wrong for TestNet and "
+                      "MainNet), and no WorkNet version can mint a block on a branch past Huyao "
                       "(`NativePostPersist failed`), so transactions can't be tested on it. Test-run against the live "
                       "network (`invokefunction`/`invokescript`, free) or on a local chain with the contract deployed (G191).")
         return

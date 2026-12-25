@@ -4,7 +4,7 @@
 #   2. N3 address -> _to: CLI vs neo-go util convert (G71, G73)
 #   3. Live T4, eth_call only (dummy sender + balance override): OK, rounding, InvalidAmount (G44),
 #      AmountBelowMinAmount, AmountExceedsMaxAmount, MaxFeeExceeded, contract recipient warning (G43), relay check
-#      (N3 nativeWithdrawalNonce vs Neo X withdrawal nonce: caught up, or a warning with the gap; added 2026-12-18)
+#      (N3 nativeWithdrawalNonce vs Neo X withdrawal nonce: nothing waiting, or a warning with the gap)
 #   4. MainNet guard: --send on MainNet without --allow-mainnet is refused before anything is sent
 #   5. Anvil fork of T4: real withdrawNative from an unlocked Anvil dev account; NativeWithdrawal
 #      event to/amount, bridge withdrawal nonce +1, withdrawalHash == keccak(nonce, to, amount)

@@ -139,7 +139,7 @@ class NeoGoAccepts(unittest.TestCase):
 class Live(unittest.TestCase):
     def test_same_calls_build_on_testnet(self):   # 0-amount transfers HALT with any balance
         ctx, s = mc.build("https://n3seed1.ngd.network:20332", SENDER, CALLS)
-        self.assertEqual(s["netfee"], 20 * s["size_signed"] + 2331)   # TestNet after Huyao (G182); MainNet before it: + 32784
+        self.assertEqual(s["netfee"], 20 * s["size_signed"] + 2331)   # both networks since Huyao (G182)
         self.assertEqual(s["notifications"], ["Transfer", "Transfer"])
 
 

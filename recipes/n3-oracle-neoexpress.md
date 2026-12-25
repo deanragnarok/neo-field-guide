@@ -96,7 +96,7 @@ Expected: `HALT` and an array of 4: `()` (code 0 = Success), `[\u000a  "neo-go"\
 | Genesis | 1 GAS | 0.98667919 + 0.01332081 | HALT, used 0.0906 GAS |
 | MainNet (`neoxp policy sync MainNet --account genesis`) | 0.1 GAS | 0.09958863 + 0.00041137 | HALT, used 0.0018 GAS |
 
-With Huyao off (= MainNet until ≈ 2026-12-24; measured on Neo-Express 3.10.1): genesis netfee 0.0221165, 1 GAS callback used 0.116; MainNet policy netfee 0.00070455, callback used 0.0026 GAS.
+MainNet and TestNet have 4 oracle nodes, so the response netfee there is ≈ 0.00053 GAS (`n3-services.md` §1). With Huyao off (the prices before MainNet's fork of 2026-12-24; measured on Neo-Express 3.10.1): genesis netfee 0.0221165, 1 GAS callback used 0.116; MainNet policy netfee 0.00070455, callback used 0.0026 GAS.
 
 Probe callback = `CheckWitness` + 4 storage writes + `JsonDeserialize`. One oracle node; MainNet has several, so its response netfee is higher than 0.0007.
 

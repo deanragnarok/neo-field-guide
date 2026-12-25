@@ -29,7 +29,7 @@ neoxp create -o chain.neo-express -f
 neoxp run -i chain.neo-express -s 1
 ```
 - Leave `run` going in its own terminal. `-s 1` gives 1-second blocks.
-- **Hardforks:** the default chain enables every fork at height 0, **including Huyao** (Neo 3.11.3: cheaper calls, TemporaryStorage, `strLen` in code points), which MainNet activates only at block 15,990,000 (≈ 2026-12-24) (G9, G69). For MainNet behaviour before then, add `"settings": {"protocol.Hardforks.HF_Huyao": "100000000"}` to `chain.neo-express` before the first `run`. Forks after Huyao (`HF_Iara`) can't be set there: `neoxp run` refuses to start.
+- **Hardforks:** the default chain enables every fork at height 0, **including Huyao** (Neo 3.11.3: cheaper calls, TemporaryStorage, `strLen` in code points), the same as MainNet and TestNet, so no setting is needed (G9, G69). `"settings": {"protocol.Hardforks.HF_Huyao": "100000000"}` in `chain.neo-express` before the first `run` gives the rules before Huyao; remove it from an older project. Forks after Huyao (`HF_Iara`) can't be set there: `neoxp run` refuses to start.
 
 ## 5. Accounts, GAS and MainNet fees
 ```bash
@@ -84,7 +84,7 @@ neoxp contract run MyToken burn @bob 100000000 -a alice -i chain.neo-express
 `@name` resolves a wallet to its Hash160. Amounts are integers in the token's smallest unit (8 decimals here). The `""` is the `data` argument.
 
 ## 8. Expected results (test run, at MainNet fees)
-GAS per step, **Huyao on** = Neo-Express 3.11.3 default (2026-12-09). **Huyao off** = what MainNet charges until its Huyao height (≈ 2026-12-24); measured on Neo-Express 3.10.1 with devpack 3.11.3 (2026-12-02), which matches Neo 3.11.3 with Huyao off to the datoshi (G69). Reads and FAULTs are the test-run `gasconsumed`.
+GAS per step, **Huyao on** = Neo-Express 3.11.3 default (2026-12-09). **This is what MainNet charges:** a free test run there gave the same 0.00150281 for `mint` (2026-12-25). **Huyao off** = the prices before MainNet's fork of 2026-12-24, for comparing older figures; measured on Neo-Express 3.10.1 with devpack 3.11.3 (2026-12-02), which matches Neo 3.11.3 with Huyao off to the datoshi (G69). Reads and FAULTs are the test-run `gasconsumed`.
 
 | Step | Result | GAS, Huyao on | GAS, Huyao off |
 |---|---|---|---|
@@ -108,6 +108,6 @@ Treat these as ±5 % estimates and measure your own contract.
 | `GenerateDepsFile` IOException on build | Parallel build race | `dotnet build -m:1` (G29) |
 | Neo-Express crashes on start on macOS | No RocksDB | `brew install rocksdb` |
 | Gas figures look ~30× too high | Chain still has genesis policy | `policy sync MainNet` (G18) |
-| Code relying on Huyao works locally, fails on MainNet | Local chain has Huyao on at 0 (G9, G69); MainNet only from ≈ 2026-12-24 | Set the `HF_Huyao` height |
+| Calls cost about twice the table's figures, or TemporaryStorage calls FAULT | The chain file sets `HF_Huyao` high, or the project is on Neo-Express 3.10.1 (G9, G69) | Remove the setting; upgrade to 3.11.3 |
 | `policy set ExecutionFeeFactor 10000` → `requires a value between 1 and 100` | neoxp takes the old-style factor and multiplies by 10,000 (G65; 3.10.1 sent it, it FAULTed and the CLI exited 0) | Use `1` for MainNet's value, or `policy sync MainNet` |
 | Client fails decoding `totalSupply` | Contract built with devpack ≤ 3.10.2 returns a `ByteString` (G67) | Decode leniently; rebuild with 3.11.3 |

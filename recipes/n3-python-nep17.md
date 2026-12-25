@@ -41,7 +41,7 @@ Expected: `Ran 10 tests … OK`:
 Change `TOKEN_SYMBOL`, `TOKEN_DECIMALS` and `meta.name`. Keep storage prefixes (`b"o"`, `b"s"`, `b"b"`). Add tests for any new method, using `signing_accounts=[...]` for state-changing calls.
 
 ## 6. Deploy and call with neo-mamba (✅ run 2026-12-03 on a NeoGo v0.124.0 privnet)
-**Tested with:** neo-mamba 3.3.0, neo3-boa 1.5.0, Python 3.13.18, NeoGo v0.124.0 single-node privnet, 2026-12-03. `bash scripts/verify_python_mamba.sh` does all of this (temp venv, compile, privnet, funding, probe) plus the G82 and G83 checks. Huyao is on at block 0 there (G100), so gas is lower than MainNet before Huyao: deploy 1003185601, mint 6638810, G83 FAULT re-deploy 10.03223488 = sysfee 10.00100577 + netfee 0.03122911. Not run on Neo-Express (signing there needs a key out of the chain file) or TestNet.
+**Tested with:** neo-mamba 3.3.0, neo3-boa 1.5.0, Python 3.13.18, NeoGo v0.124.0 single-node privnet, 2026-12-03. `bash scripts/verify_python_mamba.sh` does all of this (temp venv, compile, privnet, funding, probe) plus the G82 and G83 checks. Huyao is on at block 0 there (G100), as on MainNet and TestNet: deploy 1003185601, mint 6638810, G83 FAULT re-deploy 10.03223488 = sysfee 10.00100577 + netfee 0.03122911. Not run on Neo-Express (signing there needs a key out of the chain file) or TestNet.
 
 1. Start the privnet and fund the deployer: `recipes/n3-go-contract-setup.md` §7, up to and including the GAS transfer (NeoGo's **public** test wallet `wallet1_solo.json`, password `one`).
 2. In the venv from §1:

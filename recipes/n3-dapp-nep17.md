@@ -36,7 +36,7 @@ neo-go contract invokefunction -r http://127.0.0.1:30333 --wallet-config wc.yml 
 
 **Measured (genesis policy, Huyao on):** deploy sysfee 10.03256817 + netfee 0.03603911 GAS; mint 0.06748426 + 0.00294911; the page's 1.5 DEMO transfer 0.06044666 + 0.00318911. Genesis policy executes ~30× dearer than MainNet (G18/G19).
 
-**On TestNet:** follow `recipes/n3-testnet-deploy.md` (a deploy costs ≈ 10.0024 GAS; mint ≈ 0.0038 GAS, transfer ≈ 0.0035 GAS at MainNet-equal policy before Huyao). The current build is live at `0xd0f396d094bd56733ac27591fed9ce48410e8a6d` (no `verify` method), which `web/config.testnet-demo.json` uses. Don't use the older `0xd6df456c…d446` for anything that holds funds: it keeps the template's `Verify() => IsOwner()`, so its owner can sign as the contract.
+**On TestNet:** follow `recipes/n3-testnet-deploy.md` (a deploy costs ≈ 10.0013 GAS: 10.0006 system + ≈ 0.0007 network fee; mint ≈ 0.0013 GAS, transfer ≈ 0.0012 GAS once the balances exist; the same on MainNet). The current build is live at `0xd0f396d094bd56733ac27591fed9ce48410e8a6d` (no `verify` method), which `web/config.testnet-demo.json` uses. Don't use the older `0xd6df456c…d446` for anything that holds funds: it keeps the template's `Verify() => IsOwner()`, so its owner can sign as the contract.
 
 ## 5. The page
 Put the chain's magic, the contract hash and the RPC nodes in `web/config.json` (for the privnet: `56753`, `0x9514…3ed6`, `http://127.0.0.1:30333`). `rpc` takes one URL or a list; on a public network give several: every read fails over on a refused connection, timeout, 5xx or non-JSON reply, mid-session too (G181). Then:

@@ -181,6 +181,13 @@ class T(unittest.TestCase):
         self.assertEqual(go("a,b"), ["Transfer"]); self.assertEqual(go("a,none,b"), ["Transfer"])
         self.assertIn("disagree", code(3, "a,fault")); self.assertIn("disagree", code(3, "a,less"))
         self.assertIn("1 of the 2", code(3, "a,none")); code(64, "a"); code(64, "a,a")   # one node twice isn't two
+        code(64, "http://n1:1,http://n1:1/")                             # nor is it with a trailing slash
+        nets.update({"https://m1.coz.io:443": node(paid), "https://m2.coz.io:443": node(paid), "https://rpc.nspcc.ru:1": node(paid), "empty": node(paid)})
+        full = nets["empty"]; nets["empty"] = lambda m, p: {"executions": []} if m == "getapplicationlog" else full(m, p)
+        code(64, "https://m1.coz.io:443,https://m2.coz.io:443")          # nor are two nodes of one operator
+        self.assertEqual(go("https://m1.coz.io:443,https://m2.coz.io:443,https://rpc.nspcc.ru:1"), ["Transfer"])
+        self.assertEqual([nc.operator(u) for u in ("http://127.0.0.1:1/", "http://127.0.0.1:2", "http://seed1.neo.org:10332")], ["127.0.0.1:1", "127.0.0.1:2", "neo.org"])
+        self.assertIn("no executions", code(3, "empty", 1))              # no verdict is "unknown", not "no event"
         code(1, "split", 1)                    # right amount to someone else + a small one to the shop is not the deposit
         self.assertEqual(go("mint", 1), ["Transfer"]); code(1, "mint", 1, sender=payer)
 

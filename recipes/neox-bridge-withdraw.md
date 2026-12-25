@@ -41,7 +41,7 @@ The printed `cast send` flags were checked on an Anvil T4 fork (`--unlocked --fr
 | `--max-fee 0.005` | `MaxFeeExceeded(5e15, 1e16)` |
 | `--to` = an N3 contract (GAS: `NepwUjd9GhqgNkrfXaxj9mmsFhFzGoFuWM`) | warning: GAS becomes a claimable on N3 (G43); the Neo X side doesn't revert |
 | bad address checksum | rejected before any RPC |
-| every run (T4 + `--n3-rpc` default) | `relay caught up (Neo X withdrawal nonce 571 = N3 571)` (2026-12-18), or `WARNING relay is N withdrawal(s) behind` when N3 lags |
+| every run (T4 + `--n3-rpc` default) | `relay nothing waiting (Neo X withdrawal nonce 576 = N3 576). This doesn't show that the relay is running: …`, or `WARNING relay is N withdrawal(s) behind` when N3 lags |
 
 Simulating without an account: `eth_call` with a **state override** that gives a dummy sender a balance. It must cover `value` **plus the node's gas cap × maxFeePerGas** (50,000,000 × 60 gwei = 3 GAS on T4), or the call fails with `insufficient funds` (G79). The CLI overrides `value + 100 GAS`.
 

@@ -168,6 +168,32 @@ class N3Contracts(unittest.TestCase):
         deploy = CS_HEAD + "public class T : SmartContract {\n public static void _deploy(object d, bool u) {\n  if (Runtime.Transaction.Sender == null) return;\n }\n}"
         self.assertNotIn("N3-SENDER-AUTH", rules(run(review_n3, {"T.cs": deploy})))
 
+    def test_strlen(self):
+        # G98: what strLen counts changed at Huyao
+        for name, src in {
+            "T.cs": CS_HEAD + "public class T : SmartContract {\n public static void SetName(string n) { ExecutionEngine.Assert(StdLib.StrLen(n) <= 20); }\n}",
+            "E.cs": CS_HEAD + "public class T : SmartContract {\n public static void SetName(ByteString n) { ExecutionEngine.Assert(n.TextElementCount() <= 20); }\n}",
+            "t.go": 'package t\nimport "github.com/nspcc-dev/neo-go/pkg/interop/native/std"\nfunc SetName(n string) {\n\tif std.StrLen(n) > 20 { panic("long") }\n}\n',
+            "t.py": "from boa3.sc.compiletime import public\n@public\ndef set_name(n: str):\n    assert StdLib.str_len(n) <= 20\n",
+            "l.py": "from boa3.sc.compiletime import public\n@public\ndef set_name(n: str):\n    assert len(n) <= 20\n",
+            "T.java": "import io.neow3j.devpack.contracts.StdLib;\npublic class T {\n  public static void setName(String n) { if (new StdLib().strLen(n) > 20) Helper.abort(); }\n}",
+        }.items():
+            self.assertIn("N3-STRLEN", rules(run(review_n3, {name: src})), name)
+        ok = CS_HEAD + "public class T : SmartContract {\n // StdLib.StrLen(n) isn't used\n public static void SetName(string n) { ExecutionEngine.Assert(n.Length <= 20); }\n}"
+        self.assertNotIn("N3-STRLEN", rules(run(review_n3, {"T.cs": ok})))
+        ok = "from boa3.sc.compiletime import public\n@public\ndef f(n: str, h: UInt160):\n    assert len(h) == 20\n    assert len(to_bytes(n)) <= 80\n"
+        self.assertNotIn("N3-STRLEN", rules(run(review_n3, {"t.py": ok})))
+
+    def test_temporary_storage(self):
+        for name, src in {
+            "T.cs": CS_HEAD + "public class T : SmartContract {\n public static void Put(ByteString k, ByteString v) { TemporaryStorage.Put(k, v, Runtime.Time + 60000); }\n}",
+            "t.go": 'package t\nimport "github.com/nspcc-dev/neo-go/pkg/interop/native/tempstorage"\nfunc Put(k, v []byte) {\n\ttempstorage.Put(k, v, 1)\n}\n',
+            "T.java": "import io.neow3j.devpack.contracts.TemporaryStorage;\npublic class T {\n  public static void put(ByteString k, ByteString v) { new TemporaryStorage().put(k, v, 1); }\n}",
+        }.items():
+            self.assertIn("N3-TEMP-STORAGE", rules(run(review_n3, {name: src})), name)
+        ok = CS_HEAD + "public class T : SmartContract {\n public static void Put(ByteString k, ByteString v) { ExecutionEngine.Assert(Runtime.CheckWitness(Owner)); Storage.Put(k, v); }\n}"
+        self.assertNotIn("N3-TEMP-STORAGE", rules(run(review_n3, {"T.cs": ok})))
+
     def test_deploy_mint(self):
         # G199: NeoGo's transfer log leaves out what a contract emits in its deploy block
         cases = {

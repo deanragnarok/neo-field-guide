@@ -53,7 +53,7 @@ N3_CONTRACTS = {
     "ExecutionManager":     {"mainnet": "0x1c8a07253c148555bb22cfd514ef7f8777b0dfea", "testnet": "0x1c8a07253c148555bb22cfd514ef7f8777b0dfea"},
     "Notary (native)":      {"mainnet": "0xc1e14f19c3e60d0b9244d06dd7ba9b113135ec3b", "testnet": "0xc1e14f19c3e60d0b9244d06dd7ba9b113135ec3b"},
     "Treasury (native)":    {"mainnet": "0x156326f25b1b5d839a4d326aeaa75383c9563ac1", "testnet": "0x156326f25b1b5d839a4d326aeaa75383c9563ac1"},
-    "TemporaryStorage (Huyao, expect absent)": {"mainnet": "0x93463501fc72d6a55ba38ead9c8b1ae91b15c2bb", "testnet": "0x93463501fc72d6a55ba38ead9c8b1ae91b15c2bb"},
+    "TemporaryStorage (native)": {"mainnet": "0x93463501fc72d6a55ba38ead9c8b1ae91b15c2bb", "testnet": "0x93463501fc72d6a55ba38ead9c8b1ae91b15c2bb"},
 }
 
 EXTRA_ENDPOINTS = {

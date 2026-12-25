@@ -63,7 +63,7 @@ def _deploy(data: Any, update: bool):
 - **Permissions:** boa **infers permissions for calls it can resolve** (e.g. it added `ContractManagement.getContract` automatically). Add the rest with `meta.add_permission(contract=…, methods=[…])`.
 - **Declared standards are enforced at compile time.** With `meta.supported_standards = ["NEP-17"]`, a missing method fails the build (`ERROR: 'NEP-17': Missing 'symbol' method definition 'safe public () -> str'`).
 - Authorisation is `runtime.check_witness(account)`. Caller is `runtime.calling_script_hash`. Native hashes are `GasToken.hash` and so on.
-- `len(some_str)` compiles to a `StdLib.strLen` call (UTF-8 aware), and the permission is added automatically.
+- `len(some_str)` compiles to a `StdLib.strLen` call (counts code points, not bytes; G98), and the permission is added automatically. For the byte length use `len(to_bytes(some_str))` with `from boa3.sc.utils import to_bytes` (run 2026-12-25, neo3-boa 1.5.0); `some_str.to_bytes()` doesn't compile.
 - The ABI gets a compiler-generated `_initialize` when there are module-level variables to initialise (same as C#, G27).
 - Native contract wrappers in `boa3.sc.contracts`: `ContractManagement`, `CryptoLib`, `GasToken`, `LedgerContract`, `NeoToken`, `OracleContract`, `PolicyContract`, `RoleManagement`, `StdLib`. **There's no `Notary` or `Treasury` wrapper in 1.5.0** (Echidna/Faun features). Call them with `call_contract(hash, method, args)` (G49).
 

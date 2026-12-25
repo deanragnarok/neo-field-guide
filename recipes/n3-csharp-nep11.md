@@ -35,7 +35,7 @@ Owner = alice, the deploy tx sender (G53). Without `--gas 0`, Neo-Express 3.11.3
 ## 5. Use it
 `neoxp contract run GalleryNft <method> <args> -a <account>`; add `--results` to test-run a write first, because without it `contract run` sends even a FAULTing call and exits 0 (G172). A tokenId is passed as `0x<64 hex chars>` in stored byte order (the hex of the base64 value the mint returns).
 
-Gas used at MainNet policy. **Huyao on** = Neo-Express 3.11.3 (2026-12-09); **Huyao off** = MainNet until ≈ 2026-12-24 (measured on Neo-Express 3.10.1, Neo 3.10, which matches 3.11.3 with Huyao off, G69).
+Gas used at MainNet policy. **Huyao on** = Neo-Express 3.11.3 (2026-12-09), the rules MainNet and TestNet run; **Huyao off** = the prices before MainNet's fork of 2026-12-24 (measured on Neo-Express 3.10.1, Neo 3.10, which matches 3.11.3 with Huyao off, G69).
 
 | Step | Signer | Expected | Huyao on | Huyao off |
 |---|---|---|---|---|

@@ -22,6 +22,10 @@ Exit code 1 if there is an unsilenced high or medium finding. Rules:
   N3-HASH-RANDOM      medium  a block or tx hash turned into a number ((BigInteger) or `%` on the same line as .Hash /
                               CurrentHash): known before the tx runs and abortable by a caller (G164, G159) (§3.2)
   N3-TIME             info    block time used: ms, set by the primary within limits (§3.1)
+  N3-STRLEN           low     StdLib.strLen (C# also ByteString.TextElementCount(), Python also len() of a str): counts code points since Huyao,
+                              text elements before on C# nodes, so a limit built on it changed at the fork (G98) (§4.3)
+  N3-TEMP-STORAGE     info    TemporaryStorage.put: the record vanishes at validTill with no event, so a missing one must
+                              mean "refuse", and nothing of value belongs in it (G89) (§4.2)
   N3-DEPLOY-MINT      info    tokens minted (a Transfer event) in _deploy: NeoGo nodes' getnep17/getnep11transfers
                               never list it, nor anything else the contract emits in its deploy block (G199) (§5.5)
   N3-PERMISSION-ANY   medium  manifest permission lets the contract call any method of any contract (§1.5)
@@ -345,6 +349,23 @@ def check_source(path, text: str, lang: str):
         yield Finding("N3-TIME", "info", p, line_of(src, mm.start()),
                       "block time (ms since epoch, set by the primary within limits): fine for deadlines of minutes, "
                       "not for seconds or entropy; tests must move it (G122, G128).")
+    strlens = [line_of(src, mm.start()) for mm in re.finditer(r"\.\s*(?:StrLen|strLen|str_len|TextElementCount)\s*\(", src)]
+    if lang == "py":     # boa compiles len() of a str to StdLib.strLen
+        for m in ms:
+            for name in re.findall(r"(\w+)\s*:\s*str\b", m.params):
+                strlens += [m.line + m.body[:x.start()].count("\n") for x in re.finditer(rf"\blen\(\s*{name}\s*\)", m.body)]
+    for ln in sorted(set(strlens)):
+        yield Finding("N3-STRLEN", "low", p, ln,
+                      "strLen counts code points since Huyao (MainNet 2026-12-24) and counted text elements before it on "
+                      "C# nodes, so strings with emoji or combining marks can now fail a limit they used to pass. To "
+                      "protect storage or fees, cap the byte length instead (up to 4 bytes per character, so raise the number; "
+                      "Python: len(to_bytes(x))), on new text only, never on stored text; for a visible-length limit, "
+                      "re-check it and use the same count in the page ([...s].length) (G98).")
+    for mm in re.finditer(r"\b(?:TemporaryStorage|tempstorage)\s*(?:\(\s*\))?\s*\.\s*[Pp]ut\s*\(", src):
+        yield Finding("N3-TEMP-STORAGE", "info", p, line_of(src, mm.start()),
+                      "the record vanishes at validTill with no event or callback, and any contract can read it. Check that a "
+                      "missing record means \"refuse\", and that it's no balance, escrow, owner, pause or lock; a used nonce "
+                      "must live at least as long as the signature it belongs to can be used (G89).")
     for mm in TRANSFER_CALL.finditer(src):
         ln = line_of(src, mm.start())
         line_txt = src.split("\n")[ln - 1]
