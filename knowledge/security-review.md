@@ -267,7 +267,7 @@ Severity used here:
   - C#: `UInt160.IsValid && NotZero`.
   - Go/Python/Java: a `Hash160` argument's length (20).
   - Lengths of strings and arrays capped; amounts > 0.
-  - A text limit built on `StdLib.strLen` (C# also `TextElementCount()`): it counts code points since Huyao, and counted text elements before it on C# nodes, so a contract deployed before the fork (MainNet: 2026-12-24) refuses some text it used to accept: emoji, separate accents, Hindi, Thai or Tamil (G98). Python's `len()` of a `str` is the same call. Cap the byte length to protect storage, with a number raised to match (up to 4 bytes per character). Rule `N3-STRLEN` (low).
+  - A text limit built on `StdLib.strLen` (C# also `TextElementCount()`): it counts code points since Huyao, and counted text elements before it on C# nodes, so a contract deployed before the fork (MainNet: 2026-12-24) refuses some text it used to accept: emoji, separate accents, Hindi, Thai or Tamil (G98). Python's `len()` of a `str` is the same call. Cap the byte length to protect storage, with a number raised to match (up to 4 bytes per character), but no more than 64 bytes minus the prefix where the text is part of a storage key. Rule `N3-STRLEN` (low).
   - A length check on text that is already stored, repeated at each update or transfer: records written under an older rule get stuck. Check new text only.
 - **Why:** malformed input reaches storage keys and loops (OWASP SC05; Red4Sec NBN-03).
 - **Test:** unit tests with a 19-byte hash, an empty string, a negative amount, and text at the limit made of emoji and combining accents.
@@ -335,7 +335,10 @@ Severity used here:
   - Lists read through RPC iterator sessions only (`traverseiterator`): most public nodes have sessions off and return the first 100 items, so holders, owned tokens or candidates past 100 silently disappear.
   - NFT or name metadata (`properties`, `tokenURI`, NNS records) shown with `innerHTML`, or its `image` loaded whatever its scheme: whoever mints or registers writes that text. Set text with `textContent` and load pictures only from `https:` (or `neofs:` through your own gateway choice).
   - A page that sends users to an explorer to see their NFTs: on N3 TestNet Dora shows none, and Blockscout's address page shows no NFT pictures (G196).
-  - **Token history taken from `getnep17transfers`/`getnep11transfers` on a NeoGo node** (COZ, NSPCC) for a contract that mints in `_deploy`, or whose deploy block holds other transfers: NeoGo never lists them (G199). On a C# node the history leaves out fee burns and GAS rewards, so it doesn't add up to the balance (G111).
+  - **Token history taken from `getnep17transfers`/`getnep11transfers` on a NeoGo node** (COZ, NSPCC) for a contract that mints in `_deploy`, or whose deploy block holds other transfers: NeoGo never lists them (G199). On a C# node the history leaves out fee burns and GAS rewards of blocks indexed before 3.11.6, so it doesn't add up to the balance (G111).
+  - **A history read with one call.** Past 1,000 rows it is cut without a word, and `startTime` 0 is "last 7 days" on C# nodes (G111). Someone can push a real payment out of the answer by sending the account many tiny transfers, and a reader that only splits the time range gets stuck when one block is full: read that block's transactions instead.
+  - **An outgoing transfer believed because the history lists it.** Any contract can emit `Transfer(you → attacker)` without your signature: a made-up expense in the books, or a look-alike address somebody copies for the next payment. Require the account among the transaction's signers and a token contract you know (G111).
+  - **Token symbols, names or memos written into a CSV or spreadsheet unchanged.** Whoever deploys a token picks its symbol and can send it to any account; a cell that starts with `=`, `+`, `-` or `@` runs as a formula when the file is opened. Put `'` in front, and show the contract hash (G185).
   - `getapplicationlog` called with the trigger filter `"All"` or `"System"`: C# nodes up to 3.11.3 return no executions, NeoGo refuses `"System"` (G200). A transaction waiter that reads an empty list as "not executed" sends again.
 - **Why:**
   - NeoGo's app log of a FAULTed tx still lists its notifications (G142).
@@ -350,6 +353,7 @@ Severity used here:
   - A deposit check refuses a transfer to another address, a wrong amount, and a small transfer to you next to a large one to someone else in the same transaction; nodes that disagree give "unknown" (`n3_contract.py check-event … --to --amount --confirm 2`, `scripts/tests/test_n3_contract.py`).
   - Pages and scripts list several RPC nodes and fail over mid-session (`templates/n3-dapp-nep17` `rpcCall`, `n3_contract.py`).
   - Rules `N3-DEPLOY-MINT` (info) and `APPLOG-TRIGGER` (low). For history, compare a deploy-block mint on a NeoGo and a C# node, or read the deploy block from app logs (`templates/indexer-transfers` reads app logs, not `getnep17transfers`).
+  - History exports: from the account's first day, the rows add up to `balanceOf` for every token; a token with the symbol `=1+1` ends up as text (`templates/n3-history-export`: `live_check.py`, `test_export.py`).
   - Iterator reads handle the inline `truncated` form and read the rest in the VM in windows (`templates/n3-rpc-iterator-client/iterate.py`).
   - An NFT list: tokens whose `image` is `javascript:`/`data:` text are listed without loading it, and one token whose `properties` FAULTs doesn't empty the list (`templates/n3-csharp-nep11/test/page-test.mjs`, `nft-test.mjs`).
   - After a send, "can't tell" stops the script (`check-event` exit 3) and never leads to a new payment. A retry re-sends the same signed transaction (`neo-go wallet sign` on the same `ctx.json`, G183).
