@@ -76,6 +76,8 @@ Rules:
                              deletes other sites' objects (G180, G178) (§8.1)
   NEOFS-OPEN-DELETE  medium  a project that uses `eacl-public-read-write` (0x0FBFBFFF) and never denies DELETE to
                              OTHERS: anyone can delete the objects (G108) (§8.1)
+  LOGIN-DOMAIN-FROM-REQUEST high  a wallet login (NEP-20 or SIWE) whose signed domain comes from the request's Host or
+                             X-Forwarded-Host header: a fake site can relay a login (G210) (§5.6)
   NEP17-BY-SYMBOL    medium  code that reads `getnep17balances` and picks a token by its symbol or name: NeoGo MainNet
                              nodes list fake tokens named "GAS" with 100,000,000 for every address; match `assethash`
                              (G185) (§5.5)
@@ -545,6 +547,38 @@ def check_iterator_session(path, rel: str, text: str):
                   "templates/n3-rpc-iterator-client/iterate.py, or read a bounded list with one invokescript.")
 
 
+# ---------- G210 ----------
+LOGIN_MARK = re.compile(r"ECDSA-P256|\bNEP-?20\b|\bSiweMessage\b|\bcreateSiweMessage\b|sign in with your Ethereum account", re.I)
+_HOST = (r"""(?:headers?(?:\(\s*\)\s*\)?)?\s*(?:\.\s*host\b|\[\s*["'](?:x-forwarded-)?host["']|\.\s*get\(\s*["'](?:x-forwarded-)?host["'])|"""
+         r"""\b(?:req|request|ctx|c)\s*\.\s*(?:get|header)\(\s*["'](?:x-forwarded-)?host["']|"""
+         r"""\b(?:req|request|r|ctx)\s*\.\s*(?:nextUrl\s*\.\s*)?(?:hostname|host)\b|"""
+         r"""new\s+URL\(\s*(?:req|request)\s*\.\s*url\b[^)]*\)\s*\.\s*(?:hostname|host)\b)""")
+HOST_DOMAIN = re.compile(r"""(?i)\bdomain\w*["']?\s*(?::=|=|:)\s*[^\n;]*?""" + _HOST)
+# one step through a variable: `const h = req.headers.host` or `const { host: h } = req.headers`, then `domain: h`
+HOST_VAR = re.compile(r"""(?i)(?:\b(?:const|let|var)\s+)?\b(\w+)\s*(?::=|=)\s*[^\n;=]*?""" + _HOST)
+HOST_DESTRUCTURED = re.compile(r"""(?i)\{[^}\n]*?(?:\bhost\b|["']x-forwarded-host["'])\s*(?::\s*(\w+))?[^}\n]*\}\s*=\s*(?:req|request)\s*\.\s*headers\b""")
+
+
+def check_login_domain(files_text: dict):
+    if not any(LOGIN_MARK.search(t) for p, (_, t) in files_text.items() if p.suffix != ".md"):
+        return
+    for p, (rel, t) in files_text.items():
+        if p.suffix not in (".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".py", ".cs", ".go", ".java") or NOT_SHIPPED.search(rel):
+            continue
+        lines = {line_of(t, m.start()) for m in HOST_DOMAIN.finditer(t)}
+        names = {m.group(1) for m in HOST_VAR.finditer(t)} | {m.group(1) or "host" for m in HOST_DESTRUCTURED.finditer(t)}
+        if "domain" in names:                      # `{ host: domain } = req.headers`, used as a shorthand later
+            lines |= {line_of(t, m.start()) for m in HOST_DESTRUCTURED.finditer(t) if m.group(1) == "domain"}
+        for name in names - {"domain"}:
+            use = re.compile(r"""\bdomain\w*["']?\s*(?::=|=|:)\s*[^\n;,}]*?(?<![\w.])""" + re.escape(name) + r"\b")
+            lines |= {line_of(t, m.start()) for m in use.finditer(t)}
+        for line in sorted(lines):
+            yield Finding("LOGIN-DOMAIN-FROM-REQUEST", "high", str(p), line,
+                          "the domain of a wallet login comes from the request, so the caller chooses it: a fake site can "
+                          "get its visitor's signature and use it here (G210). Take it from the server's configuration "
+                          "(templates/n3-login).")
+
+
 # ---------- G165 ----------
 JAVA_HASH_STR = re.compile(r"\b\w*(?:[Hh]ash|Hash160|Hash256)\w*(?:\([^()]*\))?\s*\.\s*toString\s*\(\s*\)\s*\.\s*equals(?:IgnoreCase)?\s*\("
                            r"|\.equals(?:IgnoreCase)?\s*\(\s*\w*(?:[Hh]ash)\w*(?:\([^()]*\))?\s*\.\s*toString\s*\(\s*\)\s*\)")
@@ -715,6 +749,7 @@ def check(paths):
         yield from check_shared_origin(files_text, root)
         yield from check_project_level(files_text, root)
         yield from check_agent_key_deploy(root)
+        yield from check_login_domain(files_text)
         for f in files:
             text = read(f)
             rel = str(f.relative_to(root)) if root.is_dir() else f.name

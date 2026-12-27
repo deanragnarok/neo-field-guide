@@ -1,0 +1,9 @@
+body { font: 16px/1.5 system-ui, sans-serif; max-width: 36rem; margin: 3rem auto; padding: 0 1rem; color: #1b1b1b; }
+h1 { font-size: 1.5rem; }
+[hidden] { display: none !important; }
+.row { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; margin-top: .75rem; }
+.muted { color: #666; font-size: 14px; } .mono { font-family: ui-monospace, monospace; font-size: 14px; word-break: break-all; }
+label { font-size: 14px; color: #444; } select, button, textarea { padding: .45rem .8rem; font: inherit; }
+textarea { display: block; width: 100%; box-sizing: border-box; margin-top: .25rem; }
+.warn { color: #8a5a00; }
+#status[data-state="ok"] { color: #1a7f37; } #status[data-state="error"] { color: #b42318; } #status[data-state="pending"] { color: #8a5a00; }

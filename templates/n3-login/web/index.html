@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in with Neo</title>
+<script src="/providers.js"></script>
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<h1>Sign in with Neo</h1>
+
+<section id="out" hidden>
+  <p>Use your Neo N3 wallet instead of a password. Your wallet asks you to approve a sign-in message for
+    <b id="domain"></b>. It isn't a transaction: nothing is sent to the blockchain and it costs nothing.</p>
+  <div class="row">
+    <label id="walletBox" hidden>Wallet <select id="wallet"></select></label>
+    <button id="signin">Sign in</button>
+  </div>
+</section>
+
+<section id="in" hidden>
+  <p>Signed in as <span id="address" class="mono"></span><br>
+    <span class="muted">until <span id="expires"></span>, or until you sign out</span></p>
+  <p id="changed" class="warn" hidden></p>
+  <form id="noteForm">
+    <label>Your private note (only this account can read it)
+      <textarea id="note" rows="3" maxlength="1000"></textarea></label>
+    <div class="row"><button id="save">Save note</button> <button id="signout" type="button">Sign out</button></div>
+  </form>
+</section>
+
+<p id="status" role="status" aria-live="polite"></p>
+</body>
+</html>

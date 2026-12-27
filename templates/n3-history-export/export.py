@@ -104,6 +104,17 @@ def any_node(urls, method, params=()):
     raise NodeDown("; ".join(errors))
 
 
+def is_contract(urls, account):
+    for url in urls:
+        try:
+            return bool(rpc(url, "getcontractstate", [account]))
+        except RpcError:
+            return False               # the node answered: no such contract
+        except NodeDown:
+            continue
+    raise NodeDown("no node could say whether the address is a contract")
+
+
 # --- addresses -------------------------------------------------------------------------------
 B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 
@@ -345,11 +356,15 @@ def collect(address, start, end, urls, magic):
               if t["sender"] == address or any(s["account"] == account for s in t["signers"])}
     place = {t["hash"]: n for b in full.values() for n, t in enumerate(b["tx"])}
     out.sort(key=lambda r: (r["block"], r["order"], place.get(r["tx"], 0), r["event"]))
+    contract = is_contract(urls, account)
     for r in out:
         r["time"], (r["symbol"], r["decimals"]) = full[r["block"]]["time"], info[r["token"]]
         r["direction"] = "self" if r["src"] == r["dst"] else "out" if r["src"] == me else "in"
-        r["signed"] = ("yes" if r["tx"] in signed else "no") if r["src"] == me else ""
-    odd = sum(r["signed"] == "no" for r in out)
+        r["signed"] = ("yes" if r["tx"] in signed else "no") if r["src"] == me and not contract else ""
+    if contract:                       # a contract pays from its own code, without being a signer
+        print("NOTE: this address is a contract, so 'signed' is empty: its real payments need no signature. Judge each "
+              "token other than NEO and GAS by its token_contract.", file=sys.stderr)
+    odd = sum(r["signed"] == "no" and r["token"] not in NATIVE for r in out)
     if odd:
         print(f"WARNING: {odd} outgoing rows are in transactions this account did not sign (signed = no). A token "
               "contract can write such an event about anyone: don't book them, don't copy their addresses.", file=sys.stderr)

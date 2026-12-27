@@ -75,7 +75,7 @@ class Tests(unittest.TestCase):
         self.assertEqual(crowded, {50})
         self.assertEqual({r["timestamp"] for r in rows}, {20, 50})
 
-    def world(self, programs, end=100, flood=0, signers=()):
+    def world(self, programs, end=100, flood=0, signers=(), contract=False):
         """collect() against made-up nodes. Block 5 has one listed transaction, 0xa, sent by somebody else."""
         me = x.to_address(ME)
         txs = [{"hash": "0xa", "sender": x.to_address(OTHER), "signers": [{"account": s} for s in signers]}]
@@ -97,6 +97,8 @@ class Tests(unittest.TestCase):
                 if params[0] == "0xb":
                     return log([], "OnPersist")
                 return log([event(ME, OTHER, 1) if params[0] == "0xa" else event(OTHER, ME, 1)], txid=params[0])
+            if method == "getcontractstate" and contract:
+                return {"hash": params[0]}
             raise x.RpcError(method)
         with mock.patch.object(x, "rpc", rpc), mock.patch("sys.stderr"):
             return x.collect(me, 1, end, list(programs), 1)
@@ -116,6 +118,9 @@ class Tests(unittest.TestCase):
     def test_a_payment_the_account_did_not_sign_is_marked(self):
         self.assertEqual([r["signed"] for r in self.world(self.BOTH)[0]], ["no"])
         self.assertEqual([r["signed"] for r in self.world(self.BOTH, signers=["0x" + ME[::-1].hex()])[0]], ["yes"])
+
+    def test_a_contracts_own_payment_is_not_called_unsigned(self):
+        self.assertEqual([r["signed"] for r in self.world(self.BOTH, contract=True)[0]], [""])
 
     def test_transaction_rows(self):
         rows = x.tx_rows(log([

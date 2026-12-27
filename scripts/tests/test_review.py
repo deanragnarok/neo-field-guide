@@ -641,6 +641,25 @@ class Pages(unittest.TestCase):
                               "String hex = hash.toUnprefixedString();\n"}
         self.assertEqual(run(review_web, good), [])
 
+    def test_login_domain_from_request_g210(self):
+        mark = 'const allowed = ["ECDSA-P256"];\n'
+        for line in ('const domain = req.headers.host;', 'const c = { domain: req.headers["x-forwarded-host"], nonce };',
+                     'const domain = (req.get("host") ?? "").split(":")[0];', 'const domain = req.hostname;'):
+            self.assertEqual(run(review_web, {"server.js": mark + line + "\n"}), [("LOGIN-DOMAIN-FROM-REQUEST", "high", "server.js", 2)], line)
+        for line in ('const domain = new URL(req.url).hostname;', 'const c = { domain: req.nextUrl.hostname };',
+                     'const domain = (await headers()).get("host");', 'const { host: domain } = req.headers;'):
+            self.assertEqual(run(review_web, {"server.js": mark + line + "\n"}), [("LOGIN-DOMAIN-FROM-REQUEST", "high", "server.js", 2)], line)
+        for first in ('const host = req.headers.host;', 'const { host } = req.headers;', 'const host = (await headers()).get("host");'):
+            code = mark + first + "\nconst c = { domain: host, nonce };\n"
+            self.assertEqual(run(review_web, {"server.js": code}), [("LOGIN-DOMAIN-FROM-REQUEST", "high", "server.js", 3)], first)
+        logged = mark + "const host = req.headers.host;\nlog(host);\nconst domain = config.host;\n"
+        self.assertEqual(run(review_web, {"server.js": logged}), [])
+        siwe = {"app.py": 'msg = SiweMessage(raw)\nmsg.verify(sig, domain=request.host)\n'}
+        self.assertEqual(rules(run(review_web, siwe)), ["LOGIN-DOMAIN-FROM-REQUEST"])
+        for good in (mark + "const domain = new URL(process.env.ORIGIN).hostname;\n", mark + "const domain = location.hostname;\n",
+                     "const domain = req.headers.host;\n"):    # the last has no login in the project
+            self.assertEqual(run(review_web, {"server.js": good}), [], good)
+
     def test_nep17_by_symbol_g185(self):
         bad = {"web/bal.js": 'const r = await rpc("getnep17balances", [addr]);\n'
                              'const gas = r.balance.find((b) => b.symbol === "GAS");\n'}

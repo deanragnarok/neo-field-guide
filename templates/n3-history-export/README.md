@@ -29,7 +29,7 @@ python3 export.py N... --from 2026-07-01 --to 2026-12-31 --tz Australia/Sydney -
 | `reward` | GAS paid by a block itself (committee members, consensus nodes); has no `tx` |
 | `mint`, `burn` | Tokens created for, or destroyed from, this account in a transaction |
 
-`signed` is filled for outgoing rows: `yes` if this account signed the transaction. **`no` means a contract wrote "you paid X" without you:** don't book it, and never copy an address from it.
+`signed` is filled for outgoing rows: `yes` if this account signed the transaction. **`no` means a contract wrote "you paid X" without you:** don't book it, and never copy an address from it. (NEO and GAS rows are always real.) **If the address is a contract** (a treasury, vault or game), the column stays empty: a contract pays from its own code without signing, so its real payments would all say `no`. Judge its other tokens by `token_contract`.
 
 One row per event: `tx` + `event` is unique within a type. Two equal transfers in one transaction are two rows.
 

@@ -337,7 +337,7 @@ Severity used here:
   - A page that sends users to an explorer to see their NFTs: on N3 TestNet Dora shows none, and Blockscout's address page shows no NFT pictures (G196).
   - **Token history taken from `getnep17transfers`/`getnep11transfers` on a NeoGo node** (COZ, NSPCC) for a contract that mints in `_deploy`, or whose deploy block holds other transfers: NeoGo never lists them (G199). On a C# node the history leaves out fee burns and GAS rewards of blocks indexed before 3.11.6, so it doesn't add up to the balance (G111).
   - **A history read with one call.** Past 1,000 rows it is cut without a word, and `startTime` 0 is "last 7 days" on C# nodes (G111). Someone can push a real payment out of the answer by sending the account many tiny transfers, and a reader that only splits the time range gets stuck when one block is full: read that block's transactions instead.
-  - **An outgoing transfer believed because the history lists it.** Any contract can emit `Transfer(you → attacker)` without your signature: a made-up expense in the books, or a look-alike address somebody copies for the next payment. Require the account among the transaction's signers and a token contract you know (G111).
+  - **An outgoing transfer believed because the history lists it.** Any contract can emit `Transfer(you → attacker)` without your signature: a made-up expense in the books, or a look-alike address somebody copies for the next payment. Require a token contract you know and, for an ordinary account, the account among the transaction's signers. A contract (treasury, game) pays without signing, so go by the token contract there (G111).
   - **Token symbols, names or memos written into a CSV or spreadsheet unchanged.** Whoever deploys a token picks its symbol and can send it to any account; a cell that starts with `=`, `+`, `-` or `@` runs as a formula when the file is opened. Put `'` in front, and show the contract hash (G185).
   - `getapplicationlog` called with the trigger filter `"All"` or `"System"`: C# nodes up to 3.11.3 return no executions, NeoGo refuses `"System"` (G200). A transaction waiter that reads an empty list as "not executed" sends again.
 - **Why:**
@@ -365,8 +365,14 @@ Severity used here:
   - A server that verifies a NEP-20 `authenticate()` answer from the fields the client sends back instead of the challenge it stored: `action`, `domain` and `networks` must come from the server's own record, looked up by nonce.
   - A nonce that can be used twice, has no expiry, or is compared as a JS number (it's a uint64; compare as decimal strings).
   - A byte layout other than the one in G123 (JSON instead of bytes, `0x` display-order script hash, `action`/`domain` left out), or a check that accepts any signature from the right public key without checking the address it maps to.
+  - The signed `domain` taken from the request (`Host`, `X-Forwarded-Host`) instead of the server's configuration: a fake site can then pass a real login on (G210, rule `LOGIN-DOMAIN-FROM-REQUEST`; the rule knows the usual forms only, so read where the domain comes from even when it finds nothing).
+  - A challenge that any browser may answer, when the session is a cookie: an attacker can sign a victim in to the attacker's account (G210). Bind it to the browser, and refuse POSTs with another `Origin`.
+  - A session cookie without `HttpOnly`, `Secure` and `SameSite`, a token that isn't replaced at sign-in or deleted on the server at sign-out, or data looked up by an address the page sends instead of the session's.
+  - A login that is enough to move value or change who controls an account. Some wallets only show the domain (OneGate for QR codes and links) or let the user pass a warning (MetaMask), so a fake site can still get a valid answer: such actions need a fresh wallet approval (G210).
+  - Used nonces forgotten on a restart or not shared between server processes; new sessions refused when the store is full (one key can fill it).
+  - A login used as proof of what the account holds now. It proves who signed at that moment: read balances and NFTs from the chain each time they matter.
 - **Why:** a loose check either rejects real wallets or accepts a signature made for another site or another login (G123). The domain binding is what stops another site from replaying a user's login, and on a shared gateway origin even that doesn't help (G177).
-- **Test:** NeoLine's published test vector passes (`scripts/probes/nep20/nep20_verify.py` reproduces it); the same answer is refused a second time, after 5 minutes, with another `domain` or `networks` in the stored challenge, and with the nonce changed by one.
+- **Test:** NeoLine's published test vector passes (`scripts/probes/nep20/nep20_verify.py` reproduces it); the same answer is refused a second time, after 5 minutes, with another `domain` or `networks` in the stored challenge, and with the nonce changed by one. An answer to a challenge given to another browser is refused, and so is a signature for `fake.example` sent with `Host: fake.example`. `templates/n3-login/test/login.test.mjs` has all of these.
 ---
 
 ## 6. Neo X clients and pages
@@ -640,6 +646,7 @@ The three Neo X templates pass the automated checks and have only owner powers t
 | SEND-FORCE-UNTESTED, MAMBA-INVOKE-UNTESTED / NEOXP-RUN-UNCHECKED | medium / low | `review_sends.py` (a send that skips or ignores a FAULTing test run: G112, G146, G83, G172) | §0 step 5 |
 | RESEND-ON-UNKNOWN / CHECK-EVENT-NO-BACKUPS | medium / low | `review_sends.py` (a new send after check-event didn't confirm; check-event with one node only, G181; `CHECK-EVENT-TRUST-NODE`, medium: the node's state isn't checked against the state validators', G207, G209) | §5.5 |
 | UNKNOWN-AS-FAILED / RPC-SINGLE-NODE | medium / low | `review_web.py` (a page or game that calls a missing app log or receipt "failed"; a config with one RPC URL, G181) | §5.5 |
+| LOGIN-DOMAIN-FROM-REQUEST | high | `review_web.py` (a NEP-20 or SIWE login whose signed domain comes from the request's `Host`, G210) | §5.6 |
 | NEP17-BY-SYMBOL | medium | `review_web.py` (`getnep17balances` results matched by symbol or name, G185) | §5.5 |
 | ITERATOR-SESSION-ONLY | low | `review_web.py` (`traverseiterator` with no inline/`truncated` handling or in-VM read, G186) | §5.5 |
 | FEE-NO-STANDIN / FEE-HARDCODED | low | `review_web.py` (`calculatenetworkfee` without the stand-in signer; a fixed fee shown to the user, G182) | §5.4 |
