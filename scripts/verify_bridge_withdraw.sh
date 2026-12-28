@@ -16,6 +16,7 @@
 # Usage: bash scripts/verify_bridge_withdraw.sh      (~1 min after npm downloads)
 #        NEOX_ACCOUNT=t4-account bash scripts/verify_bridge_withdraw.sh   (+ step 6, waits up to 15 min for the relay)
 set -uo pipefail
+. "$(cd "$(dirname "$0")" && pwd)/node_guard.sh"   # stop_pids; warns about forgotten nodes
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/neox-bridge-withdraw.XXXXXX")"
 T4=https://testnet.rpc.banelabs.org/
@@ -29,7 +30,7 @@ GAS_N3=0xd2a4cff31913016155e38e474a2c06d08be276cf    # N3 GAS contract: a contra
 FAILED=0
 pass() { printf "  ✅ %s\n" "$1"; }
 fail() { printf "  ❌ %s\n" "$1"; FAILED=1; }
-cleanup() { [ -n "${ANVIL_PID:-}" ] && kill "$ANVIL_PID" 2>/dev/null; }
+cleanup() { stop_pids "${ANVIL_PID:-}"; }
 trap cleanup EXIT
 NB_SIG='nativeBridge()(bool,(uint256,bytes32),(uint256,bytes32),(uint256,uint256,uint256,uint256,uint256))'
 
@@ -72,7 +73,7 @@ echo "== 4b. No contract at the bridge address (plain Anvil chain, nothing deplo
 anvil --port "$PORT" --hardfork osaka >"$WORK/anvil-empty.log" 2>&1 & EMPTY_PID=$!
 for i in $(seq 1 30); do cast chain-id --rpc-url "http://127.0.0.1:$PORT" >/dev/null 2>&1 && break; sleep 1; done
 OUT="$(W --to NUqaB3PxoYYpJ6nnMyph6dmMVCJQBYiKoJ --amount 1 --rpc "http://127.0.0.1:$PORT" --n3-rpc http://127.0.0.1:9 --from $DEV --send)"
-kill $EMPTY_PID 2>/dev/null; wait $EMPTY_PID 2>/dev/null
+stop_pids $EMPTY_PID
 grep -q "no contract at 0x1212000000000000000000000000000000000004" <<<"$OUT" && ! grep -q "^sent" <<<"$OUT" \
   && pass "no code at the bridge address → refused before anything is sent (getCode)" || { fail "getCode guard"; tail -3 <<<"$OUT"; }
 

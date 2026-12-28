@@ -6,6 +6,7 @@
 # Needs: the two neo-cli builds made by scripts/verify_neo311.sh (NEO311_CACHE, run that first), .NET, neo-go, python3.
 # Ports: PORT (default 21342, RPC of the producer), +1 its P2P, +2 / +3 the follower.   Usage: bash scripts/verify_fork_laggard.sh
 set -uo pipefail
+. "$(cd "$(dirname "$0")" && pwd)/node_guard.sh"   # stop_pids; warns about forgotten nodes
 WORK="${OUT_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/laggard.XXXXXX")}"; mkdir -p "$WORK"
 CACHE="${NEO311_CACHE:-${TMPDIR:-/tmp}/neo311-cache}"; FORK="${FORK:-25}"; PORT="${PORT:-21342}"
 export PATH="$PATH:$HOME/go/bin" DOTNET_ROLL_FORWARD=Major DOTNET_CLI_TELEMETRY_OPTOUT=1
@@ -15,7 +16,7 @@ PUB=02b3622bf4017bdfe317c58aed5f4c753f206b7db896046fa7d774bbc4bf7f8dc2
 GASH=0xd2a4cff31913016155e38e474a2c06d08be276cf; STDLIB=0xacce6fd80d44e1796aa0c2c625e9e4e0ce39efc0
 FAILED=0; PIDS=()
 pass() { printf "  ✅ %s\n" "$1"; }; fail() { printf "  ❌ %s\n" "$1"; FAILED=1; }
-cleanup() { for p in ${PIDS[@]+"${PIDS[@]}"}; do kill -9 "$p" 2>/dev/null; done; wait 2>/dev/null; }   # neo-cli --background ignores SIGTERM
+cleanup() { stop_pids ${PIDS[@]+"${PIDS[@]}"}; }   # neo-cli --background ignores SIGTERM
 trap cleanup EXIT
 rpc() { curl -s -m 5 "$1" -H 'content-type: application/json' -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"$2\",\"params\":$3}"; }
 js() { python3 -c 'import json,sys

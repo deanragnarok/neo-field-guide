@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # End-to-end N3 check on a throwaway Neo-Express chain (no real funds, nothing public):
-#   install neoxp (local tool) -> scaffold + build C# NEP-17 ($NEO_VERSION, default 3.11.3) -> create chain -> run node
+#   install neoxp (local tool) -> scaffold + build C# NEP-17 ($NEO_VERSION, default 3.11.6) -> create chain -> run node
 #   -> policy sync MainNet -> deploy -> mint -> transfer -> unauthorised transfer returns false
 #   -> burn the whole supply and read totalSupply's raw stack type (G67) -> stop
 # Everything lives in a temp folder. Takes ~3-6 min first time.
 # Usage: bash scripts/verify_n3_e2e.sh
 set -uo pipefail
-NEO_VERSION="${NEO_VERSION:-3.11.3}"
+. "$(cd "$(dirname "$0")" && pwd)/node_guard.sh"   # stop_pids; warns about forgotten nodes
+NEO_VERSION="${NEO_VERSION:-3.11.6}"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/neo-n3-e2e.XXXXXX")"
 CHAIN="$WORK/chain.neo-express"
 FAILED=0
@@ -18,7 +19,6 @@ cd "$WORK" || exit 1
 echo "== 1. Prerequisites"
 command -v dotnet >/dev/null || { echo "  ❌ dotnet not found"; exit 1; }
 echo "  .NET SDK $(dotnet --version)"
-if ! dotnet --list-runtimes | grep -q "Microsoft.NETCore.App 10\."; then export DOTNET_ROLL_FORWARD=Major; echo "  ⚠️  no .NET 10 runtime → DOTNET_ROLL_FORWARD=Major (G24)"; fi
 if [ "$(uname)" = Darwin ]; then
   if command -v brew >/dev/null && brew list rocksdb >/dev/null 2>&1; then pass "rocksdb (brew) present"
   else echo "  ⚠️  Neo-Express on macOS needs RocksDB: run 'brew install rocksdb' then re-run this script."; exit 1; fi
@@ -42,7 +42,7 @@ echo "== 4. Chain"
 step "neoxp create" "$WORK/c1.log" "${NEOXP[@]}" create -o "$CHAIN" -f
 "${NEOXP[@]}" run -i "$CHAIN" -s 1 >"$WORK/node.log" 2>&1 &
 NODE_PID=$!
-trap '"${NEOXP[@]}" stop -i "$CHAIN" >/dev/null 2>&1; kill $NODE_PID 2>/dev/null' EXIT
+trap '"${NEOXP[@]}" stop -i "$CHAIN" >/dev/null 2>&1; stop_pids $NODE_PID' EXIT
 RPC_PORT="$(python3 -c "import json;print(json.load(open('$CHAIN'))['consensus-nodes'][0]['rpc-port'])")"
 for i in $(seq 1 60); do
   if curl -s -m 2 -X POST "http://127.0.0.1:$RPC_PORT" -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"getblockcount","params":[]}' | grep -q result; then break; fi; sleep 1
@@ -128,7 +128,7 @@ r=json.load(sys.stdin)["result"]; s=r["stack"][0]; v=s.get("value")
 n=int(v) if s["type"]=="Integer" else int.from_bytes(base64.b64decode(v),"little",signed=True) if s["type"]=="ByteString" else None
 print(r["state"], s["type"], n)'
 }
-echo "    totalSupply before burn: $(raw_call totalSupply)  ← Integer with devpack 3.11.3; ByteString with ≤ 3.10.2 (G67)"
+echo "    totalSupply before burn: $(raw_call totalSupply)  ← Integer with devpack ≥ 3.11.3; ByteString with ≤ 3.10.2 (G67)"
 ALICE_BAL="$(run_r balanceOf @alice | tr -d '\n' | grep -Eo 'Result Stack:[[:space:]]*[0-9]+' | grep -Eo '[0-9]+$')"
 echo "    balanceOf(alice): $ALICE_BAL"
 checked "owner burns bob's 1.0" "$WORK/k1.log" "${NEOXP[@]}" contract run E2EToken burn @bob 100000000 -a alice -i "$CHAIN"
@@ -142,7 +142,6 @@ case "$AFTER" in
 esac
 
 echo
-[ "${DOTNET_ROLL_FORWARD:-}" = Major ] && echo "NOTE: ran with DOTNET_ROLL_FORWARD=Major"
 if [ "$FAILED" = 0 ]; then echo "RESULT: ALL STEPS RAN (check the printed stack values above)"; else echo "RESULT: SOME STEPS FAILED"; fi
 echo "Work folder: $WORK  (safe to delete)"
 echo "Paste this whole output back to Claude."

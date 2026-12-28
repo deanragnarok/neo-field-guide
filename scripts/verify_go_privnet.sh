@@ -16,6 +16,7 @@
 #   (override with RPC_PORT, P2P_PORT, PROM_PORT when another node holds them).
 # Usage: bash scripts/verify_go_privnet.sh [plain mpt exp mptexp oracle]   (default: all five)
 set -uo pipefail
+. "$(cd "$(dirname "$0")" && pwd)/node_guard.sh"   # stop_pids; warns about forgotten nodes
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/neo-go-privnet.XXXXXX")"
 export PATH="$PATH:$HOME/go/bin"
@@ -30,7 +31,7 @@ pass() { printf "  ✅ %s\n" "$1"; }
 fail() { printf "  ❌ %s\n" "$1"; FAILED=1; }
 to() { perl -e 'alarm shift; exec @ARGV' "$@"; }   # macOS has no `timeout`
 rpc() { curl -s -m 5 -X POST "$R" -H 'content-type: application/json' -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"$1\",\"params\":$2}"; }
-stop_node() { [ -n "$NODE_PID" ] && kill "$NODE_PID" 2>/dev/null; wait "$NODE_PID" 2>/dev/null; NODE_PID=""; }
+stop_node() { stop_pids "$NODE_PID"; NODE_PID=""; }
 trap stop_node EXIT
 vmstate() { grep -Eo 'VMState:[[:space:]]+[A-Z]+' "$1" | awk '{print $2}'; }
 cd "$WORK" || exit 1

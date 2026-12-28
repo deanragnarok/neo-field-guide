@@ -1,7 +1,7 @@
 # Neo N3 Token Standards: NEP-17, NEP-11, NEP-24, NEP-26/27
 
 **Sources:** `neo-project/proposals` master (2026-05-21): `nep-17`, `nep-11`, `nep-24`, `nep-26`, `nep-27`. `neo-devpack-dotnet` v3.10.2 source: `Nep17Token.cs`, `Nep11Token.cs`, `RoyaltyNep11Token.cs`, `TokenContract.cs`, templates. `neo-project/neo` v3.10.2: `ApplicationEngine.Runtime.cs`, `ApplicationEngine.Storage.cs`.
-**Checked:** 2026-11-18. **Build-verified:** NEP-17: `templates/n3-dapp-nep17` (contract + `Nep17Tests<T>`); NEP-11: `templates/n3-csharp-nep11` and `recipes/n3-csharp-nep11.md` (devpack 3.11.3, run on Neo-Express).
+**Checked:** 2026-11-18. **Build-verified:** NEP-17: `templates/n3-dapp-nep17` (contract + `Nep17Tests<T>`); NEP-11: `templates/n3-csharp-nep11` and `recipes/n3-csharp-nep11.md` (devpack 3.11.6, run on Neo-Express).
 **Gotchas for this area:** the core list in [`../gotchas.md`](../gotchas.md), then [`gotchas/tokens.md`](../gotchas/tokens.md).
 **Neo X tokens** are plain ERC-20/721/1155: see [`neox-core.md`](neox-core.md), `templates/neox-foundry-erc20` and `templates/neox-foundry-erc721`.
 

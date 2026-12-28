@@ -1,25 +1,25 @@
 #!/usr/bin/env bash
 # Oracle "build me X" practice task: templates/n3-csharp-oracle-pricefeed on Neo-Express.
-#   build (devpack 3.11.3) -> unit tests -> throwaway chain -> oracle enable -> deploy (G58 fallback)
+#   build (devpack 3.11.6) -> unit tests -> throwaway chain -> oracle enable -> deploy (G58 fallback)
 #   -> parsePrice cases -> owner-only request, one pending request at a time
 #   -> responses: "12.345" string, 12.34 number, 12 integer, -1, filter with no match
 #   -> retry after RetryAfterBlocks, late answer to the old request ignored (StaleResponse)
 #   -> StdLib.jsonDeserialize("[12.34]") FAULTs (G77)
 # Neo-Express never fetches the URL: each answer comes from a local JSON file (`neoxp oracle response`).
-# No keys are read or printed. Needs .NET SDK (DOTNET_ROLL_FORWARD=Major without a .NET 10 runtime, G24), python3, curl.
+# No keys are read or printed. Needs .NET 11 SDK (G24), python3, curl.
 # Usage: bash scripts/verify_oracle_pricefeed.sh   (~2 min after NuGet)
 set -uo pipefail
+. "$(cd "$(dirname "$0")" && pwd)/node_guard.sh"   # stop_pids; warns about forgotten nodes
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/neoxp-pricefeed.XXXXXX")"
 cd "$WORK" || exit 1
-URL='https://api.binance.com/api/v3/ticker/price?symbol=NEOUSDT'
+URL='https://data-api.binance.vision/api/v3/ticker/price?symbol=NEOUSDT'
 NEOXP=(dotnet tool run neoxp --)
 FAILED=0
 pass() { printf "  ✅ %s\n" "$1"; }
 fail() { printf "  ❌ %s\n" "$1"; FAILED=1; }
 echo "== 0. Tools + build"
 command -v dotnet >/dev/null || { echo "  ❌ dotnet not found"; exit 1; }
-if ! dotnet --list-runtimes | grep -q "Microsoft.NETCore.App 10\."; then export DOTNET_ROLL_FORWARD=Major; echo "  ⚠️  no .NET 10 runtime → DOTNET_ROLL_FORWARD=Major (G24)"; fi
 dotnet new tool-manifest >/dev/null 2>&1; dotnet tool install Neo.Express >"$WORK/tool.log" 2>&1 || { fail "install Neo.Express"; tail -5 "$WORK/tool.log"; exit 1; }
 echo "    $(dotnet tool list | grep -i neo.express | awk '{print "Neo.Express", $2}')"
 cp -R "$REPO/templates/n3-csharp-oracle-pricefeed" "$WORK/proj"
@@ -31,7 +31,7 @@ CHAIN="$WORK/chain.neo-express"
 "${NEOXP[@]}" create -o "$CHAIN" -f >/dev/null 2>&1 || { echo create failed; exit 1; }
 "${NEOXP[@]}" run -i "$CHAIN" -s 1 >"$WORK/node.log" 2>&1 &
 NODE_PID=$!
-trap '"${NEOXP[@]}" stop -i "$CHAIN" >/dev/null 2>&1; kill $NODE_PID 2>/dev/null' EXIT
+trap '"${NEOXP[@]}" stop -i "$CHAIN" >/dev/null 2>&1; stop_pids $NODE_PID' EXIT
 RPC="http://127.0.0.1:$(python3 -c "import json;print(json.load(open('$CHAIN'))['consensus-nodes'][0]['rpc-port'])")"
 rpc() { curl -s -m 5 -X POST "$RPC" -H 'content-type: application/json' -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"$1\",\"params\":$2}"; }
 for i in $(seq 1 60); do rpc getblockcount '[]' | grep -q result && break; sleep 1; done

@@ -14,6 +14,7 @@
 # Network: the oracle node fetches api.github.com, httpbin.org and example.com (a few GETs per chain).
 # Usage: bash scripts/verify_oracle_csharp.sh [v310 v311-on]   (default: both)
 set -uo pipefail
+. "$(cd "$(dirname "$0")" && pwd)/node_guard.sh"   # stop_pids; warns about forgotten nodes
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/oraclecs.XXXXXX")"
 CACHE="${NEO311_CACHE:-${TMPDIR:-/tmp}/neo311-cache}"
@@ -32,12 +33,7 @@ FAILED=0; NODE_PID=""
 pass() { printf "  ✅ %s\n" "$1"; }
 fail() { printf "  ❌ %s\n" "$1"; FAILED=1; }
 rpc() { curl -s -m 5 -X POST "$R" -H 'content-type: application/json' -d "{\"jsonrpc\":\"2.0\",\"id\":$RANDOM,\"method\":\"$1\",\"params\":$2}"; }
-stop_node() {  # neo-cli --background ignores SIGTERM (G86)
-  [ -z "$NODE_PID" ] && return
-  kill "$NODE_PID" 2>/dev/null
-  for _ in 1 2 3 4 5; do kill -0 "$NODE_PID" 2>/dev/null || break; sleep 1; done
-  kill -9 "$NODE_PID" 2>/dev/null; wait "$NODE_PID" 2>/dev/null; NODE_PID=""
-}
+stop_node() { stop_pids "$NODE_PID"; NODE_PID=""; }   # neo-cli --background ignores SIGTERM (G86)
 trap stop_node EXIT
 vmstate() { grep -Eo 'VMState:[[:space:]]+[A-Z]+' "$1" | awk '{print $2}'; }
 txof() { grep -Eo '^Sent invocation transaction [0-9a-f]{64}|^Transaction: [0-9a-f]{64}|[0-9a-f]{64}$' "$1" | grep -Eo '[0-9a-f]{64}' | head -1; }

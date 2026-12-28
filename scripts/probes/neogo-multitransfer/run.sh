@@ -11,6 +11,7 @@
 # No keys are created, read or printed. Needs neo-go + its module source in GOMODCACHE, python3, free ports.
 # Usage: bash scripts/probes/neogo-multitransfer/run.sh
 set -uo pipefail
+. "$(cd "$(dirname "$0")" && pwd)/../../node_guard.sh"   # stop_pids; warns about forgotten nodes
 export PATH="$PATH:$HOME/go/bin"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/neo-go-mt.XXXXXX")"
 RPC_PORT=${RPC_PORT:-30333}; P2P_PORT=${P2P_PORT:-20333}; PROM_PORT=${PROM_PORT:-20901}
@@ -21,9 +22,9 @@ FAILED=0; NODE_PID=""
 pass() { printf "  ✅ %s\n" "$1"; }
 fail() { printf "  ❌ %s\n" "$1"; FAILED=1; }
 rpc() { curl -s -m 5 -X POST "$R" -H 'content-type: application/json' -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"$1\",\"params\":$2}"; }
-trap '[ -n "$NODE_PID" ] && kill $NODE_PID 2>/dev/null' EXIT
+trap 'stop_pids "$NODE_PID"' EXIT
 vmstate() { grep -Eo 'VMState:[[:space:]]+[A-Z]+' "$1" | awk '{print $2}'; }
-MOD="$(go env GOMODCACHE)/github.com/nspcc-dev/neo-go@${NEOGO_MOD:-v0.124.0}"
+MOD="$(go env GOMODCACHE)/github.com/nspcc-dev/neo-go@${NEOGO_MOD:-v0.125.0}"
 [ -f "$MOD/config/protocol.privnet.docker.single.yml" ] || { echo "neo-go module source not found at $MOD"; exit 1; }
 echo "neo-go: $(go version -m "$(command -v neo-go)" | awk '$1=="mod"&&$2~/neo-go$/{print $3}')"
 cp "$MOD/.docker/wallets/wallet1_solo.json" "$MOD/.docker/wallets/wallet1.json" "$WORK/" && chmod u+w "$WORK"/*.json

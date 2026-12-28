@@ -184,6 +184,41 @@ class N3Contracts(unittest.TestCase):
         ok = "from boa3.sc.compiletime import public\n@public\ndef f(n: str, h: UInt160):\n    assert len(h) == 20\n    assert len(to_bytes(n)) <= 80\n"
         self.assertNotIn("N3-STRLEN", rules(run(review_n3, {"t.py": ok})))
 
+    def test_oracle_host(self):
+        # G212: a host that refuses the oracle nodes
+        t = CS_HEAD + 'public class T : SmartContract {\n const string Url = "https://%s/api/v3/ticker/price?symbol=NEOUSDT";\n public static void Ask() { ExecutionEngine.Assert(Runtime.CheckWitness(Owner)); Oracle.Request(Url, "$.price", "cb", null, 100000000); }\n}'
+        self.assertIn("N3-ORACLE-HOST", rules(run(review_n3, {"T.cs": t % "api.binance.com"})))
+        self.assertNotIn("N3-ORACLE-HOST", rules(run(review_n3, {"T.cs": t % "data-api.binance.vision"})))
+        self.assertNotIn("N3-ORACLE-HOST", rules(run(review_n3, {"T.cs": CS_HEAD + "// oracle: not https://api.binance.com\npublic class T : SmartContract { }"})))
+
+    def test_sig_check(self):
+        # G211: signatures checked in the contract are malleable (high s accepted)
+        for name, src in {
+            "T.cs": CS_HEAD + "public class T : SmartContract {\n public static void Redeem(ByteString h, ByteString sig) { var k = CryptoLib.RecoverSecp256K1(h, sig); ExecutionEngine.Assert(k != null); }\n}",
+            "V.cs": CS_HEAD + "public class T : SmartContract {\n public static void Redeem(ByteString m, ECPoint k, ByteString sig) { ExecutionEngine.Assert(CryptoLib.VerifyWithECDsa(m, k, sig, NamedCurveHash.secp256r1SHA256)); }\n}",
+            "t.go": 'package t\nimport "github.com/nspcc-dev/neo-go/pkg/interop/native/crypto"\nfunc Redeem(h, sig []byte) {\n\tif crypto.RecoverSecp256K1(h, sig) == nil { panic("bad") }\n}\n',
+            "T.java": "import io.neow3j.devpack.contracts.CryptoLib;\npublic class T {\n  public static void redeem(ByteString h, ByteString s) { if (new CryptoLib().recoverSecp256K1(h, s) == null) Helper.abort(); }\n}",
+        }.items():
+            self.assertIn("N3-SIG-CHECK", rules(run(review_n3, {name: src})), name)
+        ok = CS_HEAD + "public class T : SmartContract {\n public static void Redeem(UInt160 a) { ExecutionEngine.Assert(Runtime.CheckWitness(a)); }\n}"
+        self.assertNotIn("N3-SIG-CHECK", rules(run(review_n3, {"T.cs": ok})))
+        decl = CS_HEAD + "public static class CryptoLib {\n public static extern ByteString? RecoverSecp256K1(ByteString messageHash, ByteString signature);\n}"
+        self.assertNotIn("N3-SIG-CHECK", rules(run(review_n3, {"C.cs": decl})))
+
+    def test_devpack_old(self):
+        # G213: nccs before 3.11.6 compiles some C# to wrong results without an error
+        tool = '{"version": 1, "isRoot": true, "tools": {"neo.compiler.csharp": {"version": "%s", "commands": ["nccs"]}}}'
+        ref = '<Project Sdk="Microsoft.NET.Sdk">\n<ItemGroup>\n<PackageReference Include="Neo.SmartContract.Framework" Version="%s" />\n</ItemGroup>\n</Project>'
+        nested = '<Project>\n<PackageReference Include="Neo.SmartContract.Framework">\n<Version>%s</Version>\n</PackageReference>\n</Project>'
+        central = '<Project>\n<PackageVersion Include="Neo.SmartContract.Framework" Version="%s" />\n</Project>'
+        for name, src in {".config/dotnet-tools.json": tool, "T.csproj": ref, "N.csproj": nested, "Directory.Packages.props": central}.items():
+            for old in ("3.11.3", "3.9.1"):
+                self.assertEqual([("N3-DEVPACK-OLD", "medium")], [f[:2] for f in run(review_n3, {name: src % old})], (name, old))
+            for ok in ("3.11.6", "3.12.0", "4.0.0"):
+                self.assertEqual([], run(review_n3, {name: src % ok}), (name, ok))
+        other = '<Project>\n<PackageReference Include="Neo.Network.RPC.RpcClient" Version="3.11.3" />\n</Project>'
+        self.assertEqual([], run(review_n3, {"Client.csproj": other}))   # an off-chain client compiles no contract
+
     def test_temporary_storage(self):
         for name, src in {
             "T.cs": CS_HEAD + "public class T : SmartContract {\n public static void Put(ByteString k, ByteString v) { TemporaryStorage.Put(k, v, Runtime.Time + 60000); }\n}",

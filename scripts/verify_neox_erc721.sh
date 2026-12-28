@@ -12,6 +12,7 @@
 # Usage: bash scripts/verify_neox_erc721.sh
 #        NEOX_ACCOUNT=t4-account bash scripts/verify_neox_erc721.sh   (adds step 5, spends ~0.15 T4 GAS)
 set -uo pipefail
+. "$(cd "$(dirname "$0")" && pwd)/node_guard.sh"   # stop_pids; warns about forgotten nodes
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/neox721-verify.XXXXXX")"
 T4=https://neoxt4seed1.ngd.network
@@ -41,7 +42,7 @@ grep -E "\[(PASS|FAIL)|Suite result" "$WORK/test.log" | sed 's/^/    /'
 
 echo "== 2. Anvil fork of T4: deploy + viem client"
 anvil --port "$PORT" --fork-url "$T4" --hardfork osaka >"$WORK/anvil.log" 2>&1 &
-APID=$!; trap 'kill $APID 2>/dev/null' EXIT
+APID=$!; trap 'stop_pids $APID' EXIT
 for _ in $(seq 1 60); do cast chain-id --rpc-url "$RPC" >/dev/null 2>&1 && break; sleep 1; done
 echo "    fork chain-id $(cast chain-id --rpc-url "$RPC") at block $(cast block-number --rpc-url "$RPC")"
 if forge script script/Deploy.s.sol --rpc-url "$RPC" --unlocked --sender $DEV --broadcast \
@@ -72,7 +73,7 @@ if [ -n "$NFT" ]; then
     pass "owner withdraw: recipient +$(python3 -c "print(($B1-$B0)/1e18)") GAS (gasUsed $(grep -E '^gasUsed' "$WORK/w2.log" | awk '{print $2}'))"
   else fail "owner withdraw"; tail -5 "$WORK/w2.log"; fi
 fi
-kill $APID 2>/dev/null; trap - EXIT
+stop_pids $APID; trap - EXIT
 
 echo "== 4. viem Multicall3 on live Neo X (read-only, G75)"
 cat > client/mc.ts <<'TS'

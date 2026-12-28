@@ -6,7 +6,7 @@ Every gotcha by number, with its file. The always-read core is [`../gotchas.md`]
 |---|---|---|---|
 | [G1](../gotchas.md#g1) | Tooling | core (`gotchas.md`) | Tutorials point to the Neo Blockchain Toolkit VS Code pack and `neo-debugger`. |
 | [G2](n3-nodes-rpc.md#g2) | Node | `n3-nodes-rpc.md` | `neo-modules` repo frozen at v3.7.5. |
-| [G3](csharp.md#g3) | C# | `csharp.md` | Old guides say .NET 6/7/8. |
+| [G3](csharp.md#g3) | C# | `csharp.md` | Old guides say .NET 6/7/8 or 10; devpack 3.11.6 needs the .NET 11 SDK. |
 | [G4](java.md#g4) | Java | `java.md` | `AxLabs/neow3j` links are dead. |
 | [G5](../gotchas.md#g5) | Docs | core (`gotchas.md`) | docs.neo.org repo unchanged since Nov 2024; `docs.neo.org/v2/` is Neo Legacy (NEP-5, old VM). |
 | [G6](../gotchas.md#g6) | Neo X | core (`gotchas.md`) | The Neo X docs give three different EVM versions (Shanghai, Prague, up to Osaka); compile for `osaka` or lower. |
@@ -27,8 +27,8 @@ Every gotcha by number, with its file. The always-read core is [`../gotchas.md`]
 | [G21](csharp.md#g21) | C# | `csharp.md` | Static fields look like state but reset on every invocation. |
 | [G22](csharp.md#g22) | C# | `csharp.md` | Lambdas created in a `foreach` see the last iteration's value (captured locals are shared fields). |
 | [G23](n3-nodes-rpc.md#g23) | Neo-Express | `n3-nodes-rpc.md` | `neoxp contract run --witness-scope` only accepts `None`, `CalledByEntry`, `Global`. |
-| [G24](../gotchas.md#g24) | C# | core (`gotchas.md`) | nccs 3.11.3 needs .NET 10 (or `DOTNET_ROLL_FORWARD=Major`), Neo-Express 3.11.3 needs the .NET 11 SDK (on .NET 10 the install fails with a misleading `DotnetToolSettings.xml` error; the release binary needs no .NET). |
-| [G25](csharp.md#g25) | C# | `csharp.md` | Scaffolded projects pin 3.10.0 packages and tool even with template 3.10.1 installed (`--force`). |
+| [G24](../gotchas.md#g24) | C# | core (`gotchas.md`) | The C# tools need the .NET 11 SDK: devpack 3.11.6 and Neo-Express 3.11.3 are `net11.0` only. Bumping only the versions of a `net10.0` project fails with NU1202; projects on 3.11.3 or earlier need .NET 10 or `DOTNET_ROLL_FORWARD=Major`. |
+| [G25](csharp.md#g25) | C# | `csharp.md` | Every `Neo.*` package and `nccs` in one version; projects made with template 3.10.1/3.10.2 are mismatched (`--force` replaces an old installed template). |
 | [G26](csharp.md#g26) | C# | `csharp.md` | NEP-17 template build warns `CS8632` (nullable annotation outside a nullable context) because its csproj doesn't enable nullable but the code uses `object?`. |
 | [G27](csharp.md#g27) | C# | `csharp.md` | The manifest ABI contains an `_initialize` method you never wrote. |
 | [G28](csharp.md#g28) | C# | `csharp.md` | The `neocontract` solution template outputs `bin/sc/Contract.nef` / `Contract.manifest.json` / `Contract.artifacts.cs` / `Contract.nefdbgnfo`, named after … |
@@ -64,7 +64,7 @@ Every gotcha by number, with its file. The always-read core is [`../gotchas.md`]
 | [G58](../gotchas.md#g58) | Neo-Express | core (`gotchas.md`) | `neoxp contract deploy` 3.11.3 burns ~1.1 GAS extra system fee (`--gas` defaults to 1; use `--gas 0`); 3.10.1 reports success while the deploy FAULTs. NeoGo `contract deploy` against a Neo-Express RPC refuses (test run `Insufficient GAS.`) unless `--force`. |
 | [G59](neox.md#g59) | Foundry | `neox.md` | `forge create` takes `--gas-price`, not `--with-gas-price` (that flag is `forge script` only). |
 | [G60](neox.md#g60) | Neo X local testing | `neox.md` | Anvil doesn't model Neo X's fee policy. |
-| [G61](csharp.md#g61) | C# testing | `csharp.md` | C# template 3.10.2 as shipped: unit tests fail to load the MSTest assembly (fixed in 3.11.3). |
+| [G61](csharp.md#g61) | C# testing | `csharp.md` | In a project made with template 3.10.2 the unit tests fail to load the MSTest assembly: bump everything to 3.11.6 and `net11.0`. |
 | [G62](go.md#g62) | Go | `go.md` | A `Hash160` read back from storage with `.(interop.Hash160)` (or `[]byte`) is returned as a Buffer stack item, not a ByteString: the assertion compiles to … |
 | [G63](java.md#g63) | Java | `java.md` | The official neow3j examples' `build.gradle` fails on Gradle 9 (`sourceCompatibility`). |
 | [G64](java.md#g64) | Java | `java.md` | `./gradlew neow3jCompile -PclassName=com.example.X` doesn't set the class to compile (`property 'className' doesn't have a configured value`). |
@@ -82,7 +82,7 @@ Every gotcha by number, with its file. The always-read core is [`../gotchas.md`]
 | [G76](neox.md#g76) | Foundry deps | `neox.md` | A copied Foundry project doesn't restore its dependencies from `foundry.lock`. |
 | [G77](oracles.md#g77) | Oracle / StdLib | `oracles.md` | `StdLib.JsonDeserialize` FAULTs on a JSON number with a fraction (`Decimal value is not allowed`). |
 | [G78](java.md#g78) | Java | `java.md` | neow3j 3.25.0 removed `StorageContext`. |
-| [G79](neox.md#g79) | Neo X / eth_call | `neox.md` | `eth_call` of a payable call with fee fields fails with `insufficient funds` even when `value` is covered. |
+| [G79](neox.md#g79) | Neo X / eth_call | `neox.md` | `eth_call` of a payable call with fee fields fails with `insufficient funds` even when `value` is covered: simulate without fee fields. |
 | [G80](java.md#g80) | Java SDK / NeoGo nodes | `java.md` | neow3j's stock fee estimate fails through NeoGo nodes (incl. `*.neo.coz.io`) for hash-only signers; up to 3.25.1 for every signer (fixed for `Account` signers in 3.25.2). |
 | [G81](java.md#g81) | Java SDK / wallets | `java.md` | neow3j `Wallet.fromNEP6Wallet` throws when the NEP-6 wallet has no default account. |
 | [G82](python.md#g82) | Python SDK / wallets | `python.md` | neo-mamba 3.3.0 can't load a NeoGo NEP-6 wallet, and the schema error prints the encrypted keys. |
@@ -106,7 +106,7 @@ Every gotcha by number, with its file. The always-read core is [`../gotchas.md`]
 | [G102](dapp-wallets.md#g102) | dApp / NeoLine | `dapp-wallets.md` | NeoLine's NEP-21 `getBalance(asset, account)` returns a string of raw integer units, not a decimal amount: 100 GAS came back as `"10000000000"` (8 decimals). |
 | [G103](neox.md#g103) | Foundry | `neox.md` | After a refused `forge script --broadcast`, the next broadcast of the same script fails at once (use `--start-fresh`). |
 | [G104](neox.md#g104) | Foundry | `neox.md` | Foundry 1.10.1 wraps some `cast … --json` output in an envelope, others not. |
-| [G105](csharp.md#g105) | C# testing | `csharp.md` | `Nep17Tests<T>` (Neo.SmartContract.Testing 3.11.3) fails out of the box for a token that starts with no supply, and its event assert is cumulative. |
+| [G105](csharp.md#g105) | C# testing | `csharp.md` | `Nep17Tests<T>` (Neo.SmartContract.Testing 3.11.6) fails out of the box for a token that starts with no supply, and its event assert is cumulative. |
 | [G106](dapp-wallets.md#g106) | dApp / NeoGo RPC | `dapp-wallets.md` | A browser page can't call your own NeoGo node's RPC by default (no CORS). |
 | [G107](bridge.md#g107) | Bridge / local devnet | `bridge.md` | `AxLabs/neox-bridge-devnet` deploys both chains and all bridge contracts but has no relayer, so nothing ever crosses, and it needs four fixes on a Mac with … |
 | [G108](neofs.md#g108) | NeoFS | `neofs.md` | A bearer token can't authorise uploads to an `eacl-public-read` container. |
@@ -159,8 +159,8 @@ Every gotcha by number, with its file. The always-read core is [`../gotchas.md`]
 | [G155](meshline.md#g155) | Meshline | `meshline.md` | Meshline is MainNet-only (registry `0x5979…8b70`, no TestNet registry, no open-source relay); keep a separate MainNet context; messaging sends no transactions. |
 | [G156](csharp.md#g156) | C# testing | `csharp.md` | Neo 3.11: `IIterator.Value(IReferenceCounter)` → `Value(out int)`; tests on the `Neo` package fail with CS1620. |
 | [G157](meshline.md#g157) | Meshline / browser | `meshline.md` | The public Meshline relay sends no CORS headers: a page can't call it; forward relay HTTP through your own origin (allow-listed hosts). |
-| [G158](csharp.md#g158) | C# / security analysis | `csharp.md` | `nccs --security-analysis` flags read-only natives (CryptoLib, Ledger) as reentrancy and misses an owner `Verify`; 3.11.3 tells correctly guarded callbacks to add CheckWitness (wrong, G74), fixed on `master-n3` (#2452, #2460 for oracle callbacks with other names, unreleased); read it as a second opinion. |
-| [G159](csharp.md#g159) | C# / devpack security docs | `csharp.md` | The devpack 3.11.3 security docs have unsafe examples (static pause flag, `Sha256(value + nonce)`, tx-constant "secure" random; seconds added to millisecond `Runtime.Time`, still on `master-n3`), fixed on `master-n3` (#2453–#2457, #2461; unreleased); the token templates' owner `Verify` (by design) is dangerous in contracts holding others' funds. |
+| [G158](csharp.md#g158) | C# / security analysis | `csharp.md` | `nccs --security-analysis` flags read-only natives (CryptoLib, Ledger) as reentrancy and is silent about an owner `Verify`, a witness the caller names and a payment callback with the wrong check: read it as a second opinion. Before 3.11.6 it tells correctly guarded callbacks to add CheckWitness (wrong, G74). |
+| [G159](csharp.md#g159) | C# / devpack security docs | `csharp.md` | Code copied from the devpack security docs of 3.11.3 or earlier can be unsafe (static pause flag, `Sha256(value + nonce)`, tx-constant "secure" random, seconds added to millisecond `Runtime.Time`); the 3.11.6 docs are right. The token templates' owner `Verify` (by design) is dangerous in contracts holding others' funds. |
 | [G160](n3-nodes-rpc.md#g160) | N3 RPC / NEP-11 | `n3-nodes-rpc.md` | NeoGo `getnep11balances` lists NFTs the contract says don't exist (`lastupdatedblock: 0`); read ownership from the contract (`balanceOf`/`ownerOf`/`tokensOf`). |
 | [G161](neox.md#g161) | Neo X / Nethereum | `neox.md` | Nethereum's SimpleFeeSuggestion gives a 2 gwei tip on Neo X (minimum 20, G7); set `MaxPriorityFeePerGas`/`MaxFeePerGas` yourself. |
 | [G162](game-engines.md#g162) | Godot / .NET | `game-engines.md` | Godot C# can't export to the web (use GDScript + JavaScriptBridge); Godot 4.7 makes net8.0 projects but Neo 3.11 is net10.0-only: net10.0 + RollForward. |
@@ -212,3 +212,6 @@ Every gotcha by number, with its file. The always-read core is [`../gotchas.md`]
 | [G208](neox.md#g208) | Neo X / gas estimation | `neox.md` | `eth_estimateGas` runs in the latest block's context (same `block.timestamp`/number): time-dependent writes come back short (2,800 gas for an SSTORE priced as unchanged); send with a margin sized for the dearest branch, or estimate with a block override (4th param; viem's `estimateGas` has none). |
 | [G209](n3-hardforks.md#g209) | N3 hardforks / Huyao fees / node versions | `n3-hardforks.md` | After Huyao, Neo 3.11.6 and NeoGo 0.125.0 (neo-vm #607) charge 5–6 datoshi less per caught `THROW` than Neo 3.11.3 and NeoGo 0.124.0: a system fee estimated on a newer node FAULTs "Insufficient GAS." on the old pricing, `GasLeft` and `gasconsumed` differ. Run 3.11.6 / 0.125.0 before the fork height; add ≥ 10 datoshi per catchable throw or take the higher estimate of one node from each group; `verify_throw_price.sh`. |
 | [G210](dapp-wallets.md#g210) | Wallet login / security | `dapp-wallets.md` | A NEP-20 or SIWE login with a perfect signature check is still open if the signed domain comes from the `Host` header (a fake site can relay a login) any browser may answer a challenge (login CSRF), or the wallet only shows the domain (OneGate QR codes, MetaMask warning): domain from config, challenge bound to the browser, used nonces remembered, no value moved on a login alone; `templates/n3-login`. |
+| [G211](n3-protocol.md#g211) | N3 contracts / signatures (CryptoLib) | `n3-protocol.md` | `recoverSecp256K1` and `verifyWithECDsa` accept a high `s`, so anyone can turn a valid signature into a second valid one: never store the signature as "used" (store a signed nonce, with the network magic and contract hash in the signed data). `recoverSecp256K1` takes a 32-byte hash, recovers secp256k1 keys only (not N3 wallets) and returns a compressed key, not an address; `verifyWithECDsa` hashes the message itself and FAULTs on a bad length since Gorgon. From source. |
+| [G212](oracles.md#g212) | Oracle / choosing a data source | `oracles.md` | A URL that works for you can fail for the live oracle nodes with a bare `Error` (255): `api.binance.com` does on TestNet, `data-api.binance.vision` works. Make one real request on the target network first |
+| [G213](csharp.md#g213) | C# compiler | `csharp.md` | nccs before 3.11.6 compiles some correct C# to wrong results without a warning (property arguments swapped, checked lambdas that wrap, `byte.ToByteArray()` above 127) and can leave a `[NoReentrant]` lock set for good when a throw is caught. Rebuild with 3.11.6; a deployed contract's compiler is in `getcontractstate` → `nef.compiler`. |

@@ -1,8 +1,8 @@
 # Recipe: oracle price feed with pending state and retries (C#, Neo-Express)
 
-**Status:** ✅ Tested end to end, 2026-12-09 (`verify_oracle_pricefeed.sh`: 25 unit tests, then the chain checks).
-**Tested on:** macOS arm64 · .NET SDK 11.0.100 (nccs with `DOTNET_ROLL_FORWARD=Major`, G24) · devpack + nccs **3.11.3** · Neo.Express **3.11.3** (node `/Neo:3.11.3/`, Huyao on).
-**Web page ✅ 2026-12-09**: `bash scripts/verify_oracle_page.sh` (fee preview, RPC failover and the unknown outcome included), NeoGo v0.124.0 privnet with its oracle fetching from the test's HTTPS server, headless Chromium (Playwright 1.65.2) + mock NEP-21 wallet (neon-dappkit 1.0.0), .NET SDK 11.0.100, devpack 3.11.3, Node 24.22.3.
+**Status:** ✅ Tested end to end, 2026-12-29 (`verify_oracle_pricefeed.sh`: 25 unit tests, then the chain checks).
+**Tested on:** macOS arm64 · .NET SDK 11.0.100 · devpack + nccs **3.11.6** · Neo.Express **3.11.3** (node `/Neo:3.11.3/`, Huyao on).
+**Web page ✅ 2026-12-29**: `bash scripts/verify_oracle_page.sh` (fee preview, RPC failover and the unknown outcome included), NeoGo v0.125.0 privnet with its oracle fetching from the test's HTTPS server, headless Chromium (Playwright 1.65.2) + mock NEP-21 wallet (neon-dappkit 1.0.0), .NET SDK 11.0.100, devpack 3.11.6, Node 24.22.3.
 **Automated check:** `bash scripts/verify_oracle_pricefeed.sh` (~2 min after NuGet; no internet needed for the oracle).
 **Template:** `templates/n3-csharp-oracle-pricefeed/`. Chain + `oracle enable` + `oracle response` mechanics: `recipes/n3-oracle-neoexpress.md` §2–§4 (same commands; contract name `PriceFeed`, method `requestPrice` with no arguments).
 
@@ -50,6 +50,20 @@ dotnet neoxp contract run 0xfffdc93764dbaddd97c48f252a53ea4643faa3fd deploy "fil
 | `onOracleResponse` called by a user | FAULT `only oracle` |
 | A variant that parses with `JsonDeserialize(result)[0]` | `{"price":12.34}` → callback FAULT `Decimal value is not allowed`, answer lost, pending stuck (G77) |
 
+## On TestNet
+**Run 2026-12-28** (neo-go 0.125.0, devpack 3.11.3; NSPCC NeoGo 0.125.0 and a Neo 3.11.6 node; four oracle nodes): contract `0x216d2a3d85e2f493609517805654baac5c098322`.
+
+| Step | Cost (GAS) | Result |
+|---|---|---|
+| Free dry run of deploy + `requestPrice` (`scripts/probes/n3-testnet/dryrun_deploy.py`) | 0 | HALT, same figures as below on both nodes |
+| `neo-go contract deploy` | 10.00061184 + 0.00074991 | `0x96ec17a4…94a3` |
+| `requestPrice` | 1.10228749 + 0.00006351 (0.1 oracle price + 1 `gasForResponse`) | answer 3.0–3.4 s later, in the next block |
+| Answer from `data-api.binance.vision` | paid from `gasForResponse` | `["1.38500000"]` → `PriceUpdated(3, 138500000, …)`, `0x8c43d7e3…9e50` |
+| Answer from `api.binance.com` (two requests) | the same | `RequestFailed(n, 255)`: this host fails for the live oracle nodes (G212) |
+| `update` to another URL | 0.03457243 | HALT |
+
+Commands: `recipes/n3-testnet-deploy.md` §4–§5 with this contract; the request is `neo-go contract invokefunction … <hash> requestPrice -- <owner>:CalledByEntry`. The unused part of `gasForResponse` isn't refunded (G72): the callback used 0.0027 of the 1 GAS, so 0.1 GAS (the minimum) would do at today's fees. The contract keeps 1 GAS so that a fee rise doesn't lose answers; lower it if you request often.
+
 ## Web page (`web/`)
 What it does and why: template README "Web page". Measured on the NeoGo privnet (2026-12-09):
 
@@ -72,6 +86,7 @@ What it does and why: template README "Web page". Measured on the NeoGo privnet 
 To test your own oracle contract the same way: copy `scripts/verify_oracle_page.sh` §1 and §3 (self-signed cert with `subjectAltName=IP:127.0.0.1`, `Oracle.Enabled: true` + `AllowPrivateHost: true`, `designateAsRole(8, [node key])` signed by the committee multisig).
 
 ## Not verified
-- ~~What a real C# OracleService node sends when the filter matches nothing~~: **`[]` with code Success**, confirmed 2026-11-30 on neo-cli 3.10.2 and 3.11.3 with the real plugin (`scripts/verify_oracle_csharp.sh`, G55); this contract records it as 256. Neo-Express refuses to answer instead. Not re-run with this contract itself.
+- This contract on a C# node when the filter matches nothing. The node sends **`[]` with code Success** (neo-cli 3.11.6 with the real plugin, `scripts/verify_oracle_csharp.sh`, 2026-12-28, G55), which this contract records as 256; Neo-Express refuses to answer instead.
 - Multi-node oracle response netfee (MainNet), see G72.
-- The page with a real wallet (NeoLine/OneGate) and the real Binance URL on TestNet: only the mock wallet and a local HTTPS server were used (each TestNet request costs ~1.6 GAS).
+- The page with a real wallet (NeoLine/OneGate): only the mock wallet and a local HTTPS server were used.
+- MainNet's oracle nodes with this URL: make one request there before you rely on it (G212).

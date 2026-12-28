@@ -1,10 +1,10 @@
 # Recipe: a Godot game with N3 and Neo X (wallet login, owned items, paid actions)
 
-**Status:** ✅ Verified 2026-12-09 (macOS arm64), unattended.
+**Status:** ✅ Verified (macOS arm64), unattended: the local part 2026-12-28, the live part 2026-12-09.
 - **Local:** `scripts/verify_godot_game.sh` passes, web build included. That covers RPC failover, the fee preview and the "outcome unknown" case.
 - **Live:** `scripts/verify_godot_game_live.sh t4` and `… n3` pass.
 
-Tools: Godot 4.7.2 (.NET build for desktop, standard build + Web export templates for the browser), .NET SDK 11.0.100 / runtime 11.0.0, Neo.Network.RPC.RpcClient 3.11.3, Nethereum.Web3 7.1.0, devpack/nccs 3.11.3, Foundry 1.10.1 (solc 0.8.38, OpenZeppelin 5.7.0), neo-go 0.124.0, Node 24 + Playwright 1.65.2 + neon-dappkit 1.0.0.
+Tools: Godot 4.7.2 (.NET build for desktop, standard build + Web export templates for the browser), .NET SDK 11.0.100 / runtime 11.0.0, Neo.Network.RPC.RpcClient 3.11.3, Nethereum.Web3 7.1.0, devpack/nccs 3.11.6, Foundry 1.11.0 (solc 0.8.38, OpenZeppelin 5.7.0; the live run used 1.10.1), neo-go 0.125.0 (live run 0.124.0), Node 24 + Playwright 1.65.2 + neon-dappkit 1.0.0.
 
 **Costs:**
 - **Local:** nothing.
@@ -22,7 +22,7 @@ Tools: Godot 4.7.2 (.NET build for desktop, standard build + Web export template
   D="$HOME/Library/Application Support/Godot/export_templates/4.7.2.stable"; mkdir -p "$D"
   unzip -o -j Godot_v4.7.2-stable_export_templates.tpz "templates/web*" "templates/version.txt" -d "$D"
   ```
-- **The rest:** .NET SDK 10 or newer, neo-go, Foundry, Node 22 or newer.
+- **The rest:** the .NET 11 SDK (the C# contract needs it, G24), neo-go, Foundry, Node 22 or newer.
 
 ## 2. The .NET project (G162)
 Godot 4.7 creates net8.0 projects, but Neo 3.11's client is net10.0 only. In the game's `.csproj` (`Sdk="Godot.NET.Sdk/4.7.2"`):
@@ -91,7 +91,7 @@ GODOT=/path/Godot_mono.app/Contents/MacOS/Godot GODOT_STD=/path/Godot.app/Conten
 - **POKIS on TestNet:** `getnep11balances` listed tokens the contract doesn't have (G160).
 - **Nethereum fees:** the default suggestion was tip 2 gwei on T4, which Neo X refuses (G161). Set the fees yourself.
 - **Web login refused:** GDScript JSON turned `network` into `894710606.0`, and the server refused the login (G163).
-- **`calc-hash -i`:** fails in neo-go 0.124.0; use `--in` (G112).
+- **`calc-hash -i`:** fails in neo-go; use `--in` (G112).
 - **`neo-go wallet nep17 transfer --token 0x<hash>`:** failed with `NEP-17 token was not found` for a token the wallet holds. Use `contract invokefunction <hash without 0x> transfer … nil -- <acct>:CalledByEntry` (as `recipes/n3-testnet-deploy.md`) and check the result yourself.
 - **`godot --import` aborted at exit once** (`Parameter "singleton" is null`). Ignore its exit code.
 - **A killed `dotnet run` left the server listening:** start the built DLL with `exec dotnet …dll` so `kill` stops it.

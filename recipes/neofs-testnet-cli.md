@@ -1,7 +1,7 @@
 # Recipe: NeoFS on N3 TestNet with neofs-cli (deposit, container, object, fees)
 
-**Status:** ✅ Tested end to end, 2026-12-07 (wallet `neofs-account` = `<agent NeoFS address>`).
-**Tested on:** `neofs-cli` v0.59.0 (built from `nspcc-dev/neofs-node` tag v0.59.0: `go build -o ~/go/bin/neofs-cli ./cmd/neofs-cli`; prints `Version: dev`), neo-go v0.124.0, TestNet storage nodes st1–st4.t5 (neofs-node 0.59.0), REST gateway `rest.t5.fs.neo.org`, N3 RPC `https://rpc.t5.n3.nspcc.ru:20331`.
+**Status:** ✅ Tested end to end, 2026-12-28 (wallet `neofs-account` = `<agent NeoFS address>`).
+**Tested on:** `neofs-cli` v0.59.0 (built from `nspcc-dev/neofs-node` tag v0.59.0: `go build -o ~/go/bin/neofs-cli ./cmd/neofs-cli`; prints `Version: dev`), neo-go v0.125.0, TestNet storage nodes st1–st4.t5 (neofs-node 0.59.0), REST gateway `rest.t5.fs.neo.org`, N3 RPC `https://rpc.t5.n3.nspcc.ru:20331`.
 **Background:** `knowledge/concepts/n3-services.md` §3. **Gotchas:** G141 (addendum), G144, G147, G148.
 
 ## 0. One unlock file for both tools
@@ -23,7 +23,7 @@ neo-go wallet nep17 transfer -r $R --wallet-config ~/.neo-go/wallets/neofs-accou
 python3 scripts/n3_contract.py check-event "$RPCS" "$(grep -Eo '^[0-9a-f]{64}' deposit.log | head -1)" 0x3c3f4b84773ef0141576e48c3ff60e5078235891 Deposit   # ok: Deposit; exit 3 = unknown
 ```
 **If the outcome is unclear, don't run the deposit again.** A connection error after neo-go sent, an `--await` that times out, or check-event exit 3 all mean *unknown*, not failed: a re-run builds a new transaction and pays twice (G181). Look the txid up with `check-event "$RPCS" …` (or `getapplicationlog` on another node) and send again only after the tx's ValidUntilBlock has passed with no node holding it. For a send you may have to retry, build it with `scripts/n3_multicall.py` first (`recipes/n3-neogo-multicall.md`): the hash is known before sending, and re-running `neo-go wallet sign` on the same `ctx.json` re-sends the same transaction.
-On the lost transfer (`0xb11e8cf3…bd68`) the same check exits 1: `HALTed but 0x3c3f… emitted no Deposit (events: Transfer from 0xd2a4…)`. Tx `0xd15b61d164d4745623a42ee74598fb710208d0d71b1fb11d967c2fecc1886dbf`: sysfee 0.00187052 + netfee 0.00007311. FS-chain credit within ≈ 15 s:
+On the lost transfer (`0xb11e8cf3…bd68`) the same check exits 1: `HALTed but 0x3c3f… emitted no Deposit (events: Transfer from 0xd2a4…)`. Tx `0xd15b61d164d4745623a42ee74598fb710208d0d71b1fb11d967c2fecc1886dbf`: sysfee 0.00187052 + netfee 0.00007311. FS-chain credit within ≈ 7–15 s:
 ```bash
 curl -s https://rest.t5.fs.neo.org/v1/accounting/balance/<address>     # {"precision":12,"value":"50000000000"}
 neofs-cli -c ~/.neo-go/wallets/neofs-account.yml accounting balance -r grpcs://st1.t5.fs.neo.org:8082   # 0.05
@@ -33,7 +33,7 @@ neofs-cli -c ~/.neo-go/wallets/neofs-account.yml accounting balance -r grpcs://s
 ```bash
 neofs-cli -c ~/.neo-go/wallets/neofs-account.yml --address <address> container create -r grpcs://st1.t5.fs.neo.org:8082 --name neodevkb-c8 --policy 'REP 2' --basic-acl public-read -t 120s
 ```
-→ `container creation request accepted for processing`, ID `GrsHZ65hXqDAXdsf6GGQQNVSrZm6mfarQtyRCgoNf26p` (9 s); `container get` found it ≈ 10 s later (owner = the wallet). **Cost 0.035 GAS** (0.05 → 0.015): 0.005 per alphabet node × 7 (G147).
+→ `container creation request accepted for processing`, ID `GrsHZ65hXqDAXdsf6GGQQNVSrZm6mfarQtyRCgoNf26p` (9 s); `container get` found it ≈ 10 s later (owner = the wallet). **Cost 0.035 GAS** (0.05 → 0.015; the same 2026-12-28): 0.005 per alphabet node × 7 (G147).
 
 ## 3. Object put / get (free beyond storage per epoch)
 ```bash

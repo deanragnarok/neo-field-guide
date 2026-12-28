@@ -1,7 +1,7 @@
 # Recipe: a 2-of-2 multisig spend through the Notary service (NeoGo)
 
-**Status:** ✅ Verified 2026-12-08 with `bash scripts/verify_notary.sh` on a single-node NeoGo v0.124.0 privnet (Go 1.27.4). That privnet has Huyao on from block 0 (G100), so its fees are post-Huyao. Code: `scripts/probes/go-notary/main.go`.
-**Not usable on public MainNet/TestNet (checked 2026-12-07):** no P2PNotary nodes are designated there (G85). Use this on your own network, or collect signatures off-chain on public networks.
+**Status:** ✅ Verified 2026-12-28 with `bash scripts/verify_notary.sh` on a single-node NeoGo v0.125.0 privnet (Go 1.27.4). That privnet has Huyao on from block 0 (G100), so its fees are post-Huyao. Code: `scripts/probes/go-notary/main.go`.
+**Not usable on public MainNet/TestNet (TestNet checked 2026-12-28, MainNet 2026-12-07):** no P2PNotary nodes are designated there (G85). Use this on your own network, or collect signatures off-chain on public networks.
 
 ## 1. Run the whole thing
 ```bash
@@ -31,7 +31,7 @@ neo-go contract invokefunction -r http://127.0.0.1:30333 --wallet-config wc.yml 
 6. **Wait**: `nA.WaitSuccess(mainHash, fbHash, vub, nil)`. `ErrFallbackAccepted` means the main tx didn't complete and your fallback was mined (paid from your deposit).
 7. **Withdraw** after the lock expires: `notary.New(act).Withdraw(me, me)` (before expiry the contract returns false; NeoGo's helper ASSERTs, so the test run FAULTs).
 
-## 4. Expected results (genesis policy, NeoGo v0.124.0 privnet, Huyao on)
+## 4. Expected results (genesis policy, NeoGo v0.125.0 privnet, Huyao on)
 | Step | Result |
 |---|---|
 | Deposit 0.1 GAS (first) | FAULT `first deposit can not be less than 20000000, got 10000000` |

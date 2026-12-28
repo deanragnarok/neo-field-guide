@@ -17,6 +17,8 @@ Home relay ──DHT (/meshline/kad/1.0.0)──▶ finds the recipient's home r
 - The registry holds **relays only**: no user identities, contacts, routes or messages (spec `v1/en/README.md`). **Using Meshline sends no N3 transactions** and costs no GAS; only relay operators and the registry owner sign transactions.
 - Clients are not DHT nodes; relays connect directly once the route is resolved.
 
+**A wallet that chats itself:** OneGate has had a Meshline client built in since 2.2.0 (2026-12-24; .NET SDK 1.8.0, same MainNet registry; read from its source 2026-12-29, not run against our page). Its dAPI has no chat methods, so a dApp can't use the wallet's messages or devices: a chat inside your page still needs its own client and device keys (§3 onwards). The same N3 address can then have two devices, the wallet's and your page's; tell users which one shows their messages.
+
 ## 2. Networks and the registry
 A Meshline network = **network magic + registry hash**, written `neo:<magic>:<registry>` (lower-case hex, no leading zeros; the spec says compare full strings, never normalise). Every signature and hash binds this string as `$context`, so a signature made for one network/registry is useless on another.
 

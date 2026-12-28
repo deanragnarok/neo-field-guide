@@ -85,11 +85,11 @@ Each entry: **Gotcha** (symptom and cause) → **Fix** → **Confirmed** (how an
 
 <a id="g79"></a>
 ### G79 · Neo X / eth_call
-**Gotcha:** **Simulating a payable call with fee fields fails with `insufficient funds` even though the account (or state-override balance) covers `value`**: `insufficient funds for gas * price + value: address 0x… have 1000000000000000000 want 3210000000000000000 (supplied gas 50000000)`. When `eth_call` gets `maxFeePerGas` but no `gas`, the node uses its gas cap (50,000,000 on Neo X T4) and requires `value + cap × maxFeePerGas`. With Neo X's ≥ 40–60 gwei fee cap (G7) that's **2–3 GAS extra**. Bites when simulating from a dummy address with a balance override, or from a lightly funded wallet.
+**Gotcha:** **Simulating a payable call with fee fields fails with `insufficient funds` even though the account (or state-override balance) covers `value`**: `insufficient funds for gas * price + value: address 0x… have 1000000000000000000 want 3210000000000000000 (supplied gas 50000000)`. When `eth_call` gets `maxFeePerGas` but no `gas`, the node uses its gas cap (50,000,000 on Neo X T4) and requires `value + cap × maxFeePerGas`. With Neo X's ≥ 40–60 gwei fee cap (G7) that's **2–3 GAS extra**. Bites when simulating from a dummy address with a balance override, or from a lightly funded wallet: an agent's or a new user's account holding less than about 3 GAS is told it can't afford a 0.1 GAS transaction it can pay for.
 
-**Fix:** Give the override balance `value` + a few GAS (the template uses +100 GAS), or pass an explicit `gas` limit to the call, or leave the fee fields out of the simulation.
+**Fix:** Leave the fee fields out of the simulation and add them only when you send (the templates do this), or pass an explicit `gas` limit to the call. With viem: `simulateContract({ ...call })`, then `writeContract({ ...call, ...fees, gas })`. Test with an account that holds little; a dev account with 10,000 GAS never shows it.
 
-**Confirmed:** live T4, 2026-11-24: raw `eth_call` to `withdrawNative` with a 1 GAS override → the error above; 100 GAS → OK (`templates/neox-bridge-withdraw-cli`)
+**Confirmed:** live T4, 2026-12-28 (`templates/neox-bridge-withdraw-cli`): a 0.1 GAS withdrawal from an account holding 1.28 GAS is refused with the fee fields and passes without them, then sends for 0.1125 GAS; a dummy sender needs only `value` + 0.01 GAS as override without them
 
 <a id="g97"></a>
 ### G97 · Neo X / ERC-8004

@@ -10,6 +10,7 @@
 # Usage: bash scripts/verify_neox.sh                       # steps 1, 1b, 2
 #        NEOX_ACCOUNT=t4-account bash scripts/verify_neox.sh  # steps 1-3
 set -uo pipefail
+. "$(cd "$(dirname "$0")" && pwd)/node_guard.sh"   # stop_pids; warns about forgotten nodes
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/neox-verify.XXXXXX")"
 T4=https://neoxt4seed1.ngd.network
@@ -35,7 +36,7 @@ echo "== 1b. Local Anvil deploy + read + transfer (no keys: anvil dev account vi
 LPORT=${ANVIL_PORT:-8546}; LRPC=http://127.0.0.1:$LPORT
 LFROM=0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266
 anvil --port "$LPORT" --hardfork osaka --block-base-fee-per-gas 20000000000 >"$WORK/anvil.log" 2>&1 &
-APID=$!; trap 'kill $APID 2>/dev/null' EXIT
+APID=$!; trap 'stop_pids $APID' EXIT
 for _ in $(seq 1 40); do cast chain-id --rpc-url "$LRPC" >/dev/null 2>&1 && break; sleep 0.5; done
 if forge create src/MyToken.sol:MyToken --rpc-url "$LRPC" --unlocked --from $LFROM --broadcast \
      --priority-gas-price 20gwei --gas-price 40gwei --constructor-args 1000000000000000000000 >"$WORK/local.log" 2>&1; then
@@ -49,7 +50,7 @@ if forge create src/MyToken.sol:MyToken --rpc-url "$LRPC" --unlocked --from $LFR
     pass "local transfer (gasUsed $(grep -E '^gasUsed' "$WORK/lsend.log" | awk '{print $2}'))"
   else fail "local transfer"; tail -5 "$WORK/lsend.log" | sed 's/^/    /'; fi
 else fail "local deploy"; tail -8 "$WORK/local.log" | sed 's/^/    /'; fi
-kill $APID 2>/dev/null; trap - EXIT
+stop_pids $APID; trap - EXIT
 
 echo "== 2. Read-only T4 checks"
 echo "    chain-id:  $(cast chain-id --rpc-url $T4 2>&1)   (expect 12227332)"

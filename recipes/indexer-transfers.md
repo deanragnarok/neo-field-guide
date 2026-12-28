@@ -1,7 +1,7 @@
 # Recipe: index a token's transfers (N3 + Neo X) into SQLite and serve them as JSON
 
-**Status:** ✅ Tested end to end, 2026-12-07 (`scripts/verify_indexer.sh`, §4).
-**Tested on:** macOS 27.2 arm64 · Node 24.22.3 (`node:sqlite`, SQLite 3.54.1) · neo-go v0.124.0 privnet · Foundry/Anvil 1.10.1 · N3 TestNet (COZ NeoGo 0.124.0, seed1t5 Neo 3.11.3) · Neo X T4 + MainNet RPCs.
+**Status:** ✅ Tested end to end, 2026-12-28 (`scripts/verify_indexer.sh`, §4).
+**Tested on:** macOS 27.2 arm64 · Node 24.22.3 (`node:sqlite`, SQLite 3.54.1) · neo-go v0.125.0 privnet · Foundry/Anvil 1.11.0 (the read-only runs against N3 TestNet, Neo X T4 and MainNet RPCs: 2026-12-07).
 **Automated check:** `bash scripts/verify_indexer.sh` (~1 min; local chains only).
 **Template:** `templates/indexer-transfers/`. **Background:** `knowledge/concepts/indexing.md`.
 

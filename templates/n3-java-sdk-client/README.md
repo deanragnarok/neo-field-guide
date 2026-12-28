@@ -4,9 +4,10 @@ Command-line client for `templates/n3-java-starter` (owner / balanceOf / mint) w
 
 | Status | Detail |
 |---|---|
-| ✅ Runs | neow3j **3.25.2**, openjdk 21.0.13, Gradle 9.9.2, macOS arm64, single-node NeoGo **v0.124.0** privnet, **2026-12-22**: deploy and mint with stock `sign()`, owner, balance, mint + event, `signForAnyNode` mint, non-owner dry run, FAULT handling (`PUBLIC_FEES=1 bash scripts/verify_java_client.sh`) |
+| ✅ Runs | neow3j **3.25.2**, openjdk 21.0.13, Gradle 9.9.2, macOS arm64, single-node NeoGo **v0.125.0** privnet, **2026-12-28**: deploy and mint with stock `sign()`, owner, balance, mint + event, `signForAnyNode` mint, non-owner dry run, FAULT handling (`PUBLIC_FEES=1 bash scripts/verify_java_client.sh`) |
 | ✅ Fee estimate | Read-only on public TestNet/MainNet nodes, 2026-12-22: stock `sign()`'s estimate with an `Account` signer and `signForAnyNode`'s give the same network fee on NeoGo 0.124.0 (`testnet1`/`mainnet1.neo.coz.io`) and C# 3.11.3 / 3.10.2 (`seed1t5`/`seed1.neo.org`); a hash-only signer is refused on the NeoGo nodes (G80) |
-| Not run | Against Neo-Express (signing there needs a key from the chain file, which unattended runs don't touch) or TestNet sends |
+| ✅ TestNet | 2026-12-28: `mint` sent through NeoGo 0.125.0 and C# 3.11.6 nodes, HALT with a `Transfer` event (≈ 0.0015 GAS each); figures in `recipes/n3-java-sdk-client.md` |
+| Not run | Against Neo-Express (signing there needs a key from the chain file, which unattended runs don't touch); a deploy on TestNet from Java |
 
 ## Signing: stock `sign()` with an `Account` signer
 `deploy` and `mint` use neow3j's stock `TransactionBuilder.sign()` with `AccountSigner.calledByEntry(account)`, where `account` is an `Account` loaded from the wallet. From neow3j 3.25.2 that works on C# and NeoGo nodes alike.

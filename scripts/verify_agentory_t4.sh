@@ -18,14 +18,14 @@
 # Spend: none (the key is never funded on T4; step 3 funds it on the local fork only). Needs: Node >= 20, git,
 # Foundry (anvil, cast; step 3 is skipped without them), network access to T4 and npm. Ports 18645, 18647, 18648.
 set -uo pipefail
+. "$(cd "$(dirname "$0")" && pwd)/node_guard.sh"   # stop_pids; warns about forgotten nodes
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 WORK=${WORK:-$(mktemp -d "${TMPDIR:-/tmp}/agentory.XXXXXX")}
 mkdir -p "$WORK" && WORK=$(cd "$WORK" && pwd -P)
 T4_RPC=${T4_RPC:-https://neoxt4seed1.ngd.network}
 PORT=${A2A_PORT:-18647}; ANVIL_PORT=${ANVIL_PORT:-18645}; API_PORT=${API_PORT:-18648}
 fails=0; ok() { echo "PASS $1"; }; bad() { echo "FAIL $1"; fails=$((fails+1)); }
-PIDS=(); cleanup() { for p in "${PIDS[@]:-}"; do kill $p 2>/dev/null; done
-  lsof -t -iTCP:"$PORT" -sTCP:LISTEN 2>/dev/null | xargs kill 2>/dev/null; }   # npx tsx leaves its child running
+PIDS=(); cleanup() { stop_pids ${PIDS[@]+"${PIDS[@]}"}; }   # with children: npx tsx starts the server as a child
 trap cleanup EXIT
 if [ -z "${AGENTORY_CLI:-}" ]; then
   AGENTORY_CLI="$WORK/agentory-cli"

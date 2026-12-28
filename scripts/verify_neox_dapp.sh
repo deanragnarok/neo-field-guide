@@ -18,6 +18,7 @@
 #        NEOX_ACCOUNT=t4-account T4_DEPLOY=1 bash scripts/verify_neox_dapp.sh   (adds step 5, ~0.03 T4 GAS)
 #        SKIP_T4=1 bash scripts/verify_neox_dapp.sh                            (no network after npm)
 set -uo pipefail
+. "$(cd "$(dirname "$0")" && pwd)/node_guard.sh"   # stop_pids; warns about forgotten nodes
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 TPL="$REPO/templates/neox-dapp-guestbook"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/neox-dapp.XXXXXX")"
@@ -32,7 +33,7 @@ FAILED=0; APID=""
 . "$REPO/scripts/neox_keystore.sh"
 pass() { printf "  ✅ %s\n" "$1"; }
 fail() { printf "  ❌ %s\n" "$1"; FAILED=1; }
-stop_anvil() { [ -n "$APID" ] && kill "$APID" 2>/dev/null; wait "$APID" 2>/dev/null; APID=""; }
+stop_anvil() { stop_pids "$APID"; APID=""; }
 trap stop_anvil EXIT
 
 echo "== 0. Tools"

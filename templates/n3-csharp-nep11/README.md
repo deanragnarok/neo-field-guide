@@ -4,9 +4,9 @@ Non-divisible NEP-11 (`Nep11Token<TokenState>`): the contract owner mints tokens
 
 | Check | Result |
 |---|---|
-| Build (devpack **3.11.3**, `nccs` 3.11.3) | ✅ 2026-12-02 (`scripts/verify_csharp_nep11.sh`, .NET SDK 11 with `DOTNET_ROLL_FORWARD=Major`, G24) |
-| `dotnet test` | ✅ 2026-12-08 (devpack 3.11.3: 11 NEP-11 tests incl. `Nobody_can_sign_as_the_contract` + 3 from `OwnableTests`; its `TestVerify` has nothing to test, as the contract has no `Verify`) |
-| Neo-Express **3.11.3** (MainNet policy, Huyao on) | ✅ 2026-12-09 deploy, mint, `ownerOf`/`balanceOf`/`properties`, holder transfer, non-holder transfer → `false`, non-holder burn FAULT, holder burn |
+| Build (devpack **3.11.6**, `nccs` 3.11.6) | ✅ 2026-12-29 (`scripts/verify_csharp_nep11.sh`, .NET SDK 11, G24) |
+| `dotnet test` | ✅ 2026-12-29 (devpack 3.11.6: 11 NEP-11 tests incl. `Nobody_can_sign_as_the_contract` + 3 from `OwnableTests`; its `TestVerify` has nothing to test, as the contract has no `Verify`) |
+| Neo-Express **3.11.3** (MainNet policy, Huyao on) | ✅ 2026-12-29 deploy, mint, `ownerOf`/`balanceOf`/`properties`, holder transfer, non-holder transfer → `false`, non-holder burn FAULT, holder burn |
 | "Your NFTs" page (`web/`) | ✅ 2026-12-16 on Neo-Express 3.11.3: `nft-test.mjs` (offline + 3 tokens) and `page-test.mjs` (headless Chromium, Playwright 1.65.2: 3 cards, https picture shown, `javascript:` picture not loaded, RPC failover, bad checksum refused); `nft.js` also run on N3 TestNet against NNS through session-less nodes |
 
 Re-run everything: `bash scripts/verify_csharp_nep11.sh` (~2–3 min). Step by step: `recipes/n3-csharp-nep11.md`.
@@ -16,18 +16,18 @@ Re-run everything: `bash scripts/verify_csharp_nep11.sh` (~2–3 min). Step by s
 ## Layout
 ```
 Gallery.sln
-.config/dotnet-tools.json      nccs 3.11.3 (keep in step with the packages, G25/G61)
+.config/dotnet-tools.json      nccs 3.11.6 (keep in step with the packages, G25/G61)
 Gallery/GalleryNft.cs          the contract
-Gallery.UnitTests/             Neo.SmartContract.Testing 3.11.3 + MSTest 4.4.1
+Gallery.UnitTests/             Neo.SmartContract.Testing 3.11.6 + MSTest 4.4.1
 web/                           "Your NFTs": read-only page listing an address's tokens (no build, no wallet)
 test/                          nft-test.mjs (nft.js, offline or against a chain), page-test.mjs (headless Chromium)
 ```
-Built from `dotnet new neocontract` (for the test wiring), with the token code from `dotnet new neocontractnep11`, all packages and `nccs` on 3.11.3.
+Built from `dotnet new neocontract` (for the test wiring), with the token code from `dotnet new neocontractnep11`, all packages and `nccs` on 3.11.6.
 
 ## Contract interface
 | Method | Who | Notes |
 |---|---|---|
-| `symbol` `decimals` `totalSupply` `balanceOf` `ownerOf` `tokens` `tokensOf` `transfer(to, tokenId, data)` | NEP-11 | from the base class. `totalSupply` returns an Integer with devpack 3.11.3 (builds from ≤ 3.10.2 return a `ByteString`, G67) |
+| `symbol` `decimals` `totalSupply` `balanceOf` `ownerOf` `tokens` `tokensOf` `transfer(to, tokenId, data)` | NEP-11 | from the base class. `totalSupply` returns an Integer with devpack 3.11.3 and later (builds from ≤ 3.10.2 return a `ByteString`, G67) |
 | `properties(tokenId)` | anyone | `{name, description, image}`. FAULTs for an unknown id |
 | `mint(to, name, description, image) → tokenId` | owner | 32-byte SHA-256 ids (limit 43 bytes, G31). Name 1–64 chars |
 | `burn(tokenId)` | holder | the base `Burn` has no auth check, so this wrapper adds one |

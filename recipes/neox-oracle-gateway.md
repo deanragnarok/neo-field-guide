@@ -1,6 +1,6 @@
 # Recipe: live web data in a Neo X contract through the Neo Oracle Gateway (T4)
 
-**Status:** ✅ Tested 2026-12-24 on Neo X T4 and N3 TestNet: request sent, executed on N3 and answered by the public services with nobody stepping in from our side, answer used by the contract inside its deadline. **Request to answer: 41 s.** Not run on MainNet.
+**Status:** ✅ Tested 2026-12-24 and 2026-12-28 on Neo X T4 and N3 TestNet: request sent, executed on N3 and answered by the public services with nobody stepping in from our side, answer used by the contract inside its deadline. **Request to answer: 41 s** (under a minute both times). Not run on MainNet.
 **Tested on:** macOS arm64 · Foundry 1.11.0 · Solidity ^0.8.24 · `AxLabs/neo-serializer-evm` `e1938f3` · Neo X T4 (chain 12227332). The contract was deployed and used on T4; the fork tests ran on the current source, which has one more check than the deployed copy (`settle` ignores an answer with a code other than 0).
 **Goal:** a contract on Neo X asks for the current wind speed and direction (Open-Meteo) and stores the answer.
 **Code:** `scripts/probes/oracle-gateway-t4/` (`src/WindConsumer.sol`, `run.sh`). Background: `knowledge/concepts/bridge.md` §10. **Read first:** G197 (no callback, deadlines, who pays), G198 (value rules), G206 (exact fees).
@@ -55,7 +55,7 @@ Expected: `status 1 (success)`, 114,846 gas; `status` then shows `consumer pendi
 | Answer sent back from N3 (`sendOracleResponse`) | 11:53:03 | 24 s |
 | Answer stored on T4 | 11:53:20 | 41 s |
 
-Request and settle together cost **1.0601 T4 GAS**.
+Request and settle together cost **1.0601 T4 GAS** (1.0588 on 2026-12-28 with the contract already deployed; 1.045 of it is `quote()`).
 
 ## When it goes wrong
 | What you see | Meaning and what to do |

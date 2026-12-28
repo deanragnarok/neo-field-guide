@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
 # G187 receiver side: can one receiver contract stop a batch payout to everyone, and what does
-# try/catch or a pull (withdraw) design change? Runs on Neo-Express (C# node, devpack 3.11.3).
+# try/catch or a pull (withdraw) design change? Runs on Neo-Express (C# node, devpack 3.11.6).
 #   build Batcher + HostileReceiver (scripts/probes/batch-payout) -> throwaway Neo-Express chain
 #   -> alice deploys both, funds Batcher 10 GAS -> batch_probe.py: test runs for each receiver mode
 #   (accept / THROW / ASSERT / ABORT / out of GAS) x (push, push with try/catch, pull)
 #   -> on chain: a wrapped batch with a THROWing receiver, then credit + one user withdraws
 #   -> the same NEFs and test runs on a NeoGo privnet (public test wallet), compared with the C# node.
 # No keys are read or printed: Neo-Express signs with its own throwaway wallets.
-# Needs: .NET SDK (DOTNET_ROLL_FORWARD=Major without a .NET 10 runtime, G24), python3; for step 5
+# Needs: .NET 11 SDK (G24), python3; for step 5
 # neo-go + its module source (recipes/n3-go-contract-setup.md) and free ports 31334/21334 (GO_RPC_PORT, GO_P2P_PORT).
 # Usage: bash scripts/verify_batch_payout.sh
 set -uo pipefail
+. "$(cd "$(dirname "$0")" && pwd)/node_guard.sh"   # stop_pids; warns about forgotten nodes
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/batch-payout.XXXXXX")"
 CHAIN="$WORK/chain.neo-express"
@@ -24,7 +25,6 @@ echo "work: $WORK"
 
 echo "== 0. Tools"
 command -v dotnet >/dev/null || { echo "  ❌ dotnet not found"; exit 1; }
-if ! dotnet --list-runtimes | grep -q "Microsoft.NETCore.App 10\."; then export DOTNET_ROLL_FORWARD=Major; echo "  ⚠️  no .NET 10 runtime → DOTNET_ROLL_FORWARD=Major (G24)"; fi
 step "tool manifest" "$WORK/t1.log" dotnet new tool-manifest
 step "install Neo.Express" "$WORK/t2.log" dotnet tool install Neo.Express
 NEOXP=(dotnet tool run neoxp --)
@@ -41,7 +41,7 @@ echo "== 2. Chain"
 step "neoxp create" "$WORK/c1.log" "${NEOXP[@]}" create -o "$CHAIN" -f
 "${NEOXP[@]}" run -i "$CHAIN" -s 1 >"$WORK/node.log" 2>&1 &
 NODE_PID=$!
-trap '"${NEOXP[@]}" stop -i "$CHAIN" >/dev/null 2>&1; kill $NODE_PID 2>/dev/null' EXIT
+trap '"${NEOXP[@]}" stop -i "$CHAIN" >/dev/null 2>&1; stop_pids $NODE_PID' EXIT
 RPC="http://127.0.0.1:$(python3 -c "import json;print(json.load(open('$CHAIN'))['consensus-nodes'][0]['rpc-port'])")"
 rpc() { curl -s -m 5 -X POST "$RPC" -H 'content-type: application/json' -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"$1\",\"params\":$2}"; }
 for i in $(seq 1 60); do rpc getblockcount '[]' | grep -q result && break; sleep 1; done
@@ -152,7 +152,7 @@ else
       "$MOD/config/protocol.privnet.docker.single.yml" > "$WORK/cfg-go.yml"
   neo-go node --config-file "$WORK/cfg-go.yml" >"$WORK/node-go.log" 2>&1 &
   GO_PID=$!
-  trap '"${NEOXP[@]}" stop -i "$CHAIN" >/dev/null 2>&1; kill $NODE_PID $GO_PID 2>/dev/null' EXIT
+  trap '"${NEOXP[@]}" stop -i "$CHAIN" >/dev/null 2>&1; stop_pids $NODE_PID $GO_PID' EXIT
   grpc() { curl -s -m 5 -X POST "$GR" -H 'content-type: application/json' -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"$1\",\"params\":$2}"; }
   for i in $(seq 1 30); do grpc getblockcount '[]' | grep -q result && break; sleep 1; done
   vmstate() { grep -Eo 'VMState:[[:space:]]+[A-Z]+' "$1" | awk '{print $2}'; }

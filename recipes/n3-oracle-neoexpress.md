@@ -1,7 +1,7 @@
 # Recipe: C# oracle contract on Neo-Express
 
-**Status:** ✅ Tested end to end, 2026-12-09: all steps pass, response fees as in the table below.
-**Tested on:** macOS arm64 · .NET SDK 11.0.100 (nccs with `DOTNET_ROLL_FORWARD=Major`, G24) · devpack packages + `nccs` **3.11.3** · Neo.Express **3.11.3** (local tool, node `/Neo:3.11.3/`, Huyao on).
+**Status:** ✅ Tested end to end, 2026-12-29: all steps pass, response fees as in the table below.
+**Tested on:** macOS arm64 · .NET SDK 11.0.100 · devpack packages + `nccs` **3.11.6** · Neo.Express **3.11.3** (local tool, node `/Neo:3.11.3/`, Huyao on).
 **Automated check:** `bash scripts/verify_oracle_neoxp.sh` runs every step below in a temp folder (2–3 min, no internet needed after NuGet).
 **Starts from:** `scripts/probes/csharp-oracle/` (request + callback + `last()` reader). Chain basics: `recipes/n3-neoexpress-deploy.md`. Concepts: `knowledge/concepts/n3-services.md` §1.
 
@@ -28,9 +28,9 @@ public static void OnOracleResponse(string url, object userData, OracleResponseC
 - The C# method `OnOracleResponse` is `onOracleResponse` in the manifest (camelCase), which is the name you pass to `Oracle.Request`.
 - No `[ContractPermission]` needed: nccs generates `Oracle.request` and `StdLib.jsonDeserialize` permissions itself.
 - `Runtime.ScriptContainer` is obsolete (CS0618); use `Runtime.Transaction`.
-- Starting from `dotnet new neocontractoracle` instead? Raise its `Oracle.MinimumResponseFee` (G72); a project made with template 3.10.x has mismatched packages, so bump them all to 3.11.3 (G25).
+- Starting from `dotnet new neocontractoracle` instead? Raise its `Oracle.MinimumResponseFee` (G72); a project made with template 3.10.x has mismatched packages, so bump them all to 3.11.6 (G25).
 
-Build (with the probe's own tool manifest pinning nccs 3.11.3):
+Build (with the probe's own tool manifest pinning nccs 3.11.6):
 ```bash
 dotnet build -m:1
 ```

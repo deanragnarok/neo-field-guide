@@ -17,6 +17,7 @@
 # Ports: $NEOGO_RPC_PORT (30333; P2P = port − 10000), $ANVIL_PORT (8545), API 18801–18806, proxy 18810.
 # Usage: bash scripts/verify_indexer.sh [n3] [neox]   (default both)
 set -uo pipefail
+. "$(cd "$(dirname "$0")" && pwd)/node_guard.sh"   # stop_pids; warns about forgotten nodes
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 TPL="$REPO/templates/indexer-transfers"
 WORK="${OUT_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/indexer.XXXXXX")}"; mkdir -p "$WORK"
@@ -27,7 +28,7 @@ FAILED=0; PIDS=()
 pass() { printf "  ✅ %s\n" "$1"; }
 fail() { printf "  ❌ %s\n" "$1"; FAILED=1; }
 check() { if eval "$2"; then pass "$1"; else fail "$1 ($3)"; fi; }
-cleanup() { for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null; done; wait 2>/dev/null; }
+cleanup() { stop_pids ${PIDS[@]+"${PIDS[@]}"}; }
 trap cleanup EXIT
 api() { curl -s -m 5 "http://127.0.0.1:$1$2"; }
 jget() { python3 -c "import json,sys;d=json.load(sys.stdin);print(eval(sys.argv[1]))" "$@"; }

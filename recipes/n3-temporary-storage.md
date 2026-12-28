@@ -131,10 +131,10 @@ The node's PID file from `n3-neocli-311-privnet.md` §4 (don't `pkill` by name: 
 kill -9 "$(cat /tmp/neocli-recipe/node.pid)"
 ```
 
-## From C# (devpack 3.11.3: unit tests and Neo-Express 3.11.3)
-**Run 2026-12-03:** `scripts/probes/csharp-tempstorage` (contract + MSTest), devpack/Testing **3.11.3**, .NET SDK 11 with `DOTNET_ROLL_FORWARD=Major` (G24), tests pass:
+## From C# (devpack 3.11.6: unit tests and Neo-Express 3.11.3)
+`scripts/probes/csharp-tempstorage` (contract + MSTest); on Neo-Express with `run_on_neoxp.sh` there, 2026-12-29, devpack **3.11.6**, .NET SDK 11 (G24):
 ```bash
-cd scripts/probes/csharp-tempstorage && DOTNET_ROLL_FORWARD=Major dotnet test TempProbe.slnx -m:1
+cd scripts/probes/csharp-tempstorage && dotnet test TempProbe.slnx -m:1
 ```
 - API (`Neo.SmartContract.Framework.Native.TemporaryStorage`): `Put(ByteString key, ByteString value, ulong validTill)`, `Get(key)` / `Get(UInt160 owner, key)`, `GetExpiration(key)` / `GetExpiration(owner, key)`, `Renew(key, ulong validTill)`, `Delete(key)`, `Find(prefix, FindOptions)` / `Find(owner, prefix, FindOptions)`; `Policy.GetTemporaryStorageMaxTTL()`; `Storage.FindWithStart(prefix, start, FindOptions)` (also with a `StorageContext`). Write `validTill` as `Runtime.Time + ttlMs`. Methods that return `GetExpiration`/`GetTemporaryStorageMaxTTL` as `object` come back as `Any` in the manifest and as a `StackItem` in the generated test wrapper; call `.GetInteger()`.
 - **Time in tests:** `engine.PersistingBlock.Advance(TimeSpan)` moves `Runtime.Time` without a block, and the record is invisible at once. `engine.PersistingBlock.Persist()` runs PostPersist, which purges it. Fault messages are three exceptions deep (`TestException` → invocation → `InvalidOperationException`/`ArgumentOutOfRangeException`); walk `InnerException` to read `validTill has already expired: <validTill> vs <now>` / `validTill exceeds max limit: … vs …`.

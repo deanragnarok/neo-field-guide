@@ -197,7 +197,7 @@ A method marked `[Safe]` in the ABI runs read-only and can't write storage or em
 |---|---|---|
 | ContractManagement | `0xfffdc93764dbaddd97c48f252a53ea4643faa3fd` | Genesis |
 | StdLib | `0xacce6fd80d44e1796aa0c2c625e9e4e0ce39efc0` | Genesis |
-| CryptoLib | `0x726cb6e0cd8628a1350a611384688911ab75f51b` | Genesis (BLS12-381, keccak256, secp256k1 recovery added over forks) |
+| CryptoLib | `0x726cb6e0cd8628a1350a611384688911ab75f51b` | Genesis (BLS12-381, keccak256, secp256k1 recovery added over forks). A contract checking signatures with `recoverSecp256K1`/`verifyWithECDsa`: high `s` accepted, so never key replay protection on the signature; inputs and curve codes in G211 (run on both networks, 2026-12-29) |
 | LedgerContract | `0xda65b600f7124ce6c79950c1772a36403104f2be` | Genesis |
 | NeoToken | `0xef4073a0f2b305a38ec4050e4d3d28bc40ea63f5` | Genesis |
 | GasToken | `0xd2a4cff31913016155e38e474a2c06d08be276cf` | Genesis |
@@ -206,7 +206,7 @@ A method marked `[Safe]` in the ABI runs read-only and can't write storage or em
 | OracleContract | `0xfe924b7cfe89ddd271abaf7210a80a7e11178758` | Genesis (standards update at Faun) |
 | Notary | `0xc1e14f19c3e60d0b9244d06dd7ba9b113135ec3b` | **Echidna** |
 | Treasury | `0x156326f25b1b5d839a4d326aeaa75383c9563ac1` | **Faun** |
-| TemporaryStorage | `0x93463501fc72d6a55ba38ead9c8b1ae91b15c2bb` | **Huyao** (live on TestNet since block 21,560,000, 2026-12-03, and on MainNet since 15,990,000, 2026-12-24, both checked; exists only in Neo ≥ 3.11.2; Neo-Express 3.11.3 and devpack/Testing 3.11.3 have it (Neo-Express 3.10.1 doesn't)) |
+| TemporaryStorage | `0x93463501fc72d6a55ba38ead9c8b1ae91b15c2bb` | **Huyao** (live on TestNet since block 21,560,000, 2026-12-03, and on MainNet since 15,990,000, 2026-12-24, both checked; exists only in Neo ≥ 3.11.2; Neo-Express 3.11.3 and devpack/Testing 3.11.3 and later have it (Neo-Express 3.10.1 doesn't)) |
 
 ---
 

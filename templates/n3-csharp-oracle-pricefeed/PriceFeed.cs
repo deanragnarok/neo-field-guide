@@ -15,7 +15,9 @@ namespace PriceFeed
     [ContractVersion("1.0.0")]
     public class PriceFeed : SmartContract
     {
-        public const string Url = "https://api.binance.com/api/v3/ticker/price?symbol=NEOUSDT";
+        // Binance's public market-data host. api.binance.com returns the same JSON to you but fails with code Error (255)
+        // from the TestNet oracle nodes (G212): try a new URL with a real request on the target network.
+        public const string Url = "https://data-api.binance.vision/api/v3/ticker/price?symbol=NEOUSDT";
         public const string Filter = "$.price";
         public const int Decimals = 8;
         public const uint RetryAfterBlocks = 5;

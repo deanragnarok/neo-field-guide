@@ -1,7 +1,7 @@
 # Recipe: Build, test and deploy a C# NEP-11 NFT collection
 
-**Status:** ✅ Tested end to end on Neo-Express **3.11.3**, 2026-12-09: tests and all chain steps pass, `totalSupply` Integer after burn (G67), test iterators empty (G68).
-**Tested on:** macOS arm64 · .NET SDK 11.0.100 (nccs with `DOTNET_ROLL_FORWARD=Major`, G24) · devpack packages + `nccs` **3.11.3** · `Neo.SmartContract.Testing` 3.11.3 · Neo.Express 3.11.3 (local tool, node `/Neo:3.11.3/`, Huyao on) · RocksDB via Homebrew
+**Status:** ✅ Tested end to end on Neo-Express **3.11.3**, 2026-12-29: tests and all chain steps pass, `totalSupply` Integer after burn (G67), test iterators empty (G68).
+**Tested on:** macOS arm64 · .NET SDK 11.0.100 · devpack packages + `nccs` **3.11.6** · `Neo.SmartContract.Testing` 3.11.6 · Neo.Express 3.11.3 (local tool, node `/Neo:3.11.3/`, Huyao on) · RocksDB via Homebrew
 **Automated check:** `scripts/verify_csharp_nep11.sh` runs every step in a temp folder (~2–3 min).
 **Starts from:** `templates/n3-csharp-nep11/`. Chain basics (install, RocksDB, wallets): `recipes/n3-neoexpress-deploy.md`.
 
@@ -13,11 +13,11 @@ dotnet build -m:1
 ```bash
 dotnet test -m:1
 ```
-Expected: `GalleryNft.nef` (2,378 bytes) in `Gallery/bin/sc/`, then `Passed! - Failed: 0, Passed: 13`.
+Expected: `GalleryNft.nef` (2,468 bytes) in `Gallery/bin/sc/`, then `Passed! - Failed: 0, Passed: 14`.
 - `-m:1` avoids the parallel-build race (G29). A first build that fails with `… already exists` passes on a rerun.
-- Without a .NET 10 runtime, `export DOTNET_ROLL_FORWARD=Major` first (G24).
+- Needs the .NET 11 SDK (G24).
 
-**Starting from the official templates instead?** `dotnet new neocontractnep11` gives one project, no tests, and demo leftovers (`MyMethod`, `"Hello"` key). Scaffold `dotnet new neocontract` from the 3.11.3 templates (keep every `Neo.*` package and `nccs` on one version, G25, G61), replace its contract with your NEP-11 code, and point `ContractArtifactsPath` in the test `.csproj` at `bin/sc/<DisplayName>.artifacts.cs` (G28).
+**Starting from the official templates instead?** `dotnet new neocontractnep11` gives one project, no tests, and demo leftovers (`MyMethod`, `"Hello"` key). Scaffold `dotnet new neocontract` from the 3.11.6 templates (keep every `Neo.*` package and `nccs` on one version, G25, G61), replace its contract with your NEP-11 code, and point `ContractArtifactsPath` in the test `.csproj` at `bin/sc/<DisplayName>.artifacts.cs` (G28).
 
 ## 2. What the tests cover (no NEP-11 test base exists, G34)
 Metadata and supported standards; owner-only mint with `Transfer(null, to, 1, id)` event and stored properties; bad input; holder transfer (`ownerOf`, `balanceOf`, `tokensOf` both sides); non-holder transfer returns `false` with no state change (G30); transfer to a contract with no `onNEP11Payment` FAULTs; holder-only burn; unique ids; owner-only update; plus `OwnableTests`.
@@ -35,12 +35,12 @@ Owner = alice, the deploy tx sender (G53). Without `--gas 0`, Neo-Express 3.11.3
 ## 5. Use it
 `neoxp contract run GalleryNft <method> <args> -a <account>`; add `--results` to test-run a write first, because without it `contract run` sends even a FAULTing call and exits 0 (G172). A tokenId is passed as `0x<64 hex chars>` in stored byte order (the hex of the base64 value the mint returns).
 
-Gas used at MainNet policy. **Huyao on** = Neo-Express 3.11.3 (2026-12-09), the rules MainNet and TestNet run; **Huyao off** = the prices before MainNet's fork of 2026-12-24 (measured on Neo-Express 3.10.1, Neo 3.10, which matches 3.11.3 with Huyao off, G69).
+Gas used at MainNet policy. **Huyao on** = Neo-Express 3.11.3 with nccs 3.11.6 (2026-12-29), the rules MainNet and TestNet run; **Huyao off** = the prices before MainNet's fork of 2026-12-24 (measured on Neo-Express 3.10.1, Neo 3.10, which matches 3.11.3 with Huyao off, G69).
 
 | Step | Signer | Expected | Huyao on | Huyao off |
 |---|---|---|---|---|
 | deploy | alice | HALT | 10.00059561 GAS used (10 GAS minimum deployment fee) | 10.00132909 |
-| `mint @bob "Sunrise" "first light" "https://example.com/1.png"` | alice | HALT, stack = 32-byte tokenId | 0.00459007 GAS | 0.00800819 |
+| `mint @bob "Sunrise" "first light" "https://example.com/1.png"` | alice | HALT, stack = 32-byte tokenId | 0.00458986 GAS | 0.00800819 |
 | `transfer @alice 0x<id> ""` | alice (not holder) | **HALT with `false`**, nothing moves (G30) | 0.00036648 GAS | 0.00128280 |
 | `transfer @alice 0x<id> ""` | bob (holder) | HALT `true`, `ownerOf` = alice | 0.00337886 GAS | 0.00637192 |
 | `burn 0x<id>` | bob (no longer holder) | FAULT `only holder` | — | — |
@@ -65,7 +65,7 @@ Explorers won't do it: on N3 TestNet Dora's NFT tab depends on GhostMarket's Tes
 | Symptom | Cause | Fix |
 |---|---|---|
 | `contract "GalleryNft" not found` after a "successful" deploy | neoxp 3.10.1 deploy fee bug | Upgrade Neo-Express, or the G58 fallback |
-| `totalSupply` returns a `ByteString` (`""` at 0) | Contract built with devpack ≤ 3.10.2 (`[Stored]` getter returned raw bytes) | Rebuild with 3.11.3; decode leniently (G67) |
+| `totalSupply` returns a `ByteString` (`""` at 0) | Contract built with devpack ≤ 3.10.2 (`[Stored]` getter returned raw bytes) | Rebuild with 3.11.6; decode leniently (G67) |
 | `tokensOf` empty in unit tests but `balanceOf` is 1 | Testing iterator limitation | In-VM unwrap (G68) |
 | RPC `tokensOf` returns duplicates or never ends | Same JSON-RPC `id` on every `traverseiterator` call, and the endpoint replays cached responses (G70) | New `id` per request; `iterate.py` does this |
 | `KeyNotFoundException: 'name'` in tests | `properties` map keys are `ByteString` | Convert keys with `GetString()` |

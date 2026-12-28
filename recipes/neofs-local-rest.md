@@ -1,6 +1,6 @@
 # Recipe: NeoFS locally, the way a dApp writes to it (neofs-aio + REST gateway v2 auth)
 
-**Status:** ✅ Run 2026-12-08 (`scripts/verify_neofs.sh`, including a stranger's DELETE refused).
+**Status:** ✅ Run 2026-12-28 (`scripts/verify_neofs.sh`, including a stranger's DELETE refused).
 **Tested with:** `nspcc-dev/neofs-aio` `bc6bbd5`, image `nspccdev/neofs-aio:0.59.0` (neofs-node/cli 0.59.0, neofs-rest-gw **0.21.0**, NeoGo 0.123.0 FS chain) · Colima 0.10.3 · docker-compose 5.8.1 · neon-js 5.10.1 · Node 24.
 **What it shows:** a user wallet (not the gateway's) creates a container it owns, then lets the gateway upload into it with a bearer token. Both tokens are signed in the **NEP-21 / NeoLine `signMessage` format**, so a browser dApp does exactly the same with `neoline.signMessage`. Uses only the public test wallets that ship with neofs-aio; no keys are created.
 

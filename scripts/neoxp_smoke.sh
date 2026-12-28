@@ -6,6 +6,7 @@
 # Usage: bash scripts/neoxp_smoke.sh /abs/path/Contract.nef <ManifestName>
 #        (manifest must sit next to the NEF as <same basename>.manifest.json)
 set -uo pipefail
+. "$(cd "$(dirname "$0")" && pwd)/node_guard.sh"   # stop_pids; warns about forgotten nodes
 NEF="${1:?nef path}"; NAME="${2:?manifest name}"
 case "$NEF" in /*) ;; *) NEF="$PWD/$NEF";; esac
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/neoxp-smoke.XXXXXX")"
@@ -18,7 +19,6 @@ cd "$WORK" || exit 1
 
 echo "== A. Neo-Express (local tool)"
 command -v dotnet >/dev/null || { echo "  ❌ dotnet not found"; exit 1; }
-if ! dotnet --list-runtimes | grep -q "Microsoft.NETCore.App 10\."; then export DOTNET_ROLL_FORWARD=Major; echo "  ⚠️  no .NET 10 runtime → DOTNET_ROLL_FORWARD=Major (G24)"; fi
 step "tool manifest" "$WORK/t1.log" dotnet new tool-manifest
 step "install Neo.Express" "$WORK/t2.log" dotnet tool install Neo.Express
 NEOXP=(dotnet tool run neoxp --)
@@ -28,7 +28,7 @@ echo "== B. Chain"
 step "neoxp create" "$WORK/c1.log" "${NEOXP[@]}" create -o "$CHAIN" -f
 "${NEOXP[@]}" run -i "$CHAIN" -s 1 >"$WORK/node.log" 2>&1 &
 NODE_PID=$!
-trap '"${NEOXP[@]}" stop -i "$CHAIN" >/dev/null 2>&1; kill $NODE_PID 2>/dev/null' EXIT
+trap '"${NEOXP[@]}" stop -i "$CHAIN" >/dev/null 2>&1; stop_pids $NODE_PID' EXIT
 RPC_PORT="$(python3 -c "import json;print(json.load(open('$CHAIN'))['consensus-nodes'][0]['rpc-port'])")"
 for i in $(seq 1 60); do
   if curl -s -m 2 -X POST "http://127.0.0.1:$RPC_PORT" -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"getblockcount","params":[]}' | grep -q result; then break; fi; sleep 1

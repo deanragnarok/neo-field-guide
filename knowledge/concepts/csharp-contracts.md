@@ -1,7 +1,7 @@
 # Writing Neo N3 Contracts in C#
 
-**Source:** `neo-project/neo-devpack-dotnet` at v3.10.2 (`master-n3`, checked 2026-11-17): templates, framework source, `docs/`, `guidance/`, `examples/`.
-**Verified ✅ 2026-12-09 (macOS arm64, .NET SDK 11.0.100; nccs with `DOTNET_ROLL_FORWARD=Major`, G24):** devpack/nccs **3.11.3** templates build and their tests pass as shipped; contracts deploy, mint and transfer on **Neo-Express 3.11.3** (§7; `verify_n3_e2e.sh`, `verify_csharp_nep11.sh`, `verify_oracle_neoxp.sh`, `verify_oracle_pricefeed.sh`). Native .NET 10 SDK (no roll-forward) gave identical gas for nccs (2026-11-24); Neo-Express 3.11.3 itself needs .NET 11 (G24). Known issue: the first parallel solution build can race (G29).
+**Source:** `neo-project/neo-devpack-dotnet` (templates, framework source, `docs/`, `guidance/`, `examples/`): v3.10.2, checked 2026-11-17; version, .NET, unsupported syntax and compiler changes at v3.11.6, checked 2026-12-29.
+**Verified ✅ 2026-12-29 (macOS arm64, .NET SDK 11.0.100):** devpack/nccs **3.11.6** templates build and their tests pass as shipped; contracts deploy, mint and transfer on **Neo-Express 3.11.3** (§7; `verify_n3_e2e.sh`, `verify_csharp_nep11.sh`, `verify_oracle_neoxp.sh`, `verify_oracle_pricefeed.sh`). Known issue: the first parallel solution build can race (G29).
 **Read first:** `n3-core.md` (witness scopes, fees, contract lifecycle). **Gotchas for this area:** the core list in [`../gotchas.md`](../gotchas.md), then [`gotchas/csharp.md`](../gotchas/csharp.md), [`gotchas/tokens.md`](../gotchas/tokens.md), [`gotchas/n3-nodes-rpc.md`](../gotchas/n3-nodes-rpc.md).
 
 ---
@@ -10,7 +10,7 @@
 
 | Piece | Package / tool | Notes |
 |---|---|---|
-| .NET SDK | **10.0.x** (devpack pins 10.0.400) | Target `net10.0`. Older SDKs fail. **You need a .NET 10 runtime even if a newer SDK is installed** (G24), or `DOTNET_ROLL_FORWARD=Major`. Both verified: .NET 11 + roll-forward (2026-11-17 onwards) and native SDK 10.0.404 / runtime 10.0.15 (2026-11-24, same results and gas). |
+| .NET SDK | **11.0.x** (devpack pins 11.0.100) | Target `net11.0`: every 3.11.6 package is `net11.0` only (G24). A project on devpack 3.11.3 or earlier targets `net10.0`; move it as G24 says. |
 | Framework | `Neo.SmartContract.Framework` (NuGet) | Contract APIs, base classes, attributes |
 | Analyzer | `Neo.SmartContract.Analyzer` (NuGet, analyzer-only) | Compile-time checks for NeoVM limits and NEP rules (diagnostic codes `NCxxxx`). **Always include it.** |
 | Compiler | `Neo.Compiler.CSharp`, command **`nccs`** (dotnet tool) | C# to `.nef` + `.manifest.json` (+ debug info) |
@@ -18,14 +18,14 @@
 | Unit testing | `Neo.SmartContract.Testing` | In-process chain, no node needed |
 | Local chain | `Neo.Express` (`neoxp`), plus `Neo.Trace`, `Neo.WorkNet`, `Neo.Debug` (`neodebug`) | `dotnet tool install Neo.Express -g` (Neo.WorkNet on NuGet is 3.10.1 and Neo.Debug isn't there: G191). **macOS needs RocksDB:** `brew install rocksdb` |
 
-**Current version on NuGet: 3.11.3** (framework, compiler, analyzer, testing, template; NuGet and GitHub release 2026-12-02, built on Neo 3.11). The 3.11.3 template writes 3.11.3 everywhere and its tests pass as shipped. Contracts built with it deploy and run on **Neo-Express 3.11.3** (Neo 3.11.3, Huyao on), and `totalSupply` returns an Integer (G67); checked 2026-12-09 with every Neo-Express `verify_*.sh`. In an existing project made with an older template, check that every `Neo.*` package and `nccs` have the same version (G25, G61).
+**Current version on NuGet: 3.11.6** (framework, compiler, analyzer, testing, template; NuGet and GitHub release 2026-12-28, built on Neo 3.11.6). The template writes 3.11.6 everywhere and its tests pass as shipped. Contracts built with it deploy and run on **Neo-Express 3.11.3** (Neo 3.11.3, Huyao on), and `totalSupply` returns an Integer (G67); checked 2026-12-29 with every C# `verify_*.sh`. **Don't ship a contract built with an older nccs:** it can compute wrong results without a warning (G213). In an existing project, check that every `Neo.*` package and `nccs` have the same version (G25, G61).
 **Keep every Neo package on the same version** (templates use a single `NeoVersion` symbol). Mixing framework, compiler and testing versions is a common source of weird failures.
 
 ## 2. Create a project (recommended path)
 
 ```bash
-dotnet --list-runtimes | grep "NETCore.App 10\."   # must show a 10.x runtime (G24)
-dotnet new install Neo.SmartContract.Template::3.11.3 --force   # --force replaces a stale installed version (G25)
+dotnet --list-sdks                         # must show 11.x (G24)
+dotnet new install Neo.SmartContract.Template::3.11.6 --force   # --force replaces a stale installed version (G25)
 dotnet new neocontract -n MyContract -o ./MyContract   # contract + MSTest project wired to Neo.SmartContract.Testing
 cd MyContract
 # bump all Neo.* packages + nccs to the NuGet latest first (G25)
@@ -165,7 +165,9 @@ public class MyContract : SmartContract
 
 ## 5. C# that doesn't work (or behaves differently)
 
-**Unsupported** (from the devpack's own checklist): `unsafe`, `DateTime`/`TimeSpan`/`Convert`/`BitOperations` helpers, anonymous methods, iterator blocks (`yield`), **LINQ query syntax**, `dynamic`, **`async`/`await`**, exception filters, **local functions**, ref returns, using declarations, range operators on general arrays, `nint`/`nuint`, top-level statements, function pointers, **global usings**, extended property patterns, **list patterns**, UTF-8 string literals (`"x"u8`), file-local types, collection expressions with spread (`[..a]`), `ref readonly` params, interceptors, the new `lock` type, extension types, and the newest C# 14 items (discriminated unions, lambda default params, partial events/constructors…).
+**Unsupported** (from the devpack's own checklist at 3.11.6): `unsafe`, `DateTime`/`TimeSpan`/`Convert`/`BitOperations` helpers, anonymous methods, iterator blocks (`yield`), **LINQ query syntax**, `dynamic`, **`async`/`await`**, exception filters, **local functions that capture variables**, ref returns, using declarations, `nint`/`nuint`, top-level statements, function pointers, interceptors, the new `lock` type, extension types, and the newest C# 14/15 items (discriminated unions, lambda default params, partial events/constructors, union types…).
+
+**Needs 3.11.6 or later** (an older nccs refuses them; compiled 2026-12-29): non-capturing local functions, list patterns and ranges on arrays, spread (`[.. a, 9]`), UTF-8 literals (`"ab"u8`), `>>>`, file-local types, global usings.
 
 **Different semantics:**
 - Integers are arbitrary-precision in the VM. The compiler emulates the declared width: `unchecked` wraps, `checked` faults. `int.MinValue / -1` always faults.
@@ -203,7 +205,7 @@ Testing-API traps found building the NEP-11 template (2026-11-20, Testing 3.10.2
 - Events declared as `Action<…>` get parameter names `arg1`, `arg2`… in the manifest and the generated proxy. Use a named `delegate` if clients should see real names.
 - `dotnet new neocontractnep11` / `neocontractnep17` make a **single project with no tests** and leftover demo code (`MyMethod`, a `"Hello"` storage key). For tests, scaffold `neocontract` (solution) and put the token code in it, as `templates/n3-csharp-nep11` does.
 
-⚠️ **Testing 3.11.3 (2026-12-02) is built on Neo 3.11 and runs with Huyao on** (`StrLen("e\u0301")` = 2, `Engine.Native.TemporaryStorage` exists; checked 2026-12-03, G69): test gas is post-Huyao (the `n3-core.md` table: about half of the 3.10.2 figure for contract calls), on top of the genesis fee factors below. MainNet and TestNet run the same rules.
+⚠️ **Testing 3.11.x is built on Neo 3.11 and runs with Huyao on** (`StrLen("e\u0301")` = 2, `Engine.Native.TemporaryStorage` exists; checked 2026-12-03, G69): test gas is post-Huyao (the `n3-core.md` table: about half of the 3.10.2 figure for contract calls), on top of the genesis fee factors below. MainNet and TestNet run the same rules.
 
 ⚠️ **The test engine starts from genesis defaults** (confirmed 2026-11-20, Testing 3.10.2): ExecFeeFactor 30, FeePerByte 1000, StoragePrice 100,000, NEO register price 1,000 GAS, 15 s blocks, and every hardfork including Huyao active. **Gas measured in tests is 30× the live execution cost** (G19). Use tests for *relative* comparisons, or switch the engine to MainNet fees first:
 
@@ -246,7 +248,7 @@ neoxp checkpoint create before-test
 - **Hardforks:** the default chain enables **all** forks at height 0, including Huyao, the same as MainNet and TestNet, so leave the default and remove an `HF_Huyao` setting left in the chain file's `settings` (G9). Forks after Huyao can't be set there (`neoxp run` refuses); activate them with `Policy.activateHardfork` (G69).
 
 ## 8. Security checklist (condensed from `docs/security/`)
-**The full review is `knowledge/security-review.md`** (with `scripts/review.py`); the devpack 3.11.3 docs behind this list have unsafe examples (G159; fixed on `master-n3`, unreleased) and `nccs --security-analysis` is noisy (G158).
+**The full review is `knowledge/security-review.md`** (with `scripts/review.py`); code copied from the devpack docs of 3.11.3 or earlier can be unsafe (G159), a contract built with nccs before 3.11.6 can be wrong although its source is right (G213), and `nccs --security-analysis` is noisy (G158).
 - [ ] Every state-changing method checks a witness (`Runtime.CheckWitness`) or role.
 - [ ] Validate all inputs: `UInt160.IsValid && NotZero`, amounts `> 0`, lengths.
 - [ ] Reentrancy: update state **before** external calls (including token transfers that trigger `onNEP17Payment`), or use `[NoReentrant]`.

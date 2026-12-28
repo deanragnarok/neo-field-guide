@@ -1,6 +1,6 @@
 # Recipe: a NEP-17 token dApp (C# contract + web page + NEP-21 or WalletConnect wallet)
 
-**Status:** ✅ Tested 2026-12-10 on macOS arm64, unattended: `bash scripts/verify_dapp_nep17.sh` (all steps pass, 91 checks, including the fee preview, RPC failover and WalletConnect steps). Tools: .NET SDK 11.0.100 (`DOTNET_ROLL_FORWARD=Major`, G24), devpack/Testing **3.11.3**, NeoGo **v0.124.0** single-node privnet, Node 24.22.3, Playwright 1.65.2 (headless Chromium), neon-dappkit 1.0.0 (neon-js 5.7.0) in the mock wallet. **Real wallet:** run with NeoLine 5.9.10 on TestNet on 2026-12-03 (§5; the NEP-21 calls also in `templates/n3-dapp-nep21-probe`, G101, G102).
+**Status:** ✅ Tested 2026-12-29 on macOS arm64, unattended: `bash scripts/verify_dapp_nep17.sh` (all steps pass, including the fee preview, RPC failover and WalletConnect steps). Tools: .NET SDK 11.0.100 (G24), devpack/Testing **3.11.6**, NeoGo **v0.125.0** single-node privnet, Node 24.22.3, Playwright 1.65.2 (headless Chromium), neon-dappkit 1.0.0 (neon-js 5.7.0) in the mock wallet. **Real wallet:** run with NeoLine 5.9.10 on TestNet on 2026-12-03 (§5; the NEP-21 calls also in `templates/n3-dapp-nep21-probe`, G101, G102).
 **WalletConnect:** ✅ 2026-12-07, unattended, over the real relay: step 4b of the same script, with a scripted wallet on CoZ's wallet SDK (§6). Tools: `@cityofzion/wallet-connect-sdk-core` 3.3.4 with `@walletconnect/sign-client` **2.26.1** (npm override), `wallet-connect-sdk-wallet-core` 4.4.2 in the test wallet, esbuild 0.28.2, qrcode-generator 2.0.4, jsQR 1.4.0. **Real Neon Wallet ✅ 2026-12-07 (phone, TestNet).**
 **Task it answers:** "build me a token and a web page where people connect their wallet, see their balance and send tokens" (from a browser extension or a phone wallet).
 **Code:** `templates/n3-dapp-nep17` (contract, page, tests). Read its README for what each part of the page does and why.
@@ -10,9 +10,9 @@
 cp -R templates/n3-dapp-nep17 /tmp/mydapp && cd /tmp/mydapp/contract
 ```
 ```bash
-DOTNET_ROLL_FORWARD=Major dotnet test DemoToken.sln -m:1
+dotnet test DemoToken.sln -m:1
 ```
-Expect `Passed! - Failed: 0, Passed: 12`. `-m:1` avoids the parallel-build race (G29). The NEF and manifest are in `DemoToken/bin/sc/`. The token is `dotnet new neocontractnep17` (3.11.3) with the placeholders filled in: symbol `DEMO`, 8 decimals, owner-only `mint`/`burn`, owner = deployer (G53), and the template's `Verify() => IsOwner()` removed so nobody can sign as the contract (`token-standards.md` §7). The tests inherit `Nep17Tests<T>`; two traps there (G105): its `TestTransfer` needs the token to be pre-minted to Alice, and `AssertTransferEvent` compares **every** Transfer since the last assert, so assert the mint first.
+Expect `Passed! - Failed: 0, Passed: 12`. `-m:1` avoids the parallel-build race (G29). The NEF and manifest are in `DemoToken/bin/sc/`. The token is `dotnet new neocontractnep17` with the placeholders filled in: symbol `DEMO`, 8 decimals, owner-only `mint`/`burn`, owner = deployer (G53), and the template's `Verify() => IsOwner()` removed so nobody can sign as the contract (`token-standards.md` §7). The tests inherit `Nep17Tests<T>`; two traps there (G105): its `TestTransfer` needs the token to be pre-minted to Alice, and `AssertTransferEvent` compares **every** Transfer since the last assert, so assert the mint first.
 
 ## 2. Page helpers: unit tests
 ```bash
@@ -21,8 +21,8 @@ cd /tmp/mydapp/test && node --test nep17.test.mjs
 30 tests, no dependencies. On Node 24 give the file, not the folder (`node --test test/` fails with "test failed" for a directory). Address ↔ hash vectors come from `neo-go util convert` (G71 for NeoGo's reversed labels).
 
 ## 3. Local chain
-A NeoGo v0.124.0 privnet from NeoGo's own config and public test wallet, as in `recipes/n3-go-contract-setup.md` §7, with **one change: `EnableCORSWorkaround: true`** under `ApplicationConfiguration.RPC`, or the page can't read history from it (G106). Then fund the deployer (`Nhfg3TbpwogLvDGVvAvqyThbsHgoSUKwtn`) with 1000 GAS from the committee account, as in §7.
-Note G100: a v0.124.0 privnet runs with Huyao on, so fees are post-Huyao.
+A NeoGo v0.125.0 privnet from NeoGo's own config and public test wallet, as in `recipes/n3-go-contract-setup.md` §7, with **one change: `EnableCORSWorkaround: true`** under `ApplicationConfiguration.RPC`, or the page can't read history from it (G106). Then fund the deployer (`Nhfg3TbpwogLvDGVvAvqyThbsHgoSUKwtn`) with 1000 GAS from the committee account, as in §7.
+Note G100: a v0.125.0 privnet runs with Huyao on, so fees are post-Huyao.
 
 ## 4. Deploy and mint
 From the folder with `wc.yml` (§7 of the Go recipe):

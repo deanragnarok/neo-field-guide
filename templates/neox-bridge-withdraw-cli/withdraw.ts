@@ -160,8 +160,9 @@ console.log(`Neo X tx fees    tip ${formatGwei(tip)} gwei, max ${formatGwei(fees
 const account = from ?? DUMMY_FROM;
 const call = { address: TOKEN_BRIDGE, abi, functionName: "withdrawNative", args: [to, maxFee], value, account } as const;
 try {
-  const stateOverride = from ? undefined : [{ address: DUMMY_FROM, balance: value + parseEther("100") }];
-  await pub.simulateContract({ ...call, ...fees, stateOverride } as any);
+  const stateOverride = from ? undefined : [{ address: DUMMY_FROM, balance: value + parseEther("0.01") }];
+  // No fee fields here: with them and no gas limit, the node wants value + its 50M gas cap × max fee (≈ 3 GAS) in the wallet (G79).
+  await pub.simulateContract({ ...call, stateOverride } as any);
   console.log(`simulate         OK${from ? "" : " (dummy sender with a balance override)"}`);
 } catch (e) {
   const rev = e instanceof BaseError ? e.walk(x => x instanceof ContractFunctionRevertedError) : null;

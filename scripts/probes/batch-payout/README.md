@@ -1,6 +1,6 @@
 # Batch payouts vs a hostile receiver (G189)
 
-Last run 2026-12-13 with nccs / Neo.SmartContract.Framework 3.11.3 (.NET SDK 10), Neo-Express 3.11.3 and a NeoGo v0.124.0 privnet. `bash scripts/verify_batch_payout.sh` runs everything below.
+Last run 2026-12-29 with nccs / Neo.SmartContract.Framework 3.11.6 (.NET SDK 11), Neo-Express 3.11.3 and a NeoGo v0.125.0 privnet. `bash scripts/verify_batch_payout.sh` runs everything below.
 
 ## Contracts (probe only: never deploy on a public network)
 

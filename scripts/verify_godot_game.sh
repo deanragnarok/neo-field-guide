@@ -6,11 +6,12 @@
 #   3. game server + Godot headless test per chain: login by signed message, read items (locked), pay, server grants,
 #      replays refused, read items (unlocked)
 #   4. scripts/review.py on the template
-# Needs: Godot 4.7 .NET (GODOT=/path/to/Godot_mono.app/Contents/MacOS/Godot), .NET 10+ SDK, neo-go (module source in
+# Needs: Godot 4.7 .NET (GODOT=/path/to/Godot_mono.app/Contents/MacOS/Godot), .NET 11 SDK (G24), neo-go (module source in
 # GOMODCACHE for its privnet config + public test wallets), Foundry, python3.
 # Ports (override with env): N3 RPC 30433, P2P 20433, Anvil 18545, server 18080. Logs + work files in $WORK.
 # Nothing here touches a public network or a real key: NeoGo's public test wallets and Anvil's published dev keys.
 set -uo pipefail
+. "$(cd "$(dirname "$0")" && pwd)/node_guard.sh"   # stop_pids; warns about forgotten nodes
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 T="$REPO/templates/godot-neo-game"
 WORK="${WORK:-$(mktemp -d "${TMPDIR:-/tmp}/godot-game.XXXX")}"
@@ -30,7 +31,7 @@ FAILED=0; PIDS=()
 pass() { printf "  ✅ %s\n" "$1"; }
 fail() { printf "  ❌ %s\n" "$1"; FAILED=1; }
 rpc() { curl -s -m 5 -X POST "$R" -H 'content-type: application/json' -d "{\"jsonrpc\":\"2.0\",\"id\":$RANDOM,\"method\":\"$1\",\"params\":$2}"; }
-cleanup() { for p in "${PIDS[@]:-}"; do [ -n "$p" ] && kill "$p" 2>/dev/null; done; wait 2>/dev/null; }
+cleanup() { stop_pids ${PIDS[@]+"${PIDS[@]}"}; }
 trap cleanup EXIT
 vmstate() { grep -Eo 'VMState:[[:space:]]+[A-Z]+' "$1" | awk '{print $2}'; }
 busy() { lsof -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1; }

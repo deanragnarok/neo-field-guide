@@ -8,7 +8,7 @@ A small Godot 4.7 game ("Neo Item Shop") with the three patterns most games need
 
 | Folder | What |
 |---|---|
-| `contracts/n3/GameItems` | C# NEP-11 (devpack 3.11.3): `onNEP17Payment` takes GAS only, at exactly the price, with an order id of 16–32 bytes, then emits `OrderPaid`. Owner-only `Grant` works once per order and emits `ItemGranted`. Also `SetPrice` (capped) and `Withdraw` (with `Assert`). There is no `Verify`, and the only permission is GAS `transfer`, plus `onNEP11Payment` for receivers. |
+| `contracts/n3/GameItems` | C# NEP-11 (devpack 3.11.6): `onNEP17Payment` takes GAS only, at exactly the price, with an order id of 16–32 bytes, then emits `OrderPaid`. Owner-only `Grant` works once per order and emits `ItemGranted`. Also `SetPrice` (capped) and `Withdraw` (with `Assert`). There is no `Verify`, and the only permission is GAS `transfer`, plus `onNEP11Payment` for receivers. |
 | `contracts/neox` | Solidity ERC-721 (OpenZeppelin 5.7.0, Foundry): `pay(bytes32)` payable, then `OrderPaid`; owner `grant(orderId, kind)`, then `ItemGranted`, with `_mint` (no callback). Also `setPrice` and `withdraw`; 5 forge tests. |
 | `shared` | C# NEP-20 sign-data, sign and verify, plus the SIWE message and check, used by both the game and the server. |
 | `server` | C# game server (`HttpListener`): `/config`, `/n3/challenge`, `/n3/login`, `/neox/challenge`, `/neox/login`, `/order`, `/fulfil`, and `--selftest`, which runs NeoLine's NEP-20 test vector and SIWE. It signs only through `neo-go --wallet-config` and `cast --account/--password-file`, so it never holds a key. |
@@ -55,7 +55,7 @@ Web build:
 - **Server `/fulfil`:** if the payment isn't in a block yet, or no node answers, `/fulfil` returns 504 and the order stays open; send the same txid again later. Once the server has sent the grant (or the reward transfer), it never sends a second one. If that transaction's outcome isn't known, the order is `unknown` and `/fulfil` with the same txid re-checks that transaction. A grant that is in a block and failed leaves the order `failed`, for the operator to settle.
 
 ## Tested
-Tools: Godot 4.7.2 (.NET and standard), .NET SDK 11.0.100 / runtime 11.0.0 (net10.0 + RollForward, G162), Neo.Network.RPC.RpcClient 3.11.3, Nethereum.Web3 7.1.0, devpack/nccs 3.11.3, Foundry 1.10.1 (solc 0.8.38), OpenZeppelin 5.7.0, neo-go 0.124.0, Playwright 1.65.2, neon-dappkit 1.0.0; macOS arm64.
+Tools: Godot 4.7.2 (.NET and standard), .NET SDK 11.0.100 / runtime 11.0.0 (net10.0 + RollForward, G162), Neo.Network.RPC.RpcClient 3.11.3, Nethereum.Web3 7.1.0, devpack/nccs 3.11.6, Foundry 1.11.0 (solc 0.8.38), OpenZeppelin 5.7.0, neo-go 0.125.0, Playwright 1.65.2, neon-dappkit 1.0.0; macOS arm64.
 
 - **Local:** verified 2026-12-09 with `scripts/verify_godot_game.sh`.
   - Server self-test.

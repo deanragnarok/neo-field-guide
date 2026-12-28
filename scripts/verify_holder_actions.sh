@@ -6,6 +6,7 @@
 # Only NeoGo's public privnet wallet (wallet1_solo.json, password "one"). Ports: RPC 31533, P2P 21533 (override
 # with HOLDER_RPC_PORT). Needs neo-go v0.125.0 (CLI + module source in GOMODCACHE), python3.
 set -uo pipefail
+. "$(cd "$(dirname "$0")" && pwd)/node_guard.sh"   # stop_pids; warns about forgotten nodes
 export PATH="$PATH:$HOME/go/bin"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 PORT="${HOLDER_RPC_PORT:-31533}"; R="http://127.0.0.1:$PORT"
@@ -14,7 +15,7 @@ OWN=Nhfg3TbpwogLvDGVvAvqyThbsHgoSUKwtn      # single-sig account in wallet1_solo
 COM=NfgHwwTi3wHAS8aFAN243C5vGbkYDpqLHP      # committee multisig: holds the genesis NEO
 NEO=0xef4073a0f2b305a38ec4050e4d3d28bc40ea63f5
 FAILED=0; pass() { printf "  ✅ %s\n" "$1"; }; fail() { printf "  ❌ %s\n" "$1"; FAILED=1; }
-cleanup() { [ -n "${NODE_PID:-}" ] && kill "$NODE_PID" 2>/dev/null; }; trap cleanup EXIT
+cleanup() { stop_pids "${NODE_PID:-}"; }; trap cleanup EXIT
 cd "$WORK" || exit 1
 
 MOD="$(go env GOMODCACHE)/github.com/nspcc-dev/neo-go@${NEOGO_MOD:-v0.125.0}"

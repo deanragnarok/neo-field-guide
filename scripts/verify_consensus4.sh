@@ -10,13 +10,14 @@
 # Only NeoGo's public test wallets (.docker/wallets wallet1-4, cli/testdata/testwallet.json "testpass").
 # Ports: P2P 21631-21635, RPC 31631-31635 (CONS_BASE=31630 to move them). Needs neo-go v0.125.0 CLI + module source.
 set -uo pipefail
+. "$(cd "$(dirname "$0")" && pwd)/node_guard.sh"   # stop_pids; warns about forgotten nodes
 export PATH="$PATH:$HOME/go/bin"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 BASE="${CONS_BASE:-31630}"; P2PB=$((BASE - 10000))
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/consensus4.XXXXXX")"
 MOD="$(go env GOMODCACHE)/github.com/nspcc-dev/neo-go@${NEOGO_MOD:-v0.125.0}"; W="$MOD/.docker/wallets"
 FAILED=0; pass() { printf "  ✅ %s\n" "$1"; }; fail() { printf "  ❌ %s\n" "$1"; FAILED=1; }
-PIDS=(); cleanup() { for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null; done; }; trap cleanup EXIT
+PIDS=(); cleanup() { stop_pids ${PIDS[@]+"${PIDS[@]}"}; }; trap cleanup EXIT
 cd "$WORK" || exit 1
 NAMES=(one two three four); PASS=(one two three four)
 A=Nhfg3TbpwogLvDGVvAvqyThbsHgoSUKwtn; B=NMUedC8TSV2rE17wGguSvPk9XcmHSaT275; C=NdypBhqkz2CMMnwxBgvoC9X2XjKF5axgKo
@@ -89,7 +90,7 @@ grep -q "${PE:0:10}" <<<"$C1" && ! grep -q "${PD:0:10}" <<<"$C1" && pass "commit
 H2=$(height x 1); waitheight $((H2 + 5)) 1 60 && pass "blocks keep coming with 3 of 4 validators online (A, B, C; E has no node yet): dBFT needs M = 3" || fail "chain stalled with 3 of 4"
 
 echo "== 5. Stop node two (B): 2 of 4 validators online"
-kill "${PIDS[2]}"; wait "${PIDS[2]}" 2>/dev/null
+stop_pids "${PIDS[2]}"
 sleep 3; H3=$(height x 1); sleep 15; H4=$(height x 1)
 [ "$H4" -le "$((H3 + 1))" ] && pass "no new blocks for 15 s ($H3 → $H4): fewer than M = 3 validators can't commit" || fail "chain moved without quorum: $H3 → $H4"
 

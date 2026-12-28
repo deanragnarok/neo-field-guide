@@ -11,6 +11,7 @@
 # Needs: Python 3.13/3.14, neo-go CLI + module source (recipes/n3-go-contract-setup.md), free port 30333 (metrics port 20901: set PROM_PORT if taken).
 # Usage: bash scripts/verify_python_mamba.sh
 set -uo pipefail
+. "$(cd "$(dirname "$0")" && pwd)/node_guard.sh"   # stop_pids; warns about forgotten nodes
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/neo-python-mamba.XXXXXX")"
 export PATH="$PATH:$HOME/go/bin"
@@ -22,7 +23,7 @@ FAILED=0; NODE_PID=""
 pass() { printf "  ✅ %s\n" "$1"; }
 fail() { printf "  ❌ %s\n" "$1"; FAILED=1; }
 rpc() { curl -s -m 5 -X POST "$R" -H 'content-type: application/json' -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"$1\",\"params\":$2}"; }
-stop_node() { [ -n "$NODE_PID" ] && kill "$NODE_PID" 2>/dev/null; wait "$NODE_PID" 2>/dev/null; NODE_PID=""; }
+stop_node() { stop_pids "$NODE_PID"; NODE_PID=""; }
 trap stop_node EXIT
 cd "$WORK" || exit 1
 

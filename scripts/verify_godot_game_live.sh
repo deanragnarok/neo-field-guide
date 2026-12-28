@@ -13,6 +13,7 @@
 # Usage: WORK=<folder of a passed local run> scripts/verify_godot_game_live.sh t4|n3
 # Wallets are only passed to neo-go (--wallet-config) and cast (--account/--password-file); never read here.
 set -uo pipefail
+. "$(cd "$(dirname "$0")" && pwd)/node_guard.sh"   # stop_pids; warns about forgotten nodes
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="${WORK:?set WORK to a passed local run folder}"; MODE="${1:?t4 or n3}"
 GODOT="${GODOT:-$(command -v godot-mono || command -v godot || true)}"
@@ -21,7 +22,7 @@ SRV_PORT="${SRV_PORT:-18081}"
 FAILED=0; PIDS=()
 pass() { printf "  ✅ %s\n" "$1"; }
 fail() { printf "  ❌ %s\n" "$1"; FAILED=1; }
-cleanup() { for p in "${PIDS[@]:-}"; do [ -n "$p" ] && kill "$p" 2>/dev/null; done; wait 2>/dev/null; }
+cleanup() { stop_pids ${PIDS[@]+"${PIDS[@]}"}; }
 trap cleanup EXIT
 [ -d "$WORK/t/game" ] || { echo "no built template in $WORK/t (run verify_godot_game.sh first)"; exit 1; }
 lsof -iTCP:"$SRV_PORT" -sTCP:LISTEN >/dev/null 2>&1 && { echo "port $SRV_PORT in use"; exit 1; }
@@ -113,7 +114,7 @@ EOF
   start_server "$WORK/server-n3.json"
   printf '{"server":"http://127.0.0.1:%s/","chain":"n3","player":"%s","otherPlayer":"%s","otherExpectUnlocked":true,"expectLockedFirst":true,"expectUnlockedAfter":false}\n' \
     "$SRV_PORT" "$PLAYER" "$SRV" > "$WORK/test-n3.json"
-  MOD="$(go env GOMODCACHE)/github.com/nspcc-dev/neo-go@v0.124.0"; cp "$MOD/.docker/wallets/wallet1_solo.json" "$WORK/pub-wallet.json"; chmod u+w "$WORK/pub-wallet.json"
+  MOD="$(go env GOMODCACHE)/github.com/nspcc-dev/neo-go@v0.125.0"; cp "$MOD/.docker/wallets/wallet1_solo.json" "$WORK/pub-wallet.json"; chmod u+w "$WORK/pub-wallet.json"
   GAME_TEST_N3_WALLET="$WORK/pub-wallet.json" GAME_TEST_N3_PASSWORD=one run_game "$WORK/test-n3.json"
   echo "    after:  player $(bal $PLAYER); server $(bal $SRV)"
 fi

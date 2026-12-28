@@ -1,6 +1,6 @@
 # Recipe: encrypted messages between two N3 accounts with Meshline (Node)
 
-**Status:** ✅ Tested 2026-12-08 (macOS arm64), unattended: `bash scripts/verify_meshline.sh` with two throwaway accounts and a kept state folder; a second run with the same state reuses every device (2 per account, G166). Tools: Node 24.22.3, `@meshline/sdk` / `storage-node` / `transport-node` **0.1.0-alpha.8**, MainNet RPC `mainnet1.neo.coz.io` (read-only), relay `relay.meshline.neo.builders` (the only one in the MainNet registry). .NET SDK 11.0.100 for the contract part (§5).
+**Status:** ✅ Tested 2026-12-28 (macOS arm64), unattended: `bash scripts/verify_meshline.sh` with two throwaway accounts and a kept state folder; a second run with the same state reuses every device (2 per account, G166). Tools: Node 24.22.3, `@meshline/sdk` / `storage-node` / `transport-node` **0.1.0-alpha.8**, MainNet RPC `mainnet1.neo.coz.io` (read-only), relay `relay.meshline.neo.builders` (the only one in the MainNet registry). .NET SDK 11.0.100 for the contract part (§5).
 **Costs:** nothing. Messaging reads the registry and talks to the relay; **no transaction is sent** on any network.
 **Background:** `knowledge/concepts/meshline.md`; gotchas G153–G155, G157, G166 (`knowledge/gotchas/meshline.md`), G156.
 
@@ -9,7 +9,7 @@
 - **Two throwaway N3 accounts of your own** in NEP-6 files, each with a neo-go `--wallet-config` unlock file (`Path` + `Password`, mode 600), passed to the scripts by path. The scripts' loader (`wallet-config.mjs`) opens the key in the test process, which SKILL.md allows only here: it refuses an account that holds anything on MainNet or more than 0.001 GAS on TestNet. Never funded, never send a transaction, never used for anything else: they only sign Meshline messages. For a real app the user's own wallet signs (§4).
 - **Don't use shared public test accounts** (such as NeoGo's `.docker/wallets`): an account holds at most 8 Meshline devices, every new store or browser profile is a new device, and shared accounts fill up from everyone's runs (G166). An old device that signed contact grants can't be removed or replaced until the contacts confirm a grant from a newer device.
 - **Keep one device per place:** a fixed store folder in Node, a persistent profile in a browser. The verify script keeps both under `MESHLINE_STATE`; each account then has 2 devices (Node + browser) however often it runs.
-- Create the accounts with neo-go (v0.124.0 used; the password prompt needs a terminal):
+- Create the accounts with neo-go (v0.125.0 used; the password prompt needs a terminal):
 ```sh
 umask 077; mkdir -p ~/meshline-accounts
 neo-go wallet init -w ~/meshline-accounts/a.json

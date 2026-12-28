@@ -9,6 +9,7 @@
 # Touches nothing outside a temp folder. ~2-3 min.
 # Usage: bash scripts/verify_csharp_nep11.sh
 set -uo pipefail
+. "$(cd "$(dirname "$0")" && pwd)/node_guard.sh"   # stop_pids; warns about forgotten nodes
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/neo-nep11-verify.XXXXXX")"
 CHAIN="$WORK/chain.neo-express"
@@ -19,7 +20,6 @@ step() { local label="$1" log="$2"; shift 2; if "$@" >"$log" 2>&1; then pass "$l
 
 echo "== 1. Build + unit tests"
 command -v dotnet >/dev/null || { echo "  ❌ dotnet not found"; exit 1; }
-if ! dotnet --list-runtimes | grep -q "Microsoft.NETCore.App 10\."; then export DOTNET_ROLL_FORWARD=Major; echo "  ⚠️  no .NET 10 runtime → DOTNET_ROLL_FORWARD=Major (G24)"; fi
 cp -R "$REPO/templates/n3-csharp-nep11" "$WORK/src"
 rm -rf "$WORK/src/test/node_modules"
 cd "$WORK/src" || exit 1
@@ -41,7 +41,7 @@ echo "    $(dotnet tool list | grep -i neo.express | awk '{print "Neo.Express", 
 step "neoxp create" "$WORK/c1.log" "${NEOXP[@]}" create -o "$CHAIN" -f
 "${NEOXP[@]}" run -i "$CHAIN" -s 1 >"$WORK/node.log" 2>&1 &
 NODE_PID=$!
-trap '"${NEOXP[@]}" stop -i "$CHAIN" >/dev/null 2>&1; kill $NODE_PID 2>/dev/null' EXIT
+trap '"${NEOXP[@]}" stop -i "$CHAIN" >/dev/null 2>&1; stop_pids $NODE_PID' EXIT
 RPC_PORT="$(python3 -c "import json;print(json.load(open('$CHAIN'))['consensus-nodes'][0]['rpc-port'])")"
 RPC="http://127.0.0.1:$RPC_PORT"
 for i in $(seq 1 60); do curl -s -m 2 -X POST "$RPC" -d '{"jsonrpc":"2.0","id":1,"method":"getblockcount","params":[]}' | grep -q result && break; sleep 1; done

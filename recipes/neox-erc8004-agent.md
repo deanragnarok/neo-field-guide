@@ -1,7 +1,7 @@
 # Recipe: register an AI agent on Neo X with ERC-8004 (identity + reputation, viem)
 
-**Status:** ✅ Tested end to end on an **Anvil fork of T4** against the live registries, 2026-12-01. `scripts/verify_neox_erc8004.sh`. **Broadcast on live T4 ✅ 2026-12-03** with two Foundry keystore accounts (§6): agent id 2, every check passes, 0.0492 GAS in all.
-**Tools:** Foundry 1.10.1 (Anvil), node 24.22.3, viem 2.58.8, tsx 4.23.15. Registries: canonical ERC-8004 **v2.0.0** (`erc-8004/erc-8004-contracts` `b9e466c`).
+**Status:** ✅ Tested end to end 2026-12-28 with `scripts/verify_neox_erc8004.sh` on an **Anvil fork of T4** against the live registries and **on live T4** with two Foundry keystore accounts (§6): agent id 128, every check passes, 0.0432 GAS in all.
+**Tools:** Foundry 1.11.0 (Anvil), node 24.22.3, viem 2.58.8, tsx 4.23.15. Registries: canonical ERC-8004 **v2.0.0** (`erc-8004/erc-8004-contracts` `b9e466c`).
 **Template:** `templates/neox-erc8004-agent/` (`agent.ts`).
 
 ## 1. Addresses (checked on chain 2026-12-01, `neox-core.md` §8)
@@ -11,7 +11,7 @@
 | ReputationRegistry | `0x8004BAa17C55a88189AE136b182e5fdA19dE9b63` | `0x8004B663056A597Dffe9eCcC1965A193B7388713` |
 | ValidationRegistry | `0x8004Cc8439f36fd5F9F049D9fF86523Df6dAAB58` | `0x8004Cb1BF31DAf7788923b405b754f57acEB4272` |
 
-These are the same vanity addresses as on Ethereum, Base, Arbitrum etc. (mainnet set / testnet set), ERC-1967 proxies with the same implementations on both Neo X networks. ABIs: `abis/*.json` in `erc-8004/erc-8004-contracts`. Both registries hold agents (T4: ids 0–4; MainNet: id 0 exists; read with `ownerOf` 2026-12-09), so take your agent's id from the `Registered` event, never assume it (G97).
+These are the same vanity addresses as on Ethereum, Base, Arbitrum etc. (mainnet set / testnet set), ERC-1967 proxies with the same implementations on both Neo X networks. ABIs: `abis/*.json` in `erc-8004/erc-8004-contracts`. Both registries hold agents (T4: ids 0–128, 2026-12-28; MainNet: id 0 exists, 2026-12-09), so take your agent's id from the `Registered` event, never assume it (G97).
 
 ## 2. Run it locally
 ```bash
@@ -84,7 +84,7 @@ Scripted: `NEOX_ACCOUNT=<owner> NEOX_ACCOUNT_2=<client> bash scripts/verify_neox
 | owner `appendResponse` | `0x83398df2cabc71dade08e3d715cd41a2aa49219bd22db36878954a73b99b780c` | 123,799 |
 | client `revokeFeedback` #1 | `0xeb32b1b6c50fecd936f22fe4c44d430b5f875ef0e329fcb7cdd52bbc47d1b00f` | 36,244 |
 
-Gas is identical to the fork run (reverting cases are only simulated, so they cost nothing). Owner spent **0.0357476 GAS**, client **0.01346032 GAS**. Summary on chain: 96 with 0 decimals, then 9875 / 2 after the revoke (G97, on live T4). `resolve.ts` on T4 lists `#2 … via data … registration OK`. Agent 2 (`neo-price-agent`) stays registered on T4 as an example; a re-run registers a new id.
+Gas is identical to the fork run (reverting cases are only simulated, so they cost nothing). Owner spent **0.0357476 GAS**, client **0.01346032 GAS**. Summary on chain: 96 with 0 decimals, then 9875 / 2 after the revoke (G97, on live T4). `resolve.ts` on T4 lists `#2 … via data … registration OK`. **Gas moves with what is already stored:** the run of 2026-12-28 (agent id 128, `register` `0xefd2f0e8…62f4`) paid 444,191 gas for `register`, 175,475 for `setAgentURI`, 190,340 and 108,508 for the two feedbacks, 124,387 for the reply and 36,244 for the revoke: owner **0.02976212 GAS**, client **0.01340368 GAS**. Estimate each call before sending instead of using a figure from here. Agent 2 (`neo-price-agent`) stays registered on T4 as an example; a re-run registers a new id.
 
 Equivalent single `cast` call for the registration:
 ```bash

@@ -1,7 +1,7 @@
 # Recipe: Neo X ERC-721 (Foundry + OpenZeppelin) with a viem client
 
-**Status:** ✅ Tested end to end on an **Anvil fork of T4**, 2026-11-23. `verify_neox_erc721.sh` re-run on **Foundry 1.11.0** 2026-12-22: identical gas. **T4 broadcast (§7) ✅ 2026-12-03** (Foundry 1.10.1, two keystore accounts: owner deploys, a second account mints, viem reads, owner withdraws; G66 refusal seen live).
-**Tested on:** macOS arm64 · Foundry 1.10.0 · solc 0.8.38 (`evmVersion: osaka`) · OpenZeppelin Contracts **v5.7.0** · forge-std **v1.17.0** · Node 24.22.3 · viem **2.58.4** · tsx 4.23.15
+**Status:** ✅ Tested end to end on an **Anvil fork of T4**, 2026-11-23. `verify_neox_erc721.sh` verified on **Foundry 1.11.0** 2026-12-28: identical gas. **T4 broadcast (§7) ✅ 2026-12-03** (Foundry 1.10.1, two keystore accounts: owner deploys, a second account mints, viem reads, owner withdraws; G66 refusal seen live).
+**Tested on:** macOS arm64 · Foundry 1.11.0 · solc 0.8.38 (`evmVersion: osaka`) · OpenZeppelin Contracts **v5.7.0** · forge-std **v1.17.0** · Node 24.22.3 · viem **2.58.4** · tsx 4.23.15
 **Automated check:** `scripts/verify_neox_erc721.sh` (§2–§6 in a temp folder, ~40 s plus npm install; needs internet for the fork).
 **Template:** `templates/neox-foundry-erc721/`. Foundry install: `recipes/neox-foundry-deploy.md` §1.
 

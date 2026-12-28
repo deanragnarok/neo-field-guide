@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Oracle flow on a C# node (Neo-Express) with a C# contract (scripts/probes/csharp-oracle, devpack 3.11.3).
+# Oracle flow on a C# node (Neo-Express) with a C# contract (scripts/probes/csharp-oracle, devpack 3.11.6).
 #   build probe -> throwaway Neo-Express chain -> `oracle enable` -> deploy probe (G58 fallback)
 #   -> G54 request-time check -> at genesis policy: request with gasForResponse 0.1 GAS and 1 GAS,
 #      answered with `oracle response` (Neo-Express does NOT fetch the URL; it applies the request's
@@ -8,9 +8,10 @@
 #   -> `policy sync MainNet`, then 0.1 GAS again: response tx fees at MainNet policy (G72).
 # No internet needed for the oracle itself (only NuGet for the tools). No keys are read or printed:
 # Neo-Express signs with its own throwaway wallets.
-# Needs: .NET SDK (DOTNET_ROLL_FORWARD=Major is set automatically without a .NET 10 runtime, G24), python3.
+# Needs: .NET 11 SDK (G24), python3.
 # Usage: bash scripts/verify_oracle_neoxp.sh
 set -uo pipefail
+. "$(cd "$(dirname "$0")" && pwd)/node_guard.sh"   # stop_pids; warns about forgotten nodes
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/neoxp-oracle.XXXXXX")"
 CHAIN="$WORK/chain.neo-express"
@@ -24,7 +25,6 @@ cd "$WORK" || exit 1
 
 echo "== 0. Tools"
 command -v dotnet >/dev/null || { echo "  ❌ dotnet not found"; exit 1; }
-if ! dotnet --list-runtimes | grep -q "Microsoft.NETCore.App 10\."; then export DOTNET_ROLL_FORWARD=Major; echo "  ⚠️  no .NET 10 runtime → DOTNET_ROLL_FORWARD=Major (G24)"; fi
 step "tool manifest" "$WORK/t1.log" dotnet new tool-manifest
 step "install Neo.Express" "$WORK/t2.log" dotnet tool install Neo.Express
 NEOXP=(dotnet tool run neoxp --)
@@ -42,7 +42,7 @@ echo "== 2. Chain"
 step "neoxp create" "$WORK/c1.log" "${NEOXP[@]}" create -o "$CHAIN" -f
 "${NEOXP[@]}" run -i "$CHAIN" -s 1 >"$WORK/node.log" 2>&1 &
 NODE_PID=$!
-trap '"${NEOXP[@]}" stop -i "$CHAIN" >/dev/null 2>&1; kill $NODE_PID 2>/dev/null' EXIT
+trap '"${NEOXP[@]}" stop -i "$CHAIN" >/dev/null 2>&1; stop_pids $NODE_PID' EXIT
 RPC="http://127.0.0.1:$(python3 -c "import json;print(json.load(open('$CHAIN'))['consensus-nodes'][0]['rpc-port'])")"
 rpc() { curl -s -m 5 -X POST "$RPC" -H 'content-type: application/json' -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"$1\",\"params\":$2}"; }
 for i in $(seq 1 60); do rpc getblockcount '[]' | grep -q result && break; sleep 1; done

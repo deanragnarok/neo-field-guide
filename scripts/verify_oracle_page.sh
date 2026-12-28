@@ -9,15 +9,15 @@
 #   wallet opens = the sent tx's fees and a FAULTing test run refused (G182), RPC failover mid-session and
 #   "Outcome unknown" when no node shows the app log (G181), through two RPC proxies served by the test.
 # Local chain only; no keys created or printed. Screenshots and logs go to the work folder (or $OUT_DIR).
-# Needs: .NET SDK (DOTNET_ROLL_FORWARD=Major on 11, G24), neo-go CLI + module source, Node ≥ 20 + npm, free
+# Needs: .NET 11 SDK (G24), neo-go CLI + module source, Node ≥ 20 + npm, free
 # ports $NEOGO_RPC_PORT (default 30333; P2P = port − 10000), $PROM_PORT (20901, metrics) and $PRICE_PORT (default 18766).
 # Usage: bash scripts/verify_oracle_page.sh
 set -uo pipefail
+. "$(cd "$(dirname "$0")" && pwd)/node_guard.sh"   # stop_pids; warns about forgotten nodes
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 TPL="$REPO/templates/n3-csharp-oracle-pricefeed"
 WORK="${OUT_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/oracle-page.XXXXXX")}"; mkdir -p "$WORK"
 export PATH="$PATH:$HOME/go/bin" DOTNET_CLI_TELEMETRY_OPTOUT=1
-dotnet --list-runtimes 2>/dev/null | grep -q "Microsoft.NETCore.App 10\." || export DOTNET_ROLL_FORWARD=Major
 PORT="${NEOGO_RPC_PORT:-30333}"; P2P=$((PORT - 10000)); PRICE_PORT="${PRICE_PORT:-18766}"
 R=http://127.0.0.1:$PORT
 OWN=Nhfg3TbpwogLvDGVvAvqyThbsHgoSUKwtn   # single-sig account in wallet1_solo.json (deployer/owner)
@@ -29,7 +29,7 @@ pass() { printf "  ✅ %s\n" "$1"; }
 fail() { printf "  ❌ %s\n" "$1"; FAILED=1; }
 rpc() { curl -s -m 5 -X POST "$R" -H 'content-type: application/json' -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"$1\",\"params\":$2}"; }
 vmstate() { grep -Eo 'VMState:[[:space:]]+[A-Z]+' "$1" | awk '{print $2}'; }
-stop_node() { [ -n "$NODE_PID" ] && kill "$NODE_PID" 2>/dev/null; wait "$NODE_PID" 2>/dev/null; NODE_PID=""; }
+stop_node() { stop_pids "$NODE_PID"; NODE_PID=""; }
 trap stop_node EXIT
 cd "$WORK" || exit 1
 

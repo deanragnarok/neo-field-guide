@@ -5,11 +5,10 @@
 # Works in a temp folder; touches nothing else except installing/updating the Neo template package.
 # Takes ~2-5 min (NuGet downloads).
 #
-# Usage: bash scripts/verify_csharp.sh [--no-roll-forward]
-#   NEO_VERSION=3.10.2 bash scripts/verify_csharp.sh   # target Neo package version for step 4
+# Usage: bash scripts/verify_csharp.sh
+#   NEO_VERSION=<version> bash scripts/verify_csharp.sh   # template and target Neo package version (3.11.6 or later: .NET 11)
 set -uo pipefail
-NEO_VERSION="${NEO_VERSION:-3.11.3}"   # latest on NuGet as of 2026-11-19
-ROLL_FORWARD=1; [ "${1:-}" = "--no-roll-forward" ] && ROLL_FORWARD=0
+NEO_VERSION="${NEO_VERSION:-3.11.6}"   # latest on NuGet as of 2026-12-28
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/neo-csharp-verify.XXXXXX")"
 FAILED=0
@@ -27,19 +26,11 @@ run() {
 
 echo "== 1. Environment"
 echo "  OS: $(uname -sm)"
-if ! command -v dotnet >/dev/null; then echo "  ❌ dotnet not found. Install .NET SDK 10: https://dotnet.microsoft.com/download"; exit 1; fi
+if ! command -v dotnet >/dev/null; then echo "  ❌ dotnet not found. Install the .NET 11 SDK: https://dotnet.microsoft.com/download"; exit 1; fi
 SDK="$(dotnet --version)"; echo "  .NET SDK: $SDK"
-case "$SDK" in 10.*|1[1-9].*) pass ".NET SDK >= 10";; *) fail ".NET SDK $SDK is too old (need 10.x)";; esac
+# Every devpack 3.11.6 package targets net11.0 only (G24); 3.11.3 and earlier target net10.0.
+case "$SDK" in 1[1-9].*) pass ".NET SDK >= 11";; *) fail ".NET SDK $SDK is too old (devpack 3.11.6 needs 11.x, G24)";; esac
 echo "  Runtimes: $(dotnet --list-runtimes | grep Microsoft.NETCore.App | awk '{print $2}' | tr '\n' ' ')"
-# nccs targets net10.0 and needs a .NET 10 *runtime*; newer majors don't run it unless rolled forward (gotcha G24).
-if dotnet --list-runtimes | grep -q "Microsoft.NETCore.App 10\."; then
-  pass ".NET 10 runtime present"
-elif [ "$ROLL_FORWARD" = 1 ]; then
-  export DOTNET_ROLL_FORWARD=Major
-  echo "  ⚠️  No .NET 10 runtime: using DOTNET_ROLL_FORWARD=Major"
-else
-  fail "no .NET 10 runtime (install it side by side, or rerun without --no-roll-forward)"
-fi
 
 echo "== 2. Templates"
 run "Neo.SmartContract.Template $NEO_VERSION installed (--force)" "$WORK/template.log" \
@@ -98,7 +89,6 @@ grep -hE "Passed!|Failed!" "$WORK/4b-test.log" | head -2 | sed 's/^ */      /'
 run "build NEP-17 @ $NEO_VERSION" "$WORK/4c-build.log" dotnet build VerifyToken
 
 echo
-[ "${DOTNET_ROLL_FORWARD:-}" = Major ] && echo "NOTE: ran with DOTNET_ROLL_FORWARD=Major (no .NET 10 runtime installed)."
 if [ "$FAILED" = 0 ]; then echo "RESULT: ALL PASSED"; else echo "RESULT: SOME STEPS FAILED (errors shown inline above)"; fi
 echo "Work folder: $WORK  (safe to delete)"
 echo "Paste this whole output back to Claude."

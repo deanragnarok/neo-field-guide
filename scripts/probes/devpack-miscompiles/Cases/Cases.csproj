@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- run.sh sets DevpackVersion and TargetFramework: 3.11.3 (net10.0) or 3.11.6 (net11.0). -->
+  <PropertyGroup>
+    <DevpackVersion Condition="'$(DevpackVersion)' == ''">3.11.6</DevpackVersion>
+    <TargetFramework Condition="'$(DevpackVersion)' == '3.11.3'">net10.0</TargetFramework>
+    <TargetFramework Condition="'$(DevpackVersion)' != '3.11.3'">net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Neo.SmartContract.Framework" Version="$(DevpackVersion)" />
+  </ItemGroup>
+</Project>

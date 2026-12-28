@@ -10,6 +10,7 @@
 # Usage: bash scripts/verify_neox_erc8004.sh
 #        NEOX_ACCOUNT=t4-account bash scripts/verify_neox_erc8004.sh
 set -uo pipefail
+. "$(cd "$(dirname "$0")" && pwd)/node_guard.sh"   # stop_pids; warns about forgotten nodes
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/erc8004.XXXXXX")"
 PORT=${ANVIL_PORT:-8551}; RPC=http://127.0.0.1:$PORT
@@ -33,7 +34,7 @@ done
 
 echo "== 2. Anvil T4 fork"
 anvil --port "$PORT" --fork-url "$T4" --hardfork osaka >"$WORK/anvil.log" 2>&1 &
-APID=$!; trap 'kill $APID 2>/dev/null' EXIT
+APID=$!; trap 'stop_pids $APID' EXIT
 for _ in $(seq 1 30); do cast chain-id --rpc-url "$RPC" >/dev/null 2>&1 && break; sleep 1; done
 [ "$(cast chain-id --rpc-url "$RPC" 2>/dev/null)" = 12227332 ] && pass "fork up (chain 12227332, block $(cast block-number --rpc-url "$RPC"))" || { fail "anvil"; tail -5 "$WORK/anvil.log"; exit 1; }
 
@@ -70,7 +71,7 @@ grep -Eq "via data .*registration OK" "$WORK/resolve.txt" && pass "our data: reg
 DEAD=$(grep "❌" "$WORK/resolve.txt" | grep -cE '\| https?://')   # other people's agents on live T4 can point at dead web pages
 [ "$DEAD" -gt 0 ] && echo "    note: $DEAD agent(s) of other owners have an http(s) URI that doesn't answer"
 grep "❌" "$WORK/resolve.txt" | grep -qvE '\| https?://' && fail "a data: or neofs: agent URI could not be resolved"
-kill $APID 2>/dev/null; trap - EXIT
+stop_pids $APID; trap - EXIT
 
 if [ -n "${NEOX_ACCOUNT:-}" ]; then
   C2=${NEOX_ACCOUNT_2:-neox-test-2}

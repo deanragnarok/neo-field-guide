@@ -10,6 +10,7 @@
 #   4. transferring the NFT clears agentWallet (0x0)
 # Needs Foundry (anvil, cast) and jq. Usage: set-agent-wallet-fork.sh [t4-rpc]
 set -uo pipefail
+. "$(cd "$(dirname "$0")" && pwd)/../../node_guard.sh"   # stop_pids; warns about forgotten nodes
 RPC_UP="${1:-https://neoxt4seed1.ngd.network}"
 REG=0x8004A818BFB912233c491871b3d84c89A494BD9e   # IdentityRegistry, T4 (bane-labs docs networks.md)
 PORT="${PORT:-8619}"; RPC="http://127.0.0.1:$PORT"
@@ -23,7 +24,7 @@ reverts() { local want=$1 out; shift; out=$("$@" 2>&1); grep -q "$want" <<<"$out
 
 echo "anvil: $(anvil --version | head -1)"
 anvil --fork-url "$RPC_UP" --port "$PORT" --silent & APID=$!
-trap 'kill $APID 2>/dev/null' EXIT
+trap 'stop_pids $APID' EXIT
 for _ in $(seq 1 60); do cast chain-id --rpc-url "$RPC" >/dev/null 2>&1 && break; sleep 1; done
 [ "$(cast chain-id --rpc-url "$RPC")" = 12227332 ] || { echo "fork not up"; exit 1; }
 

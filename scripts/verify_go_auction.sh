@@ -9,6 +9,7 @@
 # Needs: Go + neo-go CLI on PATH (recipes/n3-go-contract-setup.md), python3, free ports 20333/30333.
 # Usage: bash scripts/verify_go_auction.sh
 set -uo pipefail
+. "$(cd "$(dirname "$0")" && pwd)/node_guard.sh"   # stop_pids; warns about forgotten nodes
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/go-auction.XXXXXX")"
 SRC="$WORK/src"
@@ -22,13 +23,13 @@ FAILED=0; NODE_PID=""
 pass() { printf "  ✅ %s\n" "$1"; }
 fail() { printf "  ❌ %s\n" "$1"; FAILED=1; }
 rpc() { curl -s -m 5 -X POST "$R" -H 'content-type: application/json' -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"$1\",\"params\":$2}"; }
-stop_node() { [ -n "$NODE_PID" ] && kill "$NODE_PID" 2>/dev/null; wait "$NODE_PID" 2>/dev/null; NODE_PID=""; }
+stop_node() { stop_pids "$NODE_PID"; NODE_PID=""; }
 trap stop_node EXIT
 vmstate() { grep -Eo 'VMState:[[:space:]]+[A-Z]+' "$1" | awk '{print $2}'; }
 cd "$WORK" || exit 1
 command -v neo-go >/dev/null || { echo "  ❌ neo-go not found"; exit 1; }
 MOD="$(go env GOMODCACHE)/github.com/nspcc-dev/neo-go@${NEOGO_MOD:-v0.125.0}"
-[ -f "$MOD/config/protocol.privnet.docker.single.yml" ] || { echo "  ❌ neo-go module source not in GOMODCACHE (go install github.com/nspcc-dev/neo-go/cli@v0.124.0 first)"; exit 1; }
+[ -f "$MOD/config/protocol.privnet.docker.single.yml" ] || { echo "  ❌ neo-go module source not in GOMODCACHE (go install github.com/nspcc-dev/neo-go/cli@v0.125.0 first)"; exit 1; }
 
 echo "== 1. Compile + unit tests"
 cp -R "$REPO/templates/n3-go-gas-auction" "$SRC"

@@ -9,14 +9,14 @@
 - Non-success oracle codes are stored in `lastCode` and emitted as `RequestFailed`.
 - `gasForResponse` = 1 GAS (G72). Each request costs ~1.65 GAS at Neo-Express genesis fees (0.5 GAS oracle price + 1 GAS response + execution). **At real policy that is far too much:** the unused part is burned, and a price callback uses ≈ 0.003 GAS (measured 2026-12-07: 0.2 GAS covered it with room to spare). Lower `GasForResponse` (or make it owner-settable) before TestNet/MainNet.
 - `state()` returns `[price, updatedBlock, decimals, lastCode, pendingNonce, pendingAt]`. `update(nef, manifest, data)` is owner-only.
-- URL/filter are constants (`api.binance.com … NEOUSDT`, `$.price`). Change them for your feed; the parser handles quoted and unquoted numbers.
+- URL/filter are constants (`data-api.binance.vision … NEOUSDT`; `api.binance.com` fails on the live oracle nodes, G212, `$.price`). Change them for your feed; the parser handles quoted and unquoted numbers.
 
 | Status | Detail |
 |---|---|
-| ✅ Builds | devpack + nccs 3.11.3 (2026-12-02), .NET SDK 11 with `DOTNET_ROLL_FORWARD=Major` (G24) |
-| ✅ Neo-Express run | `scripts/verify_oracle_pricefeed.sh` (Neo-Express 3.11.3, devpack 3.11.3, 2026-12-09). See `recipes/n3-oracle-pricefeed.md` |
-| ✅ Unit tests | 25 tests in `PriceFeed.UnitTests` (`Neo.SmartContract.Testing` 3.11.3, MSTest 4.4.1, 2026-12-02): the callback is called directly with `Engine.OnGetCallingScriptHash` faking the Oracle as caller. Run by `verify_oracle_pricefeed.sh` before the chain steps |
-| ✅ Web page | `web/`: price, update block + time, pending/failed state, owner-only **Request a new price** (NEP-21) with the fee shown before the wallet opens, RPC failover, unknown outcome kept apart from failure and checked on chain before another request. Verified 2026-12-16 with `scripts/verify_oracle_page.sh` (headless e2e on a NeoGo v0.124.0 privnet with its oracle on). Tested with: Playwright 1.65.2, neon-dappkit 1.0.0, Node 24.22.3, .NET SDK 11.0.100, devpack 3.11.3 |
+| ✅ Builds | devpack + nccs 3.11.6 (2026-12-29), .NET SDK 11 (G24) |
+| ✅ Neo-Express run | `scripts/verify_oracle_pricefeed.sh` (Neo-Express 3.11.3, devpack 3.11.6, 2026-12-29). See `recipes/n3-oracle-pricefeed.md` |
+| ✅ Unit tests | 25 tests in `PriceFeed.UnitTests` (`Neo.SmartContract.Testing` 3.11.6, MSTest 4.4.1, 2026-12-29): the callback is called directly with `Engine.OnGetCallingScriptHash` faking the Oracle as caller. Run by `verify_oracle_pricefeed.sh` before the chain steps |
+| ✅ Web page | `web/`: price, update block + time, pending/failed state, owner-only **Request a new price** (NEP-21) with the fee shown before the wallet opens, RPC failover, unknown outcome kept apart from failure and checked on chain before another request. Verified 2026-12-29 with `scripts/verify_oracle_page.sh` (headless e2e on a NeoGo v0.125.0 privnet with its oracle on). Tested with: Playwright 1.65.2, neon-dappkit 1.0.0, Node 24.22.3, .NET SDK 11.0.100, devpack 3.11.6 |
 | ⏳ Real oracle fetch | Neo-Express answers from a file. A real fetch was only run with the Go probe on NeoGo (`verify_go_privnet.sh oracle`) |
 
 ## Web page (`web/`)

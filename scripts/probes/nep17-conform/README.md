@@ -1,12 +1,12 @@
 # NEP-17 conformance probes (G187)
 
-Last run 2026-12-11 with nccs / Neo.SmartContract.Framework 3.11.3 (.NET SDK 10), Python 3 standard library only.
+Last compiled 2026-12-29 with nccs / Neo.SmartContract.Framework 3.11.6 (.NET SDK 11); the probe itself last run 2026-12-11, Python 3 standard library only.
 
 ## What nccs checks
 
 Three hand-written NEP-17 contracts whose `transfer` throws on a missing witness or a low balance (NEP-17 says return `false`):
 
-| Folder | `[SupportedStandards(Nep17)]` | read methods `[Safe]` | nccs 3.11.3 |
+| Folder | `[SupportedStandards(Nep17)]` | read methods `[Safe]` | nccs 3.11.6 |
 |---|---|---|---|
 | `UnsafeNep17` | yes | no | refused: 4 × `NC3006 … it is not safe` |
 | `ThrowingNep17` | yes | yes | compiles (the throwing `transfer` isn't checked) |

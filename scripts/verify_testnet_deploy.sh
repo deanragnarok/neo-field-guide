@@ -15,7 +15,7 @@
 # both lists must report the contract missing (a lagging node can't trigger a second deploy), and a deploy tx is recorded
 # in ~/.local/state/neo-dev-kb/ until its outcome is known: while one is pending, the script refuses to deploy again
 # (a duplicate deploy FAULTs but its ≥ 10 GAS system fee is still charged).
-# Needs: .NET SDK 10+ (DOTNET_ROLL_FORWARD=Major on 11, G24), neo-go ≥ 0.124.0 on PATH, python3, network.
+# Needs: .NET 11 SDK (G24), neo-go ≥ 0.124.0 on PATH, python3, network.
 # Usage: bash scripts/verify_testnet_deploy.sh            (stops before a deploy)
 #        DEPLOY=1 bash scripts/verify_testnet_deploy.sh   (allows the deploy, ≈ 10 GAS)
 #   N3_RPC: comma-separated NeoGo node list (default NSPCC rpc.t5, then COZ testnet1/testnet2), N3_RPC_CS: C# node list
@@ -28,7 +28,7 @@ set -uo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 TPL="$REPO/templates/n3-dapp-nep17"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/neo-testnet-deploy.XXXXXX")"
-export PATH="$PATH:$HOME/go/bin" DOTNET_ROLL_FORWARD=Major DOTNET_CLI_TELEMETRY_OPTOUT=1
+export PATH="$PATH:$HOME/go/bin" DOTNET_CLI_TELEMETRY_OPTOUT=1
 RLIST="${N3_RPC:-https://rpc.t5.n3.nspcc.ru:20331,https://testnet1.neo.coz.io:443,https://testnet2.neo.coz.io:443}"
 RCSLIST="${N3_RPC_CS:-http://seed1t5.neo.org:20332,http://seed2t5.neo.org:20332,http://seed3t5.neo.org:20332}"
 WC="${N3_WALLET_CONFIG:-$HOME/.neo-go/wallets/n3-account.yml}"

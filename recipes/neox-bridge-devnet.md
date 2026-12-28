@@ -1,7 +1,7 @@
 # Recipe: test the N3 ↔ Neo X native bridge locally (AxLabs devnet + hand relay)
 
-**Status:** ✅ Run 2026-12-03 (`scripts/verify_bridge_devnet.sh`, all checks passed): native bridge, **token bridge (NEO) and message bridge both ways** (steps 3–4; a full run of steps 1–4 takes ≈ 6.5 min).
-**Tested with:** `AxLabs/neox-bridge-devnet` `0374dec` (bridge-evm-contracts `230563c`, bridge-neo-contracts `e342a95`, go-ethereum v0.5.1, neo-cli 3.9.1 image) · Colima 0.10.3 · docker-compose 5.8.1 · docker-buildx 0.39.1 · Foundry 1.10.1 (host), 1.5.1 (in the deploy job) · neon-js 5.10.1 · viem 2.58.8 · Node 24 · NeoGo 0.124.0 (N3 test contract only).
+**Status:** ✅ Run 2026-12-28 (`scripts/verify_bridge_devnet.sh`, all checks passed): native bridge, **token bridge (NEO) and message bridge both ways** (steps 3–4; a full run of steps 1–4 takes ≈ 6.5 min).
+**Tested with:** `AxLabs/neox-bridge-devnet` `0374dec` (bridge-evm-contracts `230563c`, bridge-neo-contracts `e342a95`, go-ethereum v0.5.1, neo-cli 3.9.1 image) · Colima 0.10.3 · docker-compose 5.8.1 · docker-buildx 0.39.1 · Foundry 1.11.0 (host), 1.5.1 (in the deploy job) · neon-js 5.10.1 · viem 2.58.8 · Node 24 · NeoGo 0.125.0 (N3 test contract only).
 **Why a hand relay:** the devnet starts both chains and deploys every bridge contract, but the relayer and validators (`bane-labs/bridge`) aren't public, so nothing crosses by itself (G107). `scripts/probes/bridge-relay/relay.ts` (native), `token.ts` (token bridge) and `message.ts` (message bridge) play the relayer, signing with the devnet's **public** validator wallets (test keys checked into the devnet repo, empty passwords; never use this pattern with real keys).
 
 ## 1. Clone (under `$HOME`: Colima shares only your home folder, G107)

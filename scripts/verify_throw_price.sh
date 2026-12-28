@@ -7,9 +7,11 @@
 #      single-node privnet, `invokescript`. Both are built with `go install` into the work folder.
 # Each with Huyao on from block 0, and A/B also with Huyao off. Then runs the "catch" script on A with exactly B's
 # figure as the GAS limit (what a transaction gets when its system fee comes from B's estimate).
+# EXTRA_SCRIPTS=<file> adds scripts of your own (same format as scripts.txt); each whose price differs gets the limit check too.
 # Local only: nothing signed, nothing sent anywhere. Needs .NET 10 SDK, go, git, python3.
 # Ports: PORT (default 21433) P2P, +2 RPC, +3 Prometheus for C; the same +10 for D.   Usage: bash scripts/verify_throw_price.sh
 set -uo pipefail
+. "$(cd "$(dirname "$0")" && pwd)/node_guard.sh"   # stop_pids; warns about forgotten nodes
 HERE="$(cd "$(dirname "$0")" && pwd)"; PROBE="$HERE/probes/throw-price"
 WORK="${OUT_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/throw-price.XXXXXX")}"; mkdir -p "$WORK"
 WORK="$(cd "$WORK" && pwd -P)"   # /tmp is a symlink on macOS; the core source build fails (CS1591) through it
@@ -17,8 +19,9 @@ NEO_TAG="${NEO_TAG:-v3.11.6}"; NEO_SRC="${NEO_SRC:-$HOME/neo-work/src/neo}"; POR
 export PATH="$PATH:$HOME/go/bin" DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
 NEOGO_OLD="${NEOGO_OLD:-v0.124.0}"; NEOGO_NEW="${NEOGO_NEW:-v0.125.0}"
 FAILED=0; NODES=()
+cat "$PROBE/scripts.txt" ${EXTRA_SCRIPTS:+"$EXTRA_SCRIPTS"} >"$WORK/scripts.txt" || exit 1
 pass() { printf "  ✅ %s\n" "$1"; }; fail() { printf "  ❌ %s\n" "$1"; FAILED=1; }
-cleanup() { [ ${#NODES[@]} -gt 0 ] && kill "${NODES[@]}" 2>/dev/null; wait 2>/dev/null
+cleanup() { stop_pids ${NODES[@]+"${NODES[@]}"}
   [ -d "$WORK/neo-src" ] && git -C "$NEO_SRC" worktree remove --force "$WORK/neo-src" 2>/dev/null; rm -rf "$WORK"/a/bin "$WORK"/a/obj "$WORK"/b/bin "$WORK"/b/obj; }
 trap cleanup EXIT
 echo "work: $WORK"
@@ -28,7 +31,7 @@ echo "== 0. Builds"
 git -C "$NEO_SRC" fetch -q --tags origin 2>/dev/null
 rm -rf "$WORK/neo-src"; git -C "$NEO_SRC" worktree prune; git -C "$NEO_SRC" worktree add -q --detach "$WORK/neo-src" "$NEO_TAG" \
   || { echo "  ❌ tag $NEO_TAG not found in $NEO_SRC"; exit 1; }
-for d in a b; do mkdir -p "$WORK/$d"; cp "$PROBE"/Program.cs "$PROBE"/scripts.txt "$PROBE"/throw-price.csproj "$WORK/$d/"; done
+for d in a b; do mkdir -p "$WORK/$d"; cp "$PROBE"/Program.cs "$PROBE"/throw-price.csproj "$WORK/scripts.txt" "$WORK/$d/"; done
 ( cd "$WORK/a" && dotnet build -c Release -p:NeoVersion=3.11.3 ) >"$WORK/build-a.log" 2>&1 & PA=$!
 ( cd "$WORK/b" && dotnet build -c Release -p:NeoSrc="$WORK/neo-src" ) >"$WORK/build-b.log" 2>&1 & PB=$!
 ( for v in "$NEOGO_OLD" "$NEOGO_NEW"; do GOBIN="$WORK/neogo-$v" go install "github.com/nspcc-dev/neo-go/cli@$v" || exit 1; done ) >"$WORK/build-go.log" 2>&1 & PG=$!
@@ -50,7 +53,7 @@ sed -e "s#\"/wallet1_solo.json#\"$D/wallet1_solo.json#" -e "s#\"/wallet1.json#\"
     -e "s#- \":30333\"#- \"127.0.0.1:$((P + 2))\"#" -e "s#- \":20001\"#- \"127.0.0.1:$((P + 3))\"#" -e 's#- ":20011"#- "127.0.0.1:1"#' \
     "$MOD/config/protocol.privnet.docker.single.yml" >"$D/neogo.yml"
 "$WORK/neogo-$1/cli" node --config-file "$D/neogo.yml" >"$D/neogo.log" 2>&1 & NODES+=($!)
-python3 - "$PROBE/scripts.txt" "http://127.0.0.1:$((P + 2))" >"$3" <<'PY' || { fail "NeoGo $1 invokescript"; tail "$D/neogo.log"; }
+python3 - "$WORK/scripts.txt" "http://127.0.0.1:$((P + 2))" >"$3" <<'PY' || { fail "NeoGo $1 invokescript"; tail "$D/neogo.log"; }
 import base64, json, sys, time, urllib.request
 src, url = sys.argv[1:]
 def rpc(m, p):
@@ -94,19 +97,16 @@ print(("  ✅" if bd_same else "  ❌"), "after Huyao: B and D (newer pair) char
 diff = [n for n in a1 if a1[n][:2] != b1[n][:2]]
 print("  ℹ️ ", f"after Huyao, {tag} differs from 3.11.3 on: {', '.join(diff) or 'nothing'}")
 open(f"{w}/diff.txt", "w").write(" ".join(diff))
-open(f"{w}/b-catch-gas.txt", "w").write(b1["catch"][1])
+open(f"{w}/b-gas.txt", "w").write("".join(f"{n} {b1[n][1]}\n" for n in diff if b1[n][0] == "HALT" and not n.startswith("gasleft")))
 sys.exit(0 if pre_same and ac_same and bd_same else 1)
 PY
 [ $? -eq 0 ] || FAILED=1
 
-echo "== 3. A with B's estimate as the limit (catch script)"
-LIM="$(cat "$WORK/b-catch-gas.txt")"
-if grep -qw catch "$WORK/diff.txt"; then
-  run a huyao "$LIM" >"$WORK/a-limit.txt" 2>&1
-  L="$(grep '^catch ' "$WORK/a-limit.txt")"; echo "    3.11.3, limit $LIM: $L"
-  [[ "$L" == "catch FAULT"* ]] && pass "a system fee taken from $NEO_TAG's estimate runs out of GAS on 3.11.3" || fail "expected FAULT with limit $LIM"
-else
-  pass "$NEO_TAG charges the same as 3.11.3 for a caught THROW: nothing to check"
-fi
+echo "== 3. A with B's estimate as the limit"
+[ -s "$WORK/b-gas.txt" ] || pass "$NEO_TAG charges the same as 3.11.3 for a caught THROW: nothing to check"
+while read -r NAME LIM; do
+  LA="$(run a huyao "$LIM" 2>&1 | grep "^$NAME ")"; LB="$(run b huyao "$LIM" 2>&1 | grep "^$NAME ")"
+  [[ "$LA" == "$NAME FAULT"* && "$LB" == "$NAME HALT"* ]] && pass "$NAME, limit $LIM: $NEO_TAG HALT, 3.11.3 FAULT (${LA#* * })" || fail "$NAME, limit $LIM: 3.11.3 '$LA', $NEO_TAG '$LB'"
+done <"$WORK/b-gas.txt"
 [ $FAILED -eq 0 ] && echo "ALL PASS" || echo "SOME CHECKS FAILED"
 exit $FAILED

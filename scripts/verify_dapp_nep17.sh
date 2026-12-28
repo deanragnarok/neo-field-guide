@@ -11,15 +11,16 @@
 #   ~/.config/neo-dev-kb/walletconnect-project-id or $WALLETCONNECT_PROJECT_ID) → 5 on-chain balances read back with neo-go.
 # Signing uses NeoGo's public privnet test wallet (wallet1_solo.json, password "one", shipped in the neo-go
 # module). Local chain only; no keys are created or printed.
-# Needs: .NET SDK 10+ (DOTNET_ROLL_FORWARD=Major on 11, G24), Node ≥ 20 + npm, neo-go CLI + module source
+# Needs: .NET 11 SDK (G24), Node ≥ 20 + npm, neo-go CLI + module source
 # (recipes/n3-go-contract-setup.md), free port 30333 (or set NEOGO_RPC_PORT; P2P uses NEOGO_RPC_PORT-10000; metrics: PROM_PORT, 20901). First run downloads npm packages and Playwright's
 # headless Chromium (~100 MB) into the template's test/ folder and the Playwright cache.
 # Usage: bash scripts/verify_dapp_nep17.sh
 set -uo pipefail
+. "$(cd "$(dirname "$0")" && pwd)/node_guard.sh"   # stop_pids; warns about forgotten nodes
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 TPL="$(cd "${1:-$REPO/templates/n3-dapp-nep17}" && pwd)"   # or a project folder built from the template
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/neo-dapp-nep17.XXXXXX")"
-export PATH="$PATH:$HOME/go/bin" DOTNET_ROLL_FORWARD=Major DOTNET_CLI_TELEMETRY_OPTOUT=1
+export PATH="$PATH:$HOME/go/bin" DOTNET_CLI_TELEMETRY_OPTOUT=1
 PORT="${NEOGO_RPC_PORT:-30333}"; P2P=$((PORT - 10000))
 R=http://127.0.0.1:$PORT
 OWN=Nhfg3TbpwogLvDGVvAvqyThbsHgoSUKwtn   # single-sig account in wallet1_solo.json (deployer/owner)
@@ -29,7 +30,7 @@ pass() { printf "  ✅ %s\n" "$1"; }
 fail() { printf "  ❌ %s\n" "$1"; FAILED=1; }
 rpc() { curl -s -m 5 -X POST "$R" -H 'content-type: application/json' -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"$1\",\"params\":$2}"; }
 fees() { rpc getrawtransaction "[\"$1\", true]" | python3 -c 'import json,sys;t=json.load(sys.stdin)["result"];print("sysfee %.8f + netfee %.8f GAS" % (int(t["sysfee"])/1e8, int(t["netfee"])/1e8))'; }
-stop_node() { [ -n "$NODE_PID" ] && kill "$NODE_PID" 2>/dev/null; wait "$NODE_PID" 2>/dev/null; NODE_PID=""; }
+stop_node() { stop_pids "$NODE_PID"; NODE_PID=""; }
 trap stop_node EXIT
 cd "$WORK" || exit 1
 
@@ -74,7 +75,7 @@ grep -q 'VMState:[[:space:]]*HALT' "$WORK/deploy.log" && [ -n "$H" ] && pass "de
 neo-go contract invokefunction -r "$R" --wallet-config "$WORK/wc.yml" -a "$OWN" --force --await "$H" mint "$OWN" 100000000000 -- "$OWN:CalledByEntry" >"$WORK/mint.log" 2>&1
 grep -q 'VMState:[[:space:]]*HALT' "$WORK/mint.log" && pass "mint 1000 DEMO to the deployer (owner; $(fees "$(grep -Eo '^[0-9a-f]{64}' "$WORK/mint.log" | head -1)"))" || { fail "mint"; tail -8 "$WORK/mint.log"; exit 1; }
 
-echo "== 3b. NNS stand-in: the real NameService source (scripts/probes/nns-standin), devpack 3.11.3"
+echo "== 3b. NNS stand-in: the real NameService source (scripts/probes/nns-standin), devpack 3.11.6"
 NNS_NAME=demo-recipient.neo
 cp -R "$REPO/scripts/probes/nns-standin" "$WORK/nns" && rm -rf "$WORK/nns/bin" "$WORK/nns/obj"
 ( cd "$WORK/nns" && dotnet build -m:1 ) >"$WORK/nns-build.log" 2>&1

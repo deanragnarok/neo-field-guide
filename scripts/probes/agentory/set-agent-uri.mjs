@@ -58,13 +58,13 @@ const uri = flags.includes("--data") ? `data:application/json;base64,${Buffer.fr
 const block = await pub.getBlock();
 const tip = 20_000_000_000n;
 const maxFeePerGas = 2n * (block.baseFeePerGas ?? 0n) + tip;
-const { request } = await pub.simulateContract({ account, address: REGISTRY, abi, functionName: "setAgentURI", args: [agentId, uri], maxFeePerGas, maxPriorityFeePerGas: tip });
+const { request } = await pub.simulateContract({ account, address: REGISTRY, abi, functionName: "setAgentURI", args: [agentId, uri] });   // no fee fields: with them the node wants ≈ 3 GAS in the wallet (G79)
 const gas = await pub.estimateContractGas({ account, address: REGISTRY, abi, functionName: "setAgentURI", args: [agentId, uri] });
 console.log(`agent ${agentId} on ${CHAINS[chainId]}: setAgentURI → ${uri.startsWith("data:") ? `data: URI, ${uri.length} characters` : uri}`);
 console.log(`  gas ≈ ${gas} (≈ ${formatEther(gas * ((block.baseFeePerGas ?? 0n) + tip))} GAS at the current base fee + 20 gwei)`);
 if (!flags.includes("--send")) { console.log("  simulated only; add --send to send"); process.exit(0); }
 const wallet = createWalletClient({ account, chain, transport: http(rpc) });
-const hash = await wallet.writeContract(request);
+const hash = await wallet.writeContract({ ...request, maxFeePerGas, maxPriorityFeePerGas: tip });
 console.log(`  sent ${hash}`);
 const rc = await pub.waitForTransactionReceipt({ hash, timeout: 120_000 });
 if (rc.status !== "success") throw new Error(`setAgentURI reverted (${hash})`);

@@ -4,6 +4,7 @@
 # Uses ports 51012/51013. Needs the .NET 11 SDK (Neo-Express 3.11.3, G24) or NEOXP=<release binary>.
 # Usage: bash scripts/probes/csharp-tempstorage/run_on_neoxp.sh
 set -uo pipefail
+. "$(cd "$(dirname "$0")" && pwd)/../../node_guard.sh"   # stop_pids; warns about forgotten nodes
 REPO="$(cd "$(dirname "$0")/../../.." && pwd -P)"
 W="$(mktemp -d "${TMPDIR:-/tmp}/neoxp-tempstorage.XXXXXX")"; W="$(cd "$W" && pwd -P)"; cd "$W" || exit 1
 if [ -n "${NEOXP:-}" ]; then N="$NEOXP"
@@ -13,12 +14,14 @@ else
 fi
 echo "neoxp $("$N" --version)"
 cp -R "$REPO/scripts/probes/csharp-tempstorage" src
-( cd src && DOTNET_ROLL_FORWARD=Major dotnet build TempProbe/TempProbe.csproj -m:1 >"$W/build.log" 2>&1 ) || { echo "build failed"; tail -5 "$W/build.log"; exit 1; }
+( cd src && dotnet build TempProbe/TempProbe.csproj -m:1 >"$W/build.log" 2>&1 ) || { echo "build failed"; tail -5 "$W/build.log"; exit 1; }
 NEF="$(find "$W/src/TempProbe" -path '*/bin/sc/*.nef' | head -1)"; echo "nef: $NEF"
 "$N" create -o c.neo-express -f >/dev/null
 python3 -c 'import json;d=json.load(open("c.neo-express"));n=d["consensus-nodes"][0];n["rpc-port"]=51012;n["tcp-port"]=51013;json.dump(d,open("c.neo-express","w"))'
-("$N" run -i c.neo-express -s 1 >run.log 2>&1 &); sleep 8
 X=(-i c.neo-express)
+"$N" run "${X[@]}" -s 1 >run.log 2>&1 & NODE_PID=$!
+trap '"$N" stop "${X[@]}" >/dev/null 2>&1; stop_pids $NODE_PID' EXIT
+sleep 8
 "$N" wallet create alice "${X[@]}" >/dev/null; "$N" transfer 1000 gas genesis alice "${X[@]}" >/dev/null; sleep 2
 "$N" contract deploy "$NEF" alice --gas 0 "${X[@]}" >d.log 2>&1 || { echo "deploy failed"; cat d.log; }
 sleep 2; NAME="$(python3 -c 'import json,sys,glob;print(json.load(open(glob.glob(sys.argv[1]+"/*.manifest.json")[0]))["name"])' "$(dirname "$NEF")")"; echo "contract: $NAME"
@@ -41,4 +44,4 @@ echo "  expiration(k1mainnet): $(read1 expiration k1mainnet)"
 echo "  after +2 days, get k1mainnet: $(read1 get k1mainnet)"
 echo "  after +2 days, get k2mainnet: $(read1 get k2mainnet)"
 echo "  findKeys k: $(read1 findKeys k)"
-"$N" stop "${X[@]}" >/dev/null; echo "work folder: $W (safe to delete)"
+echo "work folder: $W (safe to delete)"

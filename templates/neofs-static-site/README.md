@@ -2,7 +2,7 @@
 
 A small multi-page site to deploy to a NeoFS container and serve through the REST gateway, with a headless Chromium checker and a reverse proxy for your own domain. Recipe: `recipes/neofs-static-site.md`. Deploy script: `scripts/neofs_site_deploy.sh`.
 
-**Status:** ✅ 2026-12-09: `npm test` passes offline; deployed to NeoFS TestNet and checked through `rest.t5.fs.neo.org` with `scripts/verify_neofs_site.sh` (Node 24.22.3, Playwright 1.65.2, `neofs-cli` v0.59.0). Live: <https://rest.t5.fs.neo.org/v1/objects/2fKW7qiDFHBbVfaiHKcU8RfWEa4Teu6zXhmtiMAKrVD6/by_attribute/FilePath/index.html>
+**Status:** ✅ 2026-12-28: `npm test` passes offline; deployed to NeoFS TestNet and checked through `rest.t5.fs.neo.org` with `scripts/verify_neofs_site.sh` (Node 24.22.3, Playwright 1.65.2, `neofs-cli` v0.59.0). Live: <https://rest.t5.fs.neo.org/v1/objects/2fKW7qiDFHBbVfaiHKcU8RfWEa4Teu6zXhmtiMAKrVD6/by_attribute/FilePath/index.html>
 
 ```
 site/                 the website: put your own files here

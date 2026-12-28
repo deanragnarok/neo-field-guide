@@ -10,6 +10,7 @@ Exit code 1 if there is an unsilenced high or medium finding. Rules:
   N3-PAYMENT-CALLER   high    onNEP17Payment/onNEP11Payment doesn't check which token called it (§2.1)
   N3-ORACLE-CALLER    high    oracle callback doesn't check the caller is the Oracle contract (§2.4)
   N3-ORACLE-WITNESS   medium  CheckWitness inside an oracle callback: false for normal requests (G74) (§2.4)
+  N3-ORACLE-HOST      medium  an oracle URL on api.binance.com: TestNet's oracle nodes answer it with Error (255) (G212) (§2.4)
   N3-TRANSFER-RESULT  high    a token transfer's boolean result is ignored (G30) (§2.2)
   N3-LOCKED-FUNDS     medium  accepts tokens but never sends any out: whatever arrives is stuck (§2.3)
   N3-PULL-FROM-SELF   high    transfers from a caller-given `from` with no CheckWitness(from): passing the
@@ -24,6 +25,10 @@ Exit code 1 if there is an unsilenced high or medium finding. Rules:
   N3-TIME             info    block time used: ms, set by the primary within limits (§3.1)
   N3-STRLEN           low     StdLib.strLen (C# also ByteString.TextElementCount(), Python also len() of a str): counts code points since Huyao,
                               text elements before on C# nodes, so a limit built on it changed at the fork (G98) (§4.3)
+  N3-SIG-CHECK        info    CryptoLib.recoverSecp256K1 / verifyWithECDsa: both accept a high s, so a second valid signature can be
+                              made from any valid one; the replay key must be a signed nonce, never the signature (G211) (§1.8)
+  N3-DEVPACK-OLD      medium  a C# project builds with nccs or the devpack framework before 3.11.6: those compile some code to wrong
+                              results without an error, and can leave a [NoReentrant] lock set for good (G213) (§0)
   N3-TEMP-STORAGE     info    TemporaryStorage.put: the record vanishes at validTill with no event, so a missing one must
                               mean "refuse", and nothing of value belongs in it (G89) (§4.2)
   N3-DEPLOY-MINT      info    tokens minted (a Transfer event) in _deploy: NeoGo nodes' getnep17/getnep11transfers
@@ -361,6 +366,22 @@ def check_source(path, text: str, lang: str):
                       "protect storage or fees, cap the byte length instead (up to 4 bytes per character, so raise the number; "
                       "Python: len(to_bytes(x))), on new text only, never on stored text; for a visible-length limit, "
                       "re-check it and use the same count in the page ([...s].length) (G98).")
+    if re.search(r"\boracle", src, re.I):
+        for mm in re.finditer(r"https://api\.binance\.com\b", src):
+            yield Finding("N3-ORACLE-HOST", "medium", p, line_of(src, mm.start()),
+                          "api.binance.com answers your own computer but not the oracle nodes: TestNet's return code Error "
+                          "(255), and each request still costs its fee and gasForResponse. data-api.binance.vision serves "
+                          "the same JSON and works there (G212). Make one real request on the target network before launch.")
+    for mm in re.finditer(r"\b(?:[Rr]ecover_?[Ss]ecp256_?[Kk]1|[Vv]erify_?[Ww]ith_?ECD[Ss][Aa]|verify_with_ecdsa)\s*\(", src):
+        before = src[src.rfind("\n", 0, mm.start()) + 1: mm.start()]
+        if re.search(r"(?:\b(?:extern|native)\b.*|\bdef\s+|\bfunc\s+(?:\([^)]*\)\s*)?)$", before):
+            continue  # the wrapper's own declaration, not a call
+        yield Finding("N3-SIG-CHECK", "info", p, line_of(src, mm.start()),
+                      "signature checked in the contract. recoverSecp256K1 and verifyWithECDsa accept a high s, so anyone "
+                      "can turn a valid signature into a second valid one: never store the signature (or its hash) as "
+                      "used; store a signed nonce and put the network magic and this contract's hash in the signed data. "
+                      "recoverSecp256K1 recovers secp256k1 keys only (not N3 wallets) and returns a compressed key, not an "
+                      "address (G211).")
     for mm in re.finditer(r"\b(?:TemporaryStorage|tempstorage)\s*(?:\(\s*\))?\s*\.\s*[Pp]ut\s*\(", src):
         yield Finding("N3-TEMP-STORAGE", "info", p, line_of(src, mm.start()),
                       "the record vanishes at validTill with no event or callback, and any contract can read it. Check that a "
@@ -498,6 +519,25 @@ def check_yaml(path, text: str):
                               "NeoGo config allows calling any method of any contract: name the hash and methods.")
 
 
+DEVPACK_FIXED = (3, 11, 6)
+DEVPACK_PINS = (
+    re.compile(r'"neo\.compiler\.csharp"\s*:\s*\{[^}]*?"version"\s*:\s*"(\d+)\.(\d+)\.(\d+)', re.I),
+    re.compile(r'<Package(?:Reference|Version)\s[^>]*?Include="Neo\.SmartContract\.Framework"[^>]*?\sVersion="\[?(\d+)\.(\d+)\.(\d+)', re.I),
+    re.compile(r'<PackageReference\s[^>]*?Include="Neo\.SmartContract\.Framework"[^>/]*>\s*<Version>(\d+)\.(\d+)\.(\d+)', re.I),
+)
+
+
+def check_devpack(path, text: str):
+    """The nccs tool manifest, a .csproj or Directory.Packages.props that pins a devpack with known miscompiles."""
+    for pin in DEVPACK_PINS:
+        for mm in pin.finditer(text):
+            if tuple(map(int, mm.groups())) < DEVPACK_FIXED:
+                yield Finding("N3-DEVPACK-OLD", "medium", str(path), line_of(text, mm.start(1)),
+                              f"devpack {'.'.join(mm.groups())}: before 3.11.6 nccs compiles some C# to wrong results without an "
+                              "error (argument order, checked lambdas, byte conversions, a [NoReentrant] lock that stays set). "
+                              "Move every Neo package, nccs and the target framework (net11.0) to 3.11.6 and re-run the tests (G213, G24).")
+
+
 def check_hashes(path, text: str):
     p = str(path)
     for mm in re.finditer(r"(?<![0-9a-fA-F])(?:0x)?([0-9a-fA-F]{40})(?![0-9a-fA-F])", text):
@@ -515,7 +555,7 @@ CONTRACT_MARK = {"cs": re.compile(r"^using Neo\.SmartContract\.Framework", re.M)
 
 
 def check(paths):
-    for f in iter_files(paths, {".cs", ".go", ".py", ".java", ".json", ".yml", ".yaml"}):
+    for f in iter_files(paths, {".cs", ".go", ".py", ".java", ".json", ".yml", ".yaml", ".csproj", ".props"}):
         text = read(f)
         lang = LANG.get(f.suffix)
         if lang and CONTRACT_MARK[lang].search(text):
@@ -524,6 +564,8 @@ def check(paths):
             yield from check_manifest(f, text)
         elif f.suffix in (".yml", ".yaml") and "permissions:" in text:
             yield from check_yaml(f, text)
+        elif f.suffix in (".csproj", ".props") or f.name == "dotnet-tools.json":
+            yield from check_devpack(f, text)
         yield from check_hashes(f, text)
 
 
