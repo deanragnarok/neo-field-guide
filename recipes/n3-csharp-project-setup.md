@@ -34,7 +34,7 @@ dotnet new neocontract -n MyContract -o MyContract     # contract + MSTest proje
 ```
 
 ## 4. Check that every Neo version matches (G25)
-**Template 3.11.6 writes 3.11.6 everywhere**, so for a new project this step is only a check. **An existing project** on an older devpack should move before MainNet: older compilers can produce wrong results without a warning (G213). Set **all** of these together (**3.11.6** is the NuGet latest as of 2026-12-29):
+**Template 3.11.6 writes 3.11.6 everywhere**, so for a new project this step is only a check. **An existing project** on an older devpack should move before MainNet: older compilers can produce wrong results without a warning (G213). **If it is already deployed,** a rebuild can also make stored records unreachable: do G213's storage check and test the update from the old NEF first. Set **all** of these together (**3.11.6** is the NuGet latest as of 2026-12-29):
 - `<TargetFramework>net11.0</TargetFramework>` in each `.csproj`; with `net10.0` the restore fails with `NU1202` (G24)
 - every `PackageReference Include="Neo.*" Version="…"` in each `.csproj` (Framework, Analyzer, Testing)
 - `"neo.compiler.csharp": { "version": "…" }` in each `.config/dotnet-tools.json`

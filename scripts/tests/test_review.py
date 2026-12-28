@@ -218,6 +218,32 @@ class N3Contracts(unittest.TestCase):
                 self.assertEqual([], run(review_n3, {name: src % ok}), (name, ok))
         other = '<Project>\n<PackageReference Include="Neo.Network.RPC.RpcClient" Version="3.11.3" />\n</Project>'
         self.assertEqual([], run(review_n3, {"Client.csproj": other}))   # an off-chain client compiles no contract
+        self.assertEqual([], run(review_n3, {"C.csproj": "<Project>\n<!-- " + (ref % "3.11.3") + " -->\n</Project>"}))
+
+    def test_devpack_version_forms(self):
+        def got(files):
+            return [f[:2] for f in run(review_n3, files)]
+        ref = '<Project>\n<PropertyGroup><X>1</X>%s</PropertyGroup>\n<PackageReference %s />\n</Project>'
+        inc = 'Include="Neo.SmartContract.Framework" '
+        old, hand = [("N3-DEVPACK-OLD", "medium")], [("N3-DEVPACK-OLD", "info")]
+        self.assertEqual(old, got({"T.csproj": ref % ("", 'Version="3.11.3" ' + inc)}))              # Version first
+        var = inc + 'Version="$(NeoVersion)"'
+        self.assertEqual(old, got({"T.csproj": ref % ("<NeoVersion>3.11.3</NeoVersion>", var)}))      # property, same file
+        self.assertEqual([], got({"T.csproj": ref % ("<NeoVersion>3.11.6</NeoVersion>", var)}))
+        shared = "<Project><PropertyGroup><NeoVersion>%s</NeoVersion></PropertyGroup></Project>"
+        self.assertEqual(old, got({"Directory.Build.props": shared % "3.10.2", "src/T.csproj": ref % ("", var)}))
+        self.assertEqual([], got({"Directory.Build.props": shared % "3.11.6", "src/T.csproj": ref % ("", var)}))
+        self.assertEqual(hand, got({"T.csproj": ref % ("", var)}))                                   # set nowhere we can see
+        self.assertEqual(hand, got({"T.csproj": ref % ("", inc + 'Version="3.11.*"')}))
+        self.assertEqual(old, got({"T.csproj": ref % ("", inc + 'Version="3.10.*"')}))
+        self.assertEqual([], got({"T.csproj": ref % ("", inc + 'Version="3.12.*"')}))
+        self.assertEqual([], got({"T.csproj": ref % ("", inc)}))                                     # central versions
+
+    def test_devpack_nef(self):
+        for compiler, want in {"Neo.Compiler.CSharp 3.11.3+9cc6a85": ["N3-DEVPACK-OLD"], "Neo.Compiler.CSharp 3.11.6+716ae20": [],
+                               "neo-go-0.124.0": []}.items():
+            nef = "NEF3" + compiler.ljust(64, "\0") + "\0" * 8
+            self.assertEqual(want, rules(run(review_n3, {"c.nef": nef})), compiler)
 
     def test_temporary_storage(self):
         for name, src in {

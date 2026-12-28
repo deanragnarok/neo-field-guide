@@ -28,7 +28,8 @@ Exit code 1 if there is an unsilenced high or medium finding. Rules:
   N3-SIG-CHECK        info    CryptoLib.recoverSecp256K1 / verifyWithECDsa: both accept a high s, so a second valid signature can be
                               made from any valid one; the replay key must be a signed nonce, never the signature (G211) (§1.8)
   N3-DEVPACK-OLD      medium  a C# project builds with nccs or the devpack framework before 3.11.6: those compile some code to wrong
-                              results without an error, and can leave a [NoReentrant] lock set for good (G213) (§0)
+                              results without an error, and can leave a [NoReentrant] lock set for good (G213) (§0);
+                              info when the version can't be read from the files
   N3-TEMP-STORAGE     info    TemporaryStorage.put: the record vanishes at validTill with no event, so a missing one must
                               mean "refuse", and nothing of value belongs in it (G89) (§4.2)
   N3-DEPLOY-MINT      info    tokens minted (a Transfer event) in _deploy: NeoGo nodes' getnep17/getnep11transfers
@@ -379,7 +380,9 @@ def check_source(path, text: str, lang: str):
         yield Finding("N3-SIG-CHECK", "info", p, line_of(src, mm.start()),
                       "signature checked in the contract. recoverSecp256K1 and verifyWithECDsa accept a high s, so anyone "
                       "can turn a valid signature into a second valid one: never store the signature (or its hash) as "
-                      "used; store a signed nonce and put the network magic and this contract's hash in the signed data. "
+                      "used; store a signed nonce (per signer) and sign the method, recipient, amount, expiry, network magic and this "
+                      "contract's hash with it. An invalid signature recovers to null, and so does a signer that isn't "
+                      "stored: require both to be non-null before comparing. "
                       "recoverSecp256K1 recovers secp256k1 keys only (not N3 wallets) and returns a compressed key, not an "
                       "address (G211).")
     for mm in re.finditer(r"\b(?:TemporaryStorage|tempstorage)\s*(?:\(\s*\))?\s*\.\s*[Pp]ut\s*\(", src):
@@ -520,22 +523,81 @@ def check_yaml(path, text: str):
 
 
 DEVPACK_FIXED = (3, 11, 6)
-DEVPACK_PINS = (
-    re.compile(r'"neo\.compiler\.csharp"\s*:\s*\{[^}]*?"version"\s*:\s*"(\d+)\.(\d+)\.(\d+)', re.I),
-    re.compile(r'<Package(?:Reference|Version)\s[^>]*?Include="Neo\.SmartContract\.Framework"[^>]*?\sVersion="\[?(\d+)\.(\d+)\.(\d+)', re.I),
-    re.compile(r'<PackageReference\s[^>]*?Include="Neo\.SmartContract\.Framework"[^>/]*>\s*<Version>(\d+)\.(\d+)\.(\d+)', re.I),
-)
+DEVPACK_TOOL = re.compile(r'"neo\.compiler\.csharp"\s*:\s*\{[^}]*?"version"\s*:\s*"([^"]+)"', re.I)
+DEVPACK_REF = re.compile(r"<Package(?:Reference|Version)\b([^>]*?)(?:/>|>(.*?)</Package(?:Reference|Version)>)", re.I | re.S)
+XML_PROP = re.compile(r"<([A-Za-z_][\w.]*)>\s*([^<>]+?)\s*</\1>")
+
+
+def msbuild_property(path, text: str, name: str):
+    """A property set in this file, or in the nearest Directory.Build.props / Directory.Packages.props above it."""
+    texts = [text]
+    for fname in ("Directory.Build.props", "Directory.Packages.props"):
+        near = next((d / fname for d in path.resolve().parents if (d / fname).is_file()), None)
+        if near:
+            texts.append(read(near))
+    for t in texts:
+        for mm in XML_PROP.finditer(t):
+            if mm.group(1).lower() == name.lower():
+                return mm.group(2)
+    return None
+
+
+def devpack_state(path, text: str, version: str):
+    """("old" | "ok" | "unknown", version as resolved)"""
+    for _ in range(3):
+        mm = re.search(r"\$\(([\w.]+)\)", version)
+        if not mm:
+            break
+        value = msbuild_property(path, text, mm.group(1))
+        if value is None:
+            return "unknown", version
+        version = version.replace(mm.group(0), value)
+    mm = re.match(r"\s*[\[(]?\s*(\d+(?:\.\d+)*)(\.\*)?", version)
+    if not mm:
+        return "unknown", version
+    nums = tuple(map(int, mm.group(1).split(".")))[:3]
+    if mm.group(2):   # 3.11.* : which one was restored isn't in the file
+        fixed = DEVPACK_FIXED[:len(nums)]
+        return ("old" if nums < fixed else "unknown" if nums == fixed else "ok"), version
+    return ("old" if nums + (0,) * (3 - len(nums)) < DEVPACK_FIXED else "ok"), version
+
+
+def devpack_finding(path, line, state, version):
+    if state == "old":
+        return Finding("N3-DEVPACK-OLD", "medium", str(path), line,
+                       f"devpack {version}: before 3.11.6 nccs compiles some C# to wrong results without an "
+                       "error (argument order, checked lambdas, byte conversions, a [NoReentrant] lock that stays set). "
+                       "Move every Neo package, nccs and the target framework (net11.0) to 3.11.6 and re-run the tests. If the "
+                       "contract is already deployed, check its storage keys before an update (G213, G24).")
+    return Finding("N3-DEVPACK-OLD", "info", str(path), line,
+                   f"devpack version `{version}` can't be read from the files: check by hand (`dotnet list package`, `dotnet tool "
+                   "run nccs --version`) that the framework and nccs are 3.11.6 or later (G213).")
 
 
 def check_devpack(path, text: str):
     """The nccs tool manifest, a .csproj or Directory.Packages.props that pins a devpack with known miscompiles."""
-    for pin in DEVPACK_PINS:
-        for mm in pin.finditer(text):
-            if tuple(map(int, mm.groups())) < DEVPACK_FIXED:
-                yield Finding("N3-DEVPACK-OLD", "medium", str(path), line_of(text, mm.start(1)),
-                              f"devpack {'.'.join(mm.groups())}: before 3.11.6 nccs compiles some C# to wrong results without an "
-                              "error (argument order, checked lambdas, byte conversions, a [NoReentrant] lock that stays set). "
-                              "Move every Neo package, nccs and the target framework (net11.0) to 3.11.6 and re-run the tests (G213, G24).")
+    text = re.sub(r"<!--.*?-->", lambda c: re.sub(r"[^\n]", " ", c.group(0)), text, flags=re.S)
+    pins = [(mm.start(1), mm.group(1)) for mm in DEVPACK_TOOL.finditer(text)]
+    for mm in DEVPACK_REF.finditer(text):
+        attrs = {k.lower(): v for k, _, v in re.findall(r"""([\w.]+)\s*=\s*(["'])(.*?)\2""", mm.group(1), re.S)}
+        if (attrs.get("include") or attrs.get("update") or "").lower() != "neo.smartcontract.framework":
+            continue
+        nested = re.search(r"<Version(?:Override)?>\s*([^<]+?)\s*</", mm.group(2) or "", re.I)
+        version = attrs.get("versionoverride") or attrs.get("version") or (nested and nested.group(1))
+        if version:   # none: the version is in Directory.Packages.props, which is checked itself
+            pins.append((mm.start(), version))
+    for pos, version in pins:
+        state, resolved = devpack_state(path, text, version)
+        if state != "ok":
+            yield devpack_finding(path, line_of(text, pos), state, resolved)
+
+
+def check_nef(path):
+    """A compiled contract names its compiler (64 bytes after the magic). The deployer writes that text: old is a warning, new no proof."""
+    raw = path.read_bytes()[:68]
+    mm = re.match(rb"Neo\.Compiler\.CSharp (\d+)\.(\d+)\.(\d+)", raw[4:]) if raw[:4] == b"NEF3" else None
+    if mm and tuple(map(int, mm.groups())) < DEVPACK_FIXED:
+        yield devpack_finding(path, 1, "old", b".".join(mm.groups()).decode() + " (compiler named in the .nef)")
 
 
 def check_hashes(path, text: str):
@@ -555,7 +617,10 @@ CONTRACT_MARK = {"cs": re.compile(r"^using Neo\.SmartContract\.Framework", re.M)
 
 
 def check(paths):
-    for f in iter_files(paths, {".cs", ".go", ".py", ".java", ".json", ".yml", ".yaml", ".csproj", ".props"}):
+    for f in iter_files(paths, {".cs", ".go", ".py", ".java", ".json", ".yml", ".yaml", ".csproj", ".props", ".nef"}):
+        if f.suffix == ".nef":
+            yield from check_nef(f)
+            continue
         text = read(f)
         lang = LANG.get(f.suffix)
         if lang and CONTRACT_MARK[lang].search(text):

@@ -20,7 +20,7 @@ Every check below has three parts. **Look for** says what to find in the code. *
 
    **Read the "Not reviewed" list.** The checkers skip dependency, build and hidden folders (`node_modules`, `vendor`, `bin`, `obj`, `out`, `build`, `dist`, `cache`, `broadcast`, `runs`, `fixtures`, `.venv`, dot-folders) and a `lib/` folder only when it is Foundry's dependencies (a `foundry.toml` beside it, or every subfolder is a git checkout or Foundry project). A `lib/` of your own (`web/lib/`, `src/lib/`) is reviewed. Each skipped folder that holds source files is listed with its file count. If one of them is code that ships (a hand-written `vendor/` file, a `build/` folder that is the deployed site), review it too by passing it as a path: `python3 scripts/review.py <project> <project>/build/site`. Findings inside minified third-party bundles are usually false matches; check before acting.
 2. **C# only: compiler pass.** Run `dotnet tool run nccs <project>.csproj --security-analysis`. It prints `[SECURITY]` lines to stdout and doesn't change the exit code.
-   - **Check the compiler version first.** nccs before 3.11.6 compiles some correct C# to wrong results without a warning, and can leave a `[NoReentrant]` lock set for good, so reading the source isn't enough (G213, rule `N3-DEVPACK-OLD`). Rebuild on 3.11.6 and re-run the tests. For a contract that is already deployed, read `getcontractstate <hash>` → `nef.compiler`, and compare it with what the owner says it was built with.
+   - **Check the compiler version first.** nccs before 3.11.6 compiles some correct C# to wrong results without a warning, and can leave a `[NoReentrant]` lock set for good, so reading the source isn't enough (G213, rule `N3-DEVPACK-OLD`). Rebuild on 3.11.6 and re-run the tests. For a contract that is already deployed, read `getcontractstate <hash>` → `nef.compiler`, and compare it with what the owner says it was built with (the deployer writes that text: old is a warning, new is no proof). Before advising an update, do the storage test in §1.4: a rebuild can make records unreachable. The rule reports a version it can't read from the files (`3.11.*`, a property set elsewhere) as info: check that one by hand, and pass the built `.nef` as a path too.
    - **Expect noise.** It reports read-only natives (Ledger, CryptoLib) before a storage write as reentrancy; only pure StdLib calls are exempt. `GAS`/`NEO` transfer and `ContractManagement` reports are real.
    - **With nccs 3.11.3 or earlier, ignore its `CheckWitness` advice for callbacks:** it tells correctly guarded `onNEP17Payment`/`onNEP11Payment`/`onOracleResponse` to add `CheckWitness`, which is wrong (G74, G158).
    - **It misses things.** It doesn't flag `Verify() => CheckWitness(owner)`, a witness check on an account the caller passes in, or a payment callback that compares the caller with the wrong contract (G158).
@@ -93,10 +93,11 @@ Severity used here:
   - `ContractManagement.Update/Destroy` reachable without a witness check.
   - An `update` that drops the `data` argument `_deploy` needs (Red4Sec NBN-05).
   - `_deploy(data, update)` that re-initialises state on update (it must `return` when `update` is true).
+  - An update that changes how storage keys or hashes are built, so old records read as missing. A C# rebuild with a newer nccs can do this with no source change (G213).
 - **Why:** whoever can update can replace the code, so the update key holds everything the contract holds. That is fine for a contract that holds nothing. For one that holds users' tokens it needs a multisig and/or timelock, or no `update` at all (`DemoToken.cs` comment, README "Making it yours").
 - **Test:**
   - Non-owner update FAULTs (test run).
-  - An update with a new NEF keeps the storage and the owner (local chain).
+  - An update with a new NEF keeps the storage and the owner (local chain): deploy the NEF that is live now, write records (include ids of 128 and up), update to the new one, read every record back.
   - Rules `N3-UPDATE-AUTH`, `N3-UPDATE-TRUST`.
 
 ### 1.5 Manifest permissions and `[Safe]`
@@ -131,12 +132,15 @@ Severity used here:
 - **Automated:** `N3-SIG-CHECK` (info) points at every `recoverSecp256K1` / `verifyWithECDsa` call; it can't tell whether the replay protection is right, so read the method.
 - **Look for:**
   - The signature bytes (or their hash) stored as the "used" marker: anyone can turn a valid signature into a second valid one with `s` → n − s, because neither `recoverSecp256K1` nor `verifyWithECDsa` refuses a high `s` (G211).
-  - Signed data without a nonce or order id, an expiry, the network magic (`Runtime.GetNetwork()`) and the contract's own hash: the same signature then works twice, on the other network, or on a copy of the contract.
+  - The recovered key compared with a stored signer without checking both for null: an invalid signature recovers to null, a signer that isn't stored is null, and null equals null, so garbage passes (G211).
+  - Signed data without the recipient, the token and amount and the method: whoever sees the transaction before it is in a block can send the same signature with their own address, or use it in another method that trusts the same signer.
+  - Signed data without a nonce or order id, an expiry, the network magic (`Runtime.GetNetwork()`) and the contract's own hash: the same signature then works twice, on the other network, or on a copy of the contract. With several signers, a used nonce stored without its signer.
+  - A contract that refuses a high `s` while the signing side doesn't normalise it: about half of the valid signatures fail (G211).
   - A `messageHash` passed in by the caller instead of built in the contract from the data being authorised.
   - `recoverSecp256K1` used for an N3 wallet's signature (it recovers secp256k1 keys only; N3 wallets use secp256r1, `verifyWithECDsa` with curve 23), or its 33-byte result compared directly with an Ethereum address (G211 has the `X‖Y` check).
   - A `verifyWithECDsa` call whose signature length or key isn't checked first, in a method that must not FAULT (since Gorgon a wrong length FAULTs).
 - **Why:** a voucher or permit redeemed twice moves money twice; the contract can't tell the two signatures apart. Same issue on Neo X: §7.5.
-- **Test:** sign one voucher, redeem it, then redeem `(r, n − s)` (65-byte form: also flip `v`) and expect a refusal; redeem the original on a second deployment and with the other network magic; send a 63-byte signature and expect the documented result.
+- **Test:** sign one voucher, redeem it, then redeem `(r, n − s)` (65-byte form: also flip `v`) and expect a refusal; redeem with the same signature and another recipient, amount or method (refused); send 65 zero bytes with no signer set (refused); redeem the original on a second deployment and with the other network magic; send a 63-byte signature and expect the documented result.
 
 ---
 
@@ -638,7 +642,7 @@ The three Neo X templates pass the automated checks and have only owner powers t
 | N3-DEPLOY-MINT | info | `review_n3.py` (a mint or `Transfer` in `_deploy`: NeoGo's transfer log never lists it, G199) | §5.5 |
 | N3-REVERSED-HASH | high | `review_n3.py`, `review_sends.py` | §4.1 |
 | N3-STATIC-STATE | medium | `review_n3.py` | §4.2 |
-| N3-DEVPACK-OLD | medium | `review_n3.py` (a `.csproj`, `.props` or `dotnet-tools.json` that pins the devpack framework or nccs before 3.11.6, G213) | §0 |
+| N3-DEVPACK-OLD | medium | `review_n3.py` (a `.csproj`, `.props` or `dotnet-tools.json` that pins the devpack framework or nccs before 3.11.6, or a `.nef` built by one; info when the version can't be read from the files, G213) | §0 |
 | N3-SIG-CHECK | info | `review_n3.py` (a `recoverSecp256K1` / `verifyWithECDsa` call: check the replay key isn't the signature, G211) | §1.8 |
 | SEND-WRONG-SOURCE, SEND-NO-ADDRESS-CHECK / SEND-NO-EVENT-CHECK | high / medium | `review_sends.py` (the address may also go through a file the tool wrote: `n3_contract.py address … > "$F"`, then `VAR="$(cat "$F")"`) | §4.1 |
 | KEY-IN-PAGE / KEY-IN-REPO | high / medium | `review_web.py` (KEY-IN-REPO also catches a NEP-6 `"key": "6P…"` and a wallet-config `Password:`) | §5.1 |

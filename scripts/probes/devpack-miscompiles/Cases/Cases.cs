@@ -70,5 +70,27 @@ namespace Cases
             try { Contract.Call(Runtime.ExecutingScriptHash, "throwGuarded", CallFlags.All); } catch { }
             return true;
         }
+
+        // Is the lock of Guarded / of [NoReentrant] still in storage? After a caught throw both must be gone (false).
+        public static bool MethodLockLeft() => Storage.Get(Storage.CurrentContext, new byte[] { 0xFF }.Concat("Guarded")) != null;
+        public static bool SharedLockLeft() => Storage.Get(Storage.CurrentContext, new byte[] { 0xFF }.Concat("noReentrant")) != null;
+
+        // A storage key made from a byte: 0x20C800 for 200 on 3.11.6, 0x20C8 before, so a rebuild looks somewhere else.
+        private static byte[] ItemKey(byte id) => new byte[] { 0x20 }.Concat(id.ToByteArray());
+        public static ByteString ItemKeyOf(byte id) => (ByteString)ItemKey(id);
+        public static bool PutItem(byte id) { Storage.Put(Storage.CurrentContext, ItemKey(id), 1); return true; }
+        public static bool HasItem(byte id) => Storage.Get(Storage.CurrentContext, ItemKey(id)) != null;
+        // Test contract only: a real `update` needs a witness check.
+        public static void Update(ByteString nef, string manifest) => Neo.SmartContract.Framework.Native.ContractManagement.Update(nef, manifest);
+
+        // Not a compiler bug, the same on every version (G211): an invalid signature recovers to null, and so does a signer
+        // that was never stored. The bare comparison is true; the second method refuses.
+        private static ByteString Garbage() => (ByteString)Neo.SmartContract.Framework.Native.CryptoLib.RecoverSecp256K1((ByteString)new byte[32], (ByteString)new byte[65]);
+        public static bool GarbageMatchesUnsetSigner() => Garbage() == Storage.Get(Storage.CurrentContext, "signer");
+        public static bool GarbageRefused()
+        {
+            ByteString signer = Storage.Get(Storage.CurrentContext, "signer"), key = Garbage();
+            return signer != null && key != null && key == signer;
+        }
     }
 }
