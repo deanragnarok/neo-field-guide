@@ -27,6 +27,8 @@ Exit code 1 if there is an unsilenced high or medium finding. Rules:
                               text elements before on C# nodes, so a limit built on it changed at the fork (G98) (§4.3)
   N3-SIG-CHECK        info    CryptoLib.recoverSecp256K1 / verifyWithECDsa: both accept a high s, so a second valid signature can be
                               made from any valid one; the replay key must be a signed nonce, never the signature (G211) (§1.8)
+  N3-TESTRUN-DETECT   medium  a contract reads the transaction's system or network fee: both are 0 in a test run, so it can
+                              behave well only there; info for a decision on the gas left (G214) (§5.7)
   N3-DEVPACK-OLD      medium  a C# project builds with nccs or the devpack framework before 3.11.6: those compile some code to wrong
                               results without an error, and can leave a [NoReentrant] lock set for good (G213) (§0);
                               info when the version can't be read from the files
@@ -385,6 +387,16 @@ def check_source(path, text: str, lang: str):
                       "stored: require both to be non-null before comparing. "
                       "recoverSecp256K1 recovers secp256k1 keys only (not N3 wallets) and returns a compressed key, not an "
                       "address (G211).")
+    if re.search(r"\bTransaction\b|[Ss]criptContainer\b|\bscript_container\b", src):
+        for mm in re.finditer(r"\.\s*(?:SystemFee|NetworkFee|SysFee|NetFee|systemFee|networkFee|system_fee|network_fee)\b", src):
+            yield Finding("N3-TESTRUN-DETECT", "medium", p, line_of(src, mm.start()),
+                          "the contract reads the transaction's fees. Both are 0 in a test run and the system fee never is in a "
+                          "real transaction, so the contract can behave well in a wallet's preview and differently in the block "
+                          "(G214). Find out why it needs them. There are other ways to tell; no finding is no proof.")
+    for mm in re.finditer(r"\b(?:GasLeft|getGasLeft|gas_left)\b(?:\(\))?\s*[<>=!]=?|[<>=!]=?\s*[\w.]*\b(?:GasLeft|getGasLeft|gas_left)\b", src):
+        yield Finding("N3-TESTRUN-DETECT", "info", p, line_of(src, mm.start()),
+                      "a decision based on the gas left. Fine for stopping a loop in time, but a test run starts with the node's "
+                      "limit (20 GAS on public nodes), so it also tells a test run from a real transaction (G214).")
     for mm in re.finditer(r"\b(?:TemporaryStorage|tempstorage)\s*(?:\(\s*\))?\s*\.\s*[Pp]ut\s*\(", src):
         yield Finding("N3-TEMP-STORAGE", "info", p, line_of(src, mm.start()),
                       "the record vanishes at validTill with no event or callback, and any contract can read it. Check that a "

@@ -3,7 +3,8 @@
 
 Every call is a test run (invokefunction / invokescript) with a signer that has no signature:
 CheckWitness passes for a listed signer during a test run, so the probe can "transfer" from a real
-holder. Nothing is signed and nothing is sent; no wallet is read.
+holder. Nothing is signed and nothing is sent; no wallet is read. A contract can detect a test run (G214), so a pass
+shows no mistakes, not good intent.
 
   python3 nep17_probe.py <rpc> <contract 0x… display order> <holder N… address> [--receiver-contract 0x…]
 

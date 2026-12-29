@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claim tokens on Neo N3</title>
+<script src="providers.js"></script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<h1>Claim your tokens on Neo N3 <span class="muted" id="netLabel"></span></h1>
+<p>If your Neo X (Ethereum-style) address is on the list, sign a message with it and the tokens go to the N3 address you choose. Signing is free and moves nothing on Neo X.</p>
+
+<section>
+  <h2>1. Your address on the list</h2>
+  <div class="row">
+    <select id="evmSel" aria-label="Neo X wallet" hidden></select>
+    <button id="evmConnect">Connect MetaMask</button>
+    <span id="evmAccount" class="mono muted"></span>
+  </div>
+  <p id="entitled" data-state="idle">Connect to see whether you can claim.</p>
+</section>
+
+<section>
+  <h2>2. Where the tokens go</h2>
+  <label>Your Neo N3 address <input id="to" class="mono" placeholder="N…" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+  <div class="row"><select id="n3Sel" aria-label="Neo N3 wallet" hidden></select><button id="n3Connect">Use my N3 wallet</button></div>
+  <p class="muted">Use an address of a wallet you control. An exchange's deposit address may not credit you.</p>
+  <p class="muted">Compare the address after "To:" in MetaMask with yours before you sign: the tokens go there, for good.</p>
+  <button id="sign" disabled>Sign the claim</button> <button id="change" hidden>Change address</button>
+</section>
+
+<section>
+  <h2>3. Send it</h2>
+  <p class="muted">Anyone can send a signed claim; it always pays the address you signed for. Whoever sends it pays a small GAS fee.</p>
+  <div class="row">
+    <button id="relay" disabled hidden>Send it for me (free)</button>
+    <button id="send" disabled>Send with my N3 wallet</button>
+  </div>
+  <p id="fee" class="muted" aria-live="polite"></p>
+</section>
+
+<p id="status" data-state="idle" role="status">Start with step 1.</p>
+
+<details>
+  <summary>Details</summary>
+  <dl class="grid">
+    <dt>Claim contract</dt><dd class="mono" id="contract"></dd>
+    <dt>Token</dt><dd class="mono" id="token">–</dd>
+    <dt>Text you sign</dt><dd><pre id="text">–</pre></dd>
+  </dl>
+  <p class="muted">The project's owner can change the list, take tokens back out and update the contract until you have claimed.</p>
+</details>
+<script type="module" src="app.js"></script>
+</body>
+</html>

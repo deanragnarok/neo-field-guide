@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "isRoot": true,
+  "tools": {
+    "neo.compiler.csharp": {
+      "version": "3.11.6",
+      "commands": [
+        "nccs"
+      ]
+    }
+  }
+}

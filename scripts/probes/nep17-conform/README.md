@@ -27,6 +27,8 @@ python3 ../../review_n3.py . /tmp/nep17c-ThrowingNep17 /tmp/nep17c-UndeclaredNep
 python3 nep17_probe.py <rpc> <token 0x… (display order)> <holder N… address> [--receiver-contract 0x…]
 ```
 
+**A pass isn't proof of good intent:** a contract can tell a test run from a real transaction (G214). The probe finds mistakes in a token, not a token built to deceive.
+
 Exit 0 = every MUST passed (a failed SHOULD prints `WARN`), 1 = a MUST failed, 3 = node error.
 
 Results 2026-12-11:

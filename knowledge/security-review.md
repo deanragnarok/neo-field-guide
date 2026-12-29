@@ -140,7 +140,7 @@ Severity used here:
   - `recoverSecp256K1` used for an N3 wallet's signature (it recovers secp256k1 keys only; N3 wallets use secp256r1, `verifyWithECDsa` with curve 23), or its 33-byte result compared directly with an Ethereum address (G211 has the `X‖Y` check).
   - A `verifyWithECDsa` call whose signature length or key isn't checked first, in a method that must not FAULT (since Gorgon a wrong length FAULTs).
 - **Why:** a voucher or permit redeemed twice moves money twice; the contract can't tell the two signatures apart. Same issue on Neo X: §7.5.
-- **Test:** sign one voucher, redeem it, then redeem `(r, n − s)` (65-byte form: also flip `v`) and expect a refusal; redeem with the same signature and another recipient, amount or method (refused); send 65 zero bytes with no signer set (refused); redeem the original on a second deployment and with the other network magic; send a 63-byte signature and expect the documented result.
+- **Test:** sign one voucher, redeem it, then redeem `(r, n − s)` (65-byte form: also flip `v`) and expect a refusal; redeem with the same signature and another recipient, amount or method (refused); send 65 zero bytes with no signer set (refused); redeem the original on a second deployment and with the other network magic; send a 63-byte signature and expect the documented result. `templates/n3-evm-claim` has these as unit tests.
 
 ---
 
@@ -390,6 +390,25 @@ Severity used here:
   - A login used as proof of what the account holds now. It proves who signed at that moment: read balances and NFTs from the chain each time they matter.
 - **Why:** a loose check either rejects real wallets or accepts a signature made for another site or another login (G123). The domain binding is what stops another site from replaying a user's login, and on a shared gateway origin even that doesn't help (G177).
 - **Test:** NeoLine's published test vector passes (`scripts/probes/nep20/nep20_verify.py` reproduces it); the same answer is refused a second time, after 5 minutes, with another `domain` or `networks` in the stored challenge, and with the nonce changed by one. An answer to a challenge given to another browser is refused, and so is a signature for `fake.example` sent with `Host: fake.example`. `templates/n3-login/test/login.test.mjs` has all of these.
+### 5.7 Paying fees for others (relayers), and trusting a test run
+- **Automated:** `N3-TESTRUN-DETECT` (medium) reports a contract that reads the transaction's fees, and as info one that decides on the gas left: both can tell a test run from a real one (G214). No finding is no proof.
+- **Look for:**
+  - A relayer, keeper or payout service that sends whatever passes a test run. A contract in the call that a user chose (the recipient of a token, for example) can pass the test run and FAULT in the block; the service pays, and nothing stops a repeat.
+  - No limit on the fee per transaction, on attempts per user (failed ones included) or in total.
+  - A limit checked on one test run while the fee comes from another: `neo-go contract invokefunction` makes its own, and with `--force` it sends even if that one FAULTs. Send exactly the transaction that was checked.
+  - A "is the recipient a contract" check that takes any RPC error for "no". Only `-102` (`Unknown contract`) means no; anything else is a refusal.
+  - The relayer's own RPC URL (with an API key in it) handed to visitors in the page's settings.
+  - A signed text that names no site: a copy of the page gets the real text signed with the attacker's address as recipient (G211).
+  - A page that says "done" because the user has claimed, without checking which address was paid. An earlier signature stays valid until its deadline.
+  - A list update that FAULTs as a whole when one person on it has already claimed: that person can block a correction. Skip them instead.
+  - A relayer that signs with `CalledByEntry` or wider although the call needs no witness from it: scope `None` pays the fee and gives no contract any right.
+  - A relayer account that holds more than it may lose, or that is also the contract's owner.
+  - Two requests for the same user sent at once: both pass the test run, the second one FAULTs and costs its fee.
+  - The text a user signs taken from an RPC node and signed unchecked. The page builds it from its own settings and what the user typed, and compares.
+  - "The test run was fine" given as evidence that somebody else's contract or token is safe.
+- **Why:** a FAULTed transaction costs the sender its fees, and a test run shows what the contract wants to show.
+- **Test:** a claim whose recipient is a contract that aborts only when the system fee isn't 0 is refused; the same user asking twice gets one transaction; a fourth try is refused; a node that answers the contract check with an error leads to a refusal; the fees in the sent transaction are the ones that were checked (`scripts/verify_evm_claim.sh`, `templates/n3-evm-claim/test/claim.test.mjs`).
+
 ---
 
 ## 6. Neo X clients and pages
@@ -644,6 +663,7 @@ The three Neo X templates pass the automated checks and have only owner powers t
 | N3-STATIC-STATE | medium | `review_n3.py` | §4.2 |
 | N3-DEVPACK-OLD | medium | `review_n3.py` (a `.csproj`, `.props` or `dotnet-tools.json` that pins the devpack framework or nccs before 3.11.6, or a `.nef` built by one; info when the version can't be read from the files, G213) | §0 |
 | N3-SIG-CHECK | info | `review_n3.py` (a `recoverSecp256K1` / `verifyWithECDsa` call: check the replay key isn't the signature, G211) | §1.8 |
+| N3-TESTRUN-DETECT | medium | `review_n3.py` (a contract that reads the transaction's system or network fee, info for a decision on `GasLeft`: it can behave differently in a test run, G214) | §5.7 |
 | SEND-WRONG-SOURCE, SEND-NO-ADDRESS-CHECK / SEND-NO-EVENT-CHECK | high / medium | `review_sends.py` (the address may also go through a file the tool wrote: `n3_contract.py address … > "$F"`, then `VAR="$(cat "$F")"`) | §4.1 |
 | KEY-IN-PAGE / KEY-IN-REPO | high / medium | `review_web.py` (KEY-IN-REPO also catches a NEP-6 `"key": "6P…"` and a wallet-config `Password:`) | §5.1 |
 | N3-GLOBAL-SCOPE | high | `review_web.py` | §5.2 |

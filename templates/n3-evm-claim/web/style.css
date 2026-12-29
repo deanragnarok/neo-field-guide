@@ -1,0 +1,10 @@
+body { font: 15px/1.5 system-ui, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; color: #1b1b1b; }
+h1 { font-size: 1.4rem; } h2 { font-size: 1.05rem; margin-top: 1.75rem; }
+.row { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; margin: .5rem 0; }
+.muted { color: #666; } .mono, pre { font-family: ui-monospace, monospace; font-size: 13px; word-break: break-all; }
+pre { white-space: pre-wrap; margin: 0; }
+label { display: flex; flex-direction: column; font-size: 13px; color: #444; }
+input { padding: .4rem; } select, button { padding: .4rem .8rem; font: inherit; }
+.grid { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; } .grid dt { color: #666; } .grid dd { margin: 0; }
+#status { border-top: 1px solid #e5e5e5; padding-top: 1rem; font-weight: 600; }
+[data-state="ok"] { color: #1a7f37; } [data-state="error"] { color: #b42318; } [data-state="pending"], [data-state="unknown"] { color: #9a6700; }

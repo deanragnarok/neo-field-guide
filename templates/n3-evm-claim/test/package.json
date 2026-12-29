@@ -1,0 +1,17 @@
+{
+  "name": "n3-evm-claim-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "vendor": "esbuild viem-entry.mjs --bundle --format=esm --minify --target=es2022 --outfile=../web/vendor/viem.js",
+    "test": "node --test claim.test.mjs",
+    "e2e": "node e2e.mjs"
+  },
+  "devDependencies": {
+    "@cityofzion/neon-dappkit": "1.0.0",
+    "@cityofzion/neon-js": "5.10.1",
+    "esbuild": "0.28.2",
+    "playwright": "1.65.2",
+    "viem": "2.58.8"
+  }
+}

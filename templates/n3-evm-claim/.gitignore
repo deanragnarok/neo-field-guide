@@ -1,0 +1,4 @@
+node_modules/
+web/vendor/
+bin/
+obj/

@@ -12,7 +12,7 @@ Each entry: **Gotcha** (symptom and cause) → **Fix** → **Confirmed** (how an
 ## Area files
 | File | Read when the task involves | Gotchas |
 |---|---|---|
-| [`gotchas/n3-protocol.md`](gotchas/n3-protocol.md) | any N3 transaction, fee or address work; voting, claiming, candidates; deadlines and `Runtime.Time`; a contract that checks a signature itself (CryptoLib) | G11, G13, G17, G65, G71, G127, G150, G151, G193, G211 |
+| [`gotchas/n3-protocol.md`](gotchas/n3-protocol.md) | any N3 transaction, fee or address work; voting, claiming, candidates; deadlines and `Runtime.Time`; a contract that checks a signature itself (CryptoLib); paying fees for others (relayers), or trusting a test run of somebody else's contract | G11, G13, G17, G65, G71, G127, G150, G151, G193, G211, G214 |
 | [`gotchas/n3-hardforks.md`](gotchas/n3-hardforks.md) | local chains, gas figures, Huyao features (TemporaryStorage, `strLen`), node versions and fee estimates across a fork, anything that must behave like MainNet | G87, G89, G90, G98, G100, G209 |
 | [`gotchas/n3-nodes-rpc.md`](gotchas/n3-nodes-rpc.md) | running a node, Neo-Express or Neo-WorkNet, NeoDebug, building neo-cli, calling public RPC nodes, indexing events | G2, G10, G23, G172, G70, G86, G91, G93, G111, G118, G128, G131, G142, G143, G149, G152, G160, G181, G185, G186, G190, G191, G195, G199, G200, G203, G204, G207 |
 | [`gotchas/csharp.md`](gotchas/csharp.md) | any C# contract (the default N3 language) | G3, G19, G20, G21, G22, G25, G26, G27, G28, G29, G34, G61, G68, G105, G126, G156, G158, G159, G164, G213 |

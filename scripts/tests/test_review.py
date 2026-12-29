@@ -205,6 +205,23 @@ class N3Contracts(unittest.TestCase):
         decl = CS_HEAD + "public static class CryptoLib {\n public static extern ByteString? RecoverSecp256K1(ByteString messageHash, ByteString signature);\n}"
         self.assertNotIn("N3-SIG-CHECK", rules(run(review_n3, {"C.cs": decl})))
 
+    def test_testrun_detect(self):
+        # G214: both fees are 0 in a test run, so a contract that reads them can tell
+        for name, src in {
+            "T.cs": CS_HEAD + "public class T : SmartContract {\n public static bool A() => Runtime.Transaction.SystemFee == 0;\n}",
+            "t.go": 'package t\nimport "github.com/nspcc-dev/neo-go/pkg/interop/runtime"\nfunc A() bool {\n\treturn runtime.GetScriptContainer().SysFee == 0\n}\n',
+            "T.java": "import io.neow3j.devpack.Runtime;\npublic class T {\n  public static boolean a() { return ((Transaction) Runtime.getScriptContainer()).systemFee == 0; }\n}",
+            "t.py": "from boa3.sc.compiletime import public\nfrom boa3.sc import runtime\n@public\ndef a() -> bool:\n    tx = runtime.script_container\n    return tx.system_fee == 0\n",
+        }.items():
+            self.assertIn("N3-TESTRUN-DETECT", rules(run(review_n3, {name: src})), name)
+        for body in ("var t = Runtime.Transaction; return t.SystemFee == 0;", "return ((Transaction)Runtime.ScriptContainer).SystemFee == 0;"):
+            src = CS_HEAD + "public class T : SmartContract {\n public static bool A() { " + body + " }\n}"
+            self.assertIn("N3-TESTRUN-DETECT", rules(run(review_n3, {"T.cs": src})), body)
+        gas = CS_HEAD + "public class T : SmartContract {\n public static bool A() => Runtime.GasLeft > 1500000000;\n}"
+        self.assertEqual([("N3-TESTRUN-DETECT", "info")], [f[:2] for f in run(review_n3, {"T.cs": gas})])
+        ok = CS_HEAD + "public class T : SmartContract {\n public static UInt160 A() => Runtime.Transaction.Sender;\n}"
+        self.assertNotIn("N3-TESTRUN-DETECT", rules(run(review_n3, {"T.cs": ok})))
+
     def test_devpack_old(self):
         # G213: nccs before 3.11.6 compiles some C# to wrong results without an error
         tool = '{"version": 1, "isRoot": true, "tools": {"neo.compiler.csharp": {"version": "%s", "commands": ["nccs"]}}}'
