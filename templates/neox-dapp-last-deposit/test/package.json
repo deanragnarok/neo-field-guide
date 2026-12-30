@@ -1,0 +1,15 @@
+{
+  "name": "neox-dapp-last-deposit-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "vendor": "esbuild viem-entry.mjs --bundle --format=esm --minify --target=es2022 --outfile=../web/vendor/viem.js",
+    "test": "node --test neox.test.mjs",
+    "e2e": "node e2e.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "playwright": "1.65.2",
+    "viem": "2.58.8"
+  }
+}

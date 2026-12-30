@@ -53,7 +53,7 @@ Neo X-specific block-based forks (dBFT internals): `NeoXDKG` (MainNet #3,623,040
 
 ## 3. Fees: the most common failure
 
-- **Base fee fixed at 20 gwei** (burned). **Minimum priority tip 20 gwei** (`minGasTipCap`, set by governance in Policy).
+- **Base fee fixed at 20 gwei** (burned), also when blocks are full: filling blocks costs a flat ≈ 2.4 GAS each, so size deadlines and prizes for it (G215). **Minimum priority tip 20 gwei** (`minGasTipCap`, set by governance in Policy).
 - So: **EIP-1559 txs need `maxPriorityFeePerGas ≥ 20 gwei` and `maxFeePerGas ≥ 40 gwei`. Legacy txs need `gasPrice ≥ 40 gwei`.** Otherwise: `transaction underpriced: policy minGasTipCap needed 20000000000` (G7).
 - Live RPC returns `eth_gasPrice` = 40 gwei and `eth_maxPriorityFeePerGas` = 20 gwei, so tools that *ask the node* get it right. Tools that **hard-code or default a tip** (some Hardhat/ethers setups, 1–2 gwei defaults) fail. So do tools that **estimate the tip from `eth_feeHistory` percentiles**: Neo X blocks are mostly empty and report reward 0, so `forge script` 1.10.0 picks a 1 wei tip (G66). Set the tip explicitly.
 - `eth_coinbase` returns the GovReward contract. Tips go to governance rewards, not to a miner.

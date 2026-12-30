@@ -356,7 +356,8 @@ def check_source(path, text: str, lang: str):
     for mm in re.finditer(r"Runtime\s*\.\s*Time\b|runtime\s*\.\s*GetTime\s*\(|runtime\s*\.\s*time\b|Runtime\s*\.\s*getTime\s*\(", src):
         yield Finding("N3-TIME", "info", p, line_of(src, mm.start()),
                       "block time (ms since epoch, set by the primary within limits): fine for deadlines of minutes, "
-                      "not for seconds or entropy; tests must move it (G122, G128).")
+                      "not for seconds or entropy; tests must move it (G122, G128). If a deadline decides who gets money, "
+                      "compare the prize with the cost of filling every block until then (G215).")
     strlens = [line_of(src, mm.start()) for mm in re.finditer(r"\.\s*(?:StrLen|strLen|str_len|TextElementCount)\s*\(", src)]
     if lang == "py":     # boa compiles len() of a str to StdLib.strLen
         for m in ms:

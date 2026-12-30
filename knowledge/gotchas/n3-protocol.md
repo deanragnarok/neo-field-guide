@@ -86,6 +86,8 @@ The money risk is **off-chain**: a dApp, keeper or agent that reveals a secret, 
 - **Contracts:** periods in `Runtime.Time` (ms), never block counts; accept that the boundary is fuzzy: seconds early, and late by as long as the chain stalled, so nothing valuable depends on which side of one second an action lands. Commit-reveal: the reveal phase starts at a timestamp, and revealers wait for a block past it as above. Randomness is G127/G164.
 - Same point for Neo X in G37 (there a timestamp can't run ahead, but can be equal to the parent's).
 
+**Anyone can also keep others out until a deadline by filling blocks**, for about 3 GAS per 10 minutes on N3 MainNet: size the window and the prize for that (G215).
+
 **Confirmed:** **from source, not run-verified** (read 2026-12-16): neo-node v3.11.3 `plugins/DBFTPlugin/Consensus/ConsensusContext.MakePayload.cs` (`Block.Header.Timestamp = Math.Max(UtcNow, PrevHeader.Timestamp + 1)`), `ConsensusService.OnMessage.cs` (`OnPrepareRequestReceived` refuses `Timestamp <= PrevHeader.Timestamp` or `> UtcNow + 8 × TimePerBlock`); neo v3.11.3 `Header.Verify` (`prev.Timestamp >= Timestamp` → invalid; no upper bound when syncing); NeoGo v0.124.0 `pkg/consensus/consensus.go` `verifyBlock` ("proposed block has small timestamp", no upper bound) and `pkg/core/blockchain.go` (`ErrHdrInvalidTimestamp`). Lead: the 2026-12-15 review of G37.
 
 <a id="g211"></a>

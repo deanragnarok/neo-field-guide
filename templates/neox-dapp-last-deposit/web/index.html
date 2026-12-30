@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Last depositor wins</title>
+<script>
+  // EIP-6963 wallet discovery, started as early as possible (a classic script in <head>): wallets answer
+  // eip6963:requestProvider and may also announce on their own. window.ethereum is the fallback.
+  window.__wallets = [];
+  window.addEventListener("eip6963:announceProvider", (e) => {
+    const d = e.detail;
+    if (d?.provider && !window.__wallets.some((w) => w.info?.uuid === d.info?.uuid)) window.__wallets.push(d);
+    window.dispatchEvent(new Event("wallets-changed"));
+  });
+  window.dispatchEvent(new Event("eip6963:requestProvider"));
+</script>
+<!-- viem is bundled once into vendor/viem.js (`cd ../test && npm install && npm run vendor`). -->
+<script type="importmap">{ "imports": { "viem": "./vendor/viem.js" } }</script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Last depositor wins <span class="muted" id="netLabel"></span></h1>
+  <div class="row">
+    <select id="walletSel" aria-label="Wallet"></select>
+    <button id="connect">Connect wallet</button>
+    <span id="account" class="mono muted"></span>
+  </div>
+  <p id="netWarn" class="warn" hidden>
+    <span id="netWarnText"></span>
+    <button id="switchNet">Switch network</button>
+  </p>
+</header>
+
+<section>
+  <h2>Round <span id="round">–</span></h2>
+  <p class="big"><span id="pot">–</span> · <span id="left">–</span></p>
+  <p id="phase" class="lead">–</p>
+  <p id="potWarn" class="warn" hidden></p>
+  <dl class="grid">
+    <dt>Leading</dt><dd class="mono" id="leader">–</dd>
+    <dt>Ends at</dt><dd id="deadline">–</dd>
+    <dt>Latest block</dt><dd id="blockTime">–</dd>
+    <dt>Your balance</dt><dd id="balance">–</dd>
+    <dt>Contract</dt><dd class="mono" id="contract"></dd>
+    <dt>Read via</dt><dd class="mono muted" id="rpcUsed">–</dd>
+  </dl>
+</section>
+
+<section>
+  <h2>Deposit</h2>
+  <p class="muted">Each deposit of at least <span id="minDeposit">–</span> restarts the timer (<span id="period">–</span>).
+    When it runs out, the whole pot goes to the last depositor. Everyone else gets nothing back.</p>
+  <form id="depositForm">
+    <label>Amount (GAS) <input id="amount" inputmode="decimal" autocomplete="off" required></label>
+    <button id="send" type="submit" disabled>Deposit</button>
+  </form>
+  <button id="settle" disabled>Pay the pot to the winner</button>
+  <p id="status" data-state="idle" class="muted">Connect a wallet to play. Watching works without one.</p>
+</section>
+
+<section id="owedBox" hidden>
+  <h2>Waiting for you: <span id="owed"></span></h2>
+  <p>You won, but your account's own code refused the transfer. Send it to an address that can receive GAS.</p>
+  <div class="row"><input id="owedTo" class="mono" size="44" aria-label="Recipient"><button id="withdraw" disabled>Withdraw</button></div>
+</section>
+
+<section>
+  <h2>History <span class="muted" id="eventsNote"></span></h2>
+  <table>
+    <thead><tr><th>Round</th><th>Block</th><th>What</th><th>Account</th><th>GAS</th><th>Pot</th><th>Tx</th></tr></thead>
+    <tbody id="events"></tbody>
+  </table>
+</section>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

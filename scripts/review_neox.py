@@ -132,7 +132,8 @@ def check_sol(path, text: str):
     yield from zero_elapsed(p, src)
     for m in re.finditer(r"block\.timestamp", src):
         yield Finding("SOL-TIMESTAMP", "info", p, line_of(src, m.start()),
-                      "block.timestamp: set by the dBFT primary (Neo X blocks ≈ 9 s on MainNet, G37); fine for minutes.")
+                      "block.timestamp: set by the dBFT primary (Neo X blocks ≈ 9 s on MainNet, G37); fine for minutes. "
+                      "If a deadline decides who gets money, compare the prize with the cost of filling every block until then (G215).")
         break
     if owner_fns or re.search(r"\bOwnable\b", src):
         names = ", ".join(owner_fns) or "(inherited from Ownable: transferOwnership, renounceOwnership)"
