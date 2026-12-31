@@ -103,7 +103,7 @@ Candidate registration price (`NEO.getRegisterPrice`): **live 750 GAS on MainNet
 
 - **Max size:** 102,400 bytes. **Max attributes:** 16.
 - **ValidUntilBlock** must be within `MaxValidUntilBlockIncrement` of the current height. **Live: 5,760 blocks**, which at 3 s blocks is only **≈ 4.8 hours**. Older docs say "about a day" because the same number meant 24 h at 15 s blocks. Expired transactions are dropped. This matters for multisig or offline signing flows: collect signatures within that window.
-- There's no account nonce like Ethereum. `Nonce` is just a random uint32 for uniqueness.
+- There's no account nonce like Ethereum. `Nonce` is just a random uint32 for uniqueness, so a transaction sent again is a second payment. Set a short `ValidUntilBlock` when you may have to retry; clients' defaults run from ≈ 30 s to ≈ 5 h (G216).
 
 ### Attributes
 | Type | Byte | Use |
@@ -111,7 +111,7 @@ Candidate registration price (`NEO.getRegisterPrice`): **live 750 GAS on MainNet
 | HighPriority | 0x01 | Committee-only priority |
 | OracleResponse | 0x11 | Set by oracle nodes |
 | NotValidBefore | 0x20 | Not valid before a height (used with Notary) |
-| Conflicts | 0x21 | Mark a tx as conflicting with another hash (replace or cancel a pending tx) |
+| Conflicts | 0x21 | Mark a tx as conflicting with another hash (replace or cancel a pending tx). Needs a signer in common and a higher network fee than all it names; name every earlier attempt (G216). Attribute fee 0 on MainNet (2026-12-31) |
 | NotaryAssisted | 0x22 | Uses the Notary service for multisig collection. *Default* attribute fee 0.1 GAS. |
 
 ### Signers and witness scopes (security-critical)

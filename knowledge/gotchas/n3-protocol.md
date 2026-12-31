@@ -86,7 +86,7 @@ The money risk is **off-chain**: a dApp, keeper or agent that reveals a secret, 
 - **Contracts:** periods in `Runtime.Time` (ms), never block counts; accept that the boundary is fuzzy: seconds early, and late by as long as the chain stalled, so nothing valuable depends on which side of one second an action lands. Commit-reveal: the reveal phase starts at a timestamp, and revealers wait for a block past it as above. Randomness is G127/G164.
 - Same point for Neo X in G37 (there a timestamp can't run ahead, but can be equal to the parent's).
 
-**Anyone can also keep others out until a deadline by filling blocks**, for about 3 GAS per 10 minutes on N3 MainNet: size the window and the prize for that (G215).
+**Anyone can also keep others out until a deadline by filling blocks**, for about 2 GAS per 10 minutes on N3 MainNet, or less: size the window and the prize for that (G215).
 
 **Confirmed:** **from source, not run-verified** (read 2026-12-16): neo-node v3.11.3 `plugins/DBFTPlugin/Consensus/ConsensusContext.MakePayload.cs` (`Block.Header.Timestamp = Math.Max(UtcNow, PrevHeader.Timestamp + 1)`), `ConsensusService.OnMessage.cs` (`OnPrepareRequestReceived` refuses `Timestamp <= PrevHeader.Timestamp` or `> UtcNow + 8 × TimePerBlock`); neo v3.11.3 `Header.Verify` (`prev.Timestamp >= Timestamp` → invalid; no upper bound when syncing); NeoGo v0.124.0 `pkg/consensus/consensus.go` `verifyBlock` ("proposed block has small timestamp", no upper bound) and `pkg/core/blockchain.go` (`ErrHdrInvalidTimestamp`). Lead: the 2026-12-15 review of G37.
 
@@ -126,3 +126,33 @@ The money risk is **off-chain**: a dApp, keeper or agent that reveals a secret, 
 - Test runs stay the right tool for your own contracts and for fees (G18): they catch mistakes, free of charge.
 
 **Confirmed:** **Run** 2026-12-29. Both fees 0 on a NeoGo 0.125.0 and a C# 3.11.6 node of TestNet and of MainNet (`scripts/probes/test-run-detect/fields.py`, read-only). On a NeoGo 0.125.0 private chain (`scripts/verify_evm_claim.sh` step 5) a payment to the `TwoFaced` probe contract HALTs in the test run; the same call sent FAULTs, the sender pays its fees (about 0.007 GAS), and the claim it carried is still open. `GasLeft` at the start of a test run: 19.99999991 GAS on all four public nodes; a contract that uses it to misbehave is reasoned, not run. neo-go's second test run: source, 0.125.0 `cli/smartcontract/smart_contract.go`. Neo X: `eth_call` of code that returns `GASPRICE`, without fee fields, gives 0 on T4 and MainNet (2026-12-29).
+
+<a id="g216"></a>
+### G216 · N3 / waiting transactions
+**Gotcha:** **A transaction that waits (full blocks, too low a fee) can be paid twice when you try to speed it up.** N3 has no account nonce, so nothing ties your second attempt to the first:
+- **Sent again without a `Conflicts` attribute:** both are mined, the second at once and the first whenever there is room.
+- **Replaced twice, with the third naming only the first:** the second and the third are both mined. The third doesn't conflict with the second, and the first has already left the pool.
+- **Replaced, and the replacement expires unmined:** the first one is valid again. It was only thrown out of the pool; just a `Conflicts` that is *in a block* refuses it for good. Anyone who has seen it, the payee for example, can send it again until its own `ValidUntilBlock`.
+- **"More than before" isn't enough:** nodes sort by network fee per byte. A replacement with twice the first one's fee is accepted, throws the first one out, and still waits if the block pays more per byte.
+
+How long the first one stays dangerous depends on the client, because each sets its own `ValidUntilBlock`:
+
+| Client | Default lifetime | At 3.18 s a block |
+|---|---|---|
+| NeoGo SDK (`actor`) and `neo-go` CLI | validators + 2 blocks after the current one (9 on MainNet and TestNet) | ≈ 30 s |
+| NeoLine | 200 blocks | ≈ 11 min |
+| neo-mamba | 1,500 blocks | ≈ 80 min |
+| neon-js `setBlockExpiry`, neow3j, C# `RpcClient`, OneGate | the network's maximum, 5,760 blocks | ≈ 5 h |
+
+`neo-go … --out file` also takes the maximum.
+
+**Fix:**
+- **Give every transaction with a deadline or a retry a short lifetime.** Set `ValidUntilBlock` to the current height + 10 to 20 in a script, 20 or more on a page, where the user still has to read the wallet's window (NEP-21: `options.validUntilBlock`). Once a block above that height exists and the transaction is in none, it can never be mined, and a new one is safe. **After replacements, wait for the highest `ValidUntilBlock` of all attempts,** or keep naming all of them. Read the height and the transaction from several nodes (G181).
+- **Or replace it with `Conflicts` (0x21):** at least one signer in common, and a network fee above the **sum** of the fees of all pooled transactions it names. **Name every earlier attempt, not only the first or the last, and give the replacement at least the longest `ValidUntilBlock` among them** (`canceltx` copies the first one's). Each hash adds 33 bytes to pay for. NeoGo: pass the attributes to `actor.MakeTunedCall` and set `NetworkFee` in its hook. neow3j has `ConflictsAttribute`.
+- **Choose the fee per byte:** what the latest full block's cheapest needed transaction paid per byte, plus a margin, × the size of the signed transaction (G215).
+- **A page can't replace an N3 transaction.** neon-js 5.10.1 knows only `HighPriority` and `OracleResponse` attributes and throws on others, NeoLine builds with it, so no page can add `Conflicts` that way. It can only make the first attempt pay more: `extraNetworkFee` over WalletConnect, `fee` in NeoLine's older API; NEP-21 has no option for it, there the user raises it in the wallet's own window. So use a short `validUntilBlock`, say so on the page, and block a second send until it has passed. **Unlock by the transaction's real value, not the one you asked for:** read `validuntilblock` from `getrawtransaction`; if no node has the transaction, or the wallet returned no txid, count the maximum (5,760 blocks). Over WalletConnect a page can't set the lifetime at all.
+- **Being paid: a txid or a transaction in a mempool isn't a payment.** The payer, or any other signer of it, can withdraw it with a `Conflicts` transaction for a slightly higher fee. Deliver only after `HALT` in a block with the right event (security review §5.5).
+- **`neo-go util canceltx <txid>`** sends an empty transaction that conflicts with yours. By default it pays 1 datoshi more than the first one's total; when blocks are full, add `--gas`. It gives up when the first one is already in a block. Wait for the result before paying again.
+- **Afterwards look for your event, by contract state or by every hash you sent.** A client that waits for the first hash sees only "not accepted", although the payment went through under another hash.
+
+**Confirmed:** **Run** 2026-12-31 on private NeoGo 0.125.0 and neo-cli 3.11.6 chains, same results on both (`scripts/verify_full_blocks_n3.sh`): sent twice → recipient got both; replaced once → paid once, and sending the first again is refused (`-500`, `HasConflicts`); replaced twice naming only the first → paid twice; naming both → paid once; equal fee, or another account's `Conflicts` → refused; twice the fee but below the block's price per byte → accepted and left out; a replacement that expires → the first is accepted again, and with a new payment on top the recipient got both; a transaction left out until its `ValidUntilBlock` → never mined, then refused (`-510`, expired). From source: NeoGo v0.125.0 `CalculateValidUntilBlock`, `checkTxConflicts`, `cli/util/cancel.go`; neo v3.11.6 `MemoryPool.CheckConflicts`; NeoLine v5.9.10 `neo3-invoke.service.ts`; neon-core 5.10.1 `TransactionAttribute.js`; neo-mamba `txbuilder.py`; neow3j 3.25.1 `TransactionBuilder.java`; neo-node v3.11.6 `RpcClient`; OneGate `RpcClient.cs`. **Not run:** `canceltx`, neow3j's attribute, a real wallet.

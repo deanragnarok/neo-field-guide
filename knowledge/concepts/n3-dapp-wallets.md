@@ -64,7 +64,7 @@ const txid = await provider.invoke(
 - Types: `UInt160` = `0x`-prefixed hex hash (but NeoLine's `getAccounts().hash` has no prefix and is accepted as-is, G101), `Address` = `N…` string, **`Integer` = number | string** (use strings above 2^53).
 - **`abortOnFail: true`** appends an `ASSERT` after the call (verified in `neon-dapi` `getScriptBuilder`). Use it on every call whose boolean result matters (transfers, approvals), and **not** on `void` methods: there the `ASSERT` sees `Null` and the transaction FAULTs (G129).
 - Scopes are **strings**: `"None"`, `"CalledByEntry"`, `"CustomContracts"`, `"CustomGroups"`, `"WitnessRules"`, `"Global"`, or comma combos like `"CalledByEntry, CustomContracts"`. Add `allowedContracts` / `allowedGroups` / `rules` as needed. **Never default to `"Global"`.**
-- `options`: `suggestedSystemFee` (replaces the calculated fee), `extraSystemFee` (adds to it), `validUntilBlock`.
+- `options`: `suggestedSystemFee` (replaces the calculated fee), `extraSystemFee` (adds to it), `validUntilBlock` (a block height; NeoLine's default is the current one + 200, ≈ 11 min; set about 20 blocks when the user may have to retry, because a page can't replace a waiting transaction; before allowing a second send, read the real `validuntilblock` with `getrawtransaction`, G216). WalletConnect has no such option. There is no option for the network fee.
 - `invoke` returns a **txid only**. Confirm by polling `getApplicationLog(txid)`: check VM state `HALT`, the stack, and the expected notifications.
 
 ### Errors (reject value `{ code, message, data? }`)

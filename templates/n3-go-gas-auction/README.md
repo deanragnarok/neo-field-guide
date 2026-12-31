@@ -35,7 +35,7 @@ Expected: a 1310-byte NEF; `TestStart`, `TestFakePaymentRefused`, `TestBiddingRe
 
 **Time on a real chain (G193):** that timestamp is the consensus primary's clock: it can lag real time by the gap since the previous block and run up to 8 block times (24 s) ahead. So the end is fuzzy by seconds: a bid sent just after the end by the clock can still land, and `finish` can succeed a little early. A page, keeper or agent that calls `finish` (or acts on the result) waits for a block stamped at or past `endTime` (`getblockheader` → `time`), not for its own clock.
 
-**Short auctions can be closed to others (G215):** whoever leads can fill every block until the end, for about 3 GAS per 10 minutes on MainNet, and no higher bid gets in. Let an auction for anything valuable run for days, and have bidding clients pay a higher network fee when blocks are full.
+**Short auctions can be closed to others (G215):** whoever leads can fill every block until the end, for about 2 GAS per 10 minutes on MainNet or less, and no higher bid gets in. `scripts/verify_full_blocks_n3.sh` shows it with this contract: the leader wins a 30-second auction with 1 GAS while a 5 GAS bid waits, is mined after the end, FAULTs and still pays its fees. Let an auction for anything valuable run for days, and have bidding clients pay a higher network fee per byte when blocks are full. A client that raises a waiting bid must not simply send another one: both can be taken, and the first is only refunded through `withdraw` (G216).
 
 ## Run on a local chain
 ```bash
