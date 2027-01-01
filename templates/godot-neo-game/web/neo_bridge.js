@@ -37,13 +37,15 @@
     // NEP-20 login: the wallet checks `domain` against this page's hostname, then signs (n3-dapp-wallets.md).
     async n3Authenticate({ challenge }) { return (await waitN3()).authenticate(challenge); },
     // GAS.transfer(player, payTo, price, orderId) with abortOnFail (a `false` result FAULTs, G30) and the narrowest scope.
-    async n3Pay({ from, to, amount, orderId }) {
+    // validUntilBlock: a short lifetime, so a payment that never lands is soon settled (G216). A wallet may ignore it.
+    async n3Pay({ from, to, amount, orderId, validUntilBlock }) {
       const p = await waitN3();
       return p.invoke(
         [{ hash: GAS, operation: "transfer", abortOnFail: true,
            args: [{ type: "Hash160", value: from }, { type: "Hash160", value: to }, { type: "Integer", value: String(amount) },
                   { type: "ByteArray", value: orderId }] }],
-        [{ account: from, scopes: "CalledByEntry" }]);
+        [{ account: from, scopes: "CalledByEntry" }],
+        ...(validUntilBlock ? [{ validUntilBlock }] : []));
     },
 
     // ---- Neo X (EIP-1193) ----

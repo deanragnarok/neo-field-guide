@@ -393,21 +393,44 @@ export async function txStatus(urls, txid, rpcAt) {
   const log = logs.find((r) => r.result)?.result;
   if (log) return { state: execution(log).vmstate === "HALT" ? "halt" : "fault", log };
   const raws = await rpcAll(urls, "getrawtransaction", [txid, true], rpcAt);
-  const raw = raws.find((r) => r.result)?.result;
+  const raw = (raws.find((r) => r.result?.blockhash) ?? raws.find((r) => r.result))?.result;
   if (raw) return { state: raw.blockhash ? "inblock" : "pending", validuntilblock: raw.validuntilblock };
   return { state: [...logs, ...raws].some((r) => r.answered) ? "absent" : "noanswer" };
 }
 
-/** Transactions from this account still in a mempool of any node (at most `cap` looked at). */
+/** Blocks a transaction sent from the page stays valid: about 2 minutes at 3 s a block. Long enough to read the
+ *  wallet's window, short enough that a send that never lands is soon settled (G216). NEP-21 only: WalletConnect has no
+ *  such option, and a wallet may ignore it, so never unlock by this number, only by the transaction's own. */
+export const VALID_BLOCKS = 40;
+
+/** Can this transaction never be mined any more? Only when its last valid block `vub` exists and the transaction is in
+ *  none. Each node is asked for its height first and then for the transaction, and its "unknown transaction" (-103)
+ *  counts only if it already has block `vub`: a node that is behind, down or answers anything else proves nothing.
+ *  Takes two such nodes (one if the page has only one), and none that knows the transaction (G195, G216). */
+export async function goneForGood(urls, txid, vub, rpcAt) {
+  if (!txid || !Number.isInteger(vub)) return false;
+  const answers = await Promise.all(urls.map(async (url) => {
+    try {
+      const count = await rpcAt(url, "getblockcount", []);      // = index of the next block
+      try { await rpcAt(url, "getrawtransaction", [txid, true]); return "seen"; }
+      catch (e) { return e?.rpc && e.code === -103 && count > vub ? "past" : "can't tell"; }
+    } catch { return "can't tell"; }
+  }));
+  return !answers.includes("seen") && answers.filter((a) => a === "past").length >= Math.min(2, urls.length);
+}
+
+/** Transactions from this account still in a mempool of any node → { txids, complete }. At most `cap` are looked at;
+ *  complete = two nodes answered (one if there is only one) and nothing was left out. When blocks are full the pool is longer than that, and the
+ *  account's own transaction may be among the rest. */
 export async function pendingFrom(urls, address, rpcAt, cap = 50) {
-  const pools = await rpcAll(urls, "getrawmempool", [], rpcAt);
-  const hashes = [...new Set(pools.flatMap((p) => (Array.isArray(p.result) ? p.result : [])))].slice(0, cap);
-  const out = [];
-  for (const h of hashes) {
+  const pools = (await rpcAll(urls, "getrawmempool", [], rpcAt)).filter((p) => Array.isArray(p.result));
+  const hashes = [...new Set(pools.flatMap((p) => p.result))];
+  const txids = [];
+  for (const h of hashes.slice(0, cap)) {
     const t = (await rpcAll(urls, "getrawtransaction", [h, true], rpcAt)).find((r) => r.result)?.result;
-    if (t && !t.blockhash && t.sender === address) out.push(h);
+    if (t && !t.blockhash && t.sender === address) txids.push(h);
   }
-  return out;
+  return { txids, complete: pools.length >= Math.min(2, urls.length) && hashes.length <= cap };
 }
 
 // ---------- fee preview before the wallet opens (G182) ----------

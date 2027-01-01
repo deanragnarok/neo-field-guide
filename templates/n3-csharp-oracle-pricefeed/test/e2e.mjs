@@ -54,10 +54,10 @@ await new Promise((r) => priceServer.listen(PRICE_PORT, "127.0.0.1", r));
 const W = { mode: "sign", network: MAGIC, address: OTHER, sent: [] };
 const handlers = {
   async getAccounts() { return [{ hash: hashNo0x(W.address), address: W.address, label: "privnet test" }]; },
-  async invoke(invocations, signers) {
+  async invoke(invocations, signers, options) {
     // the fee the page showed when it opened the wallet (G182)
     const fee = await page.$eval("#fee", (e) => ({ text: e.textContent, system: e.dataset.system, network: e.dataset.network }));
-    W.sent.push({ invocations, signers, fee });
+    W.sent.push({ invocations, signers, fee, options, height: await rpcClient.getBlockCount() });
     if (W.mode === "cancel") throw { code: 10006, message: "CANCELED" };
     let txid;
     try {
@@ -137,6 +137,11 @@ const shot = (name) => page.screenshot({ path: path.join(OUT, `e2e-${name}.png`)
 async function requestAndWait(label) {
   const before = W.sent.length;
   await page.click("#request");
+  if (R.down.a || R.down.b) {   // only one of two nodes shows its waiting transactions: a warning first (G216)
+    const w = await waitStatus(["prior"], 20000);
+    check(/Couldn't look at every transaction/.test(w.text) && W.sent.length === before, `${label}: a node is down → a warning, no wallet request on the first press`, w.text);
+    await page.click("#request");
+  }
   await waitStatus(["pending"], 20000);     // the previous request's final message is still showing until then
   const s = await waitStatus(["ok", "error"], 150000, /Done|answered with an error|failed|No answer|Couldn't/);
   check(W.sent.length === before + 1, `${label}: one wallet request`);
@@ -245,6 +250,8 @@ try {
   // 4. Server hangs → pending state visible, then the oracle gives up
   P.mode = "hang";
   await page.click("#request");
+  await waitStatus(["prior"], 20000);      // node a is still down: a warning first
+  await page.click("#request");
   await waitStatus(["pending"], 20000);
   await page.waitForFunction(() => document.getElementById("feedState").dataset.kind === "pending", null, { timeout: 30000 });
   check(/Waiting for the oracle/.test(await text("feedState")) && /^#\d+ since block \d+$/.test(await text("pending")) && await page.isDisabled("#request"),
@@ -311,6 +318,22 @@ try {
     [`n3-oracle-pricefeed:${MAGIC}:${CONTRACT.toLowerCase()}:unknown`, { txid: fake, vub: 1, height: 0, time: 0, snap: null }]);
   s = await reloadConnect();
   check(await chainShows(lost.nonce), `record forged (a fake tx long expired) + reload → Request follows the chain's state (request #${lost.nonce})`, `${s.text} | pending ${await text("pending")}`);
+
+  // 8. A request that never lands (G216): only nodes that are past its last valid block and don't know it unlock the page.
+  const ask = W.sent.at(-1);
+  check(ask.options?.validUntilBlock > ask.height + 30 && ask.options.validUntilBlock <= ask.height + 41, "the wallet is asked for a lifetime of about 40 blocks", JSON.stringify(ask.options));
+  const ghost = { txid: "0x" + "cd".repeat(32), vub: await rpcClient.getBlockCount() - 1, height: 1, time: Date.now(), snap: null };
+  const plant = (h) => page.evaluate(([k, v]) => { localStorage.clear(); localStorage.setItem(k, JSON.stringify(v)); }, [`n3-oracle-pricefeed:${MAGIC}:${CONTRACT.toLowerCase()}:unknown`, h]);
+  await plant(ghost); R.down.b = true;
+  s = await reloadConnect();
+  check(s.state === "unknown" && /Outcome unknown/.test(s.text), "last valid block passed, but one of the two nodes doesn't answer → still blocked", s.text);
+  R.down.b = false;
+  await page.click("#refresh");
+  s = await waitStatus(["idle"], 20000, /never will be/);
+  check(s.text.includes(`(${ghost.vub})`), "both nodes are past it and don't know it → 'never will be', can request again", s.text);
+  await plant({ ...ghost, vub: null });
+  s = await reloadConnect();
+  check(s.state === "unknown", "its last valid block was never seen → the network's maximum counts, still blocked", s.text);
 
   const real = consoleErrors.filter((e) => !/Failed to load resource/.test(e));
   check(real.length === 0, "no console errors", real.join(" | "));

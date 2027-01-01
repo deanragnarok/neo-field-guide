@@ -2,7 +2,7 @@
 // config.rpc, so it works without a wallet), and lets the owner request a new price with a NEP-21 wallet
 // (NeoLine, OneGate). Settings: config.json (or ?config=<file>): { network, contract, rpc, symbol? }; rpc is one URL
 // or a list, and reads fail over between them (G181).
-import { guardForks, NETWORKS, normHash, hashToAddress, isCancel, errorText, stackValue, walletScript, feeProbeTx, feeSummary, txStatus, pendingFrom } from "./n3.js";
+import { guardForks, NETWORKS, normHash, hashToAddress, isCancel, errorText, stackValue, walletScript, feeProbeTx, feeSummary, txStatus, pendingFrom, goneForGood, VALID_BLOCKS } from "./n3.js";
 import { decodeState, feedStatus, codeText, requestInvocation, requestSigners, feedEvents } from "./pricefeed.js";
 
 const $ = (id) => document.getElementById(id);
@@ -169,6 +169,7 @@ async function previewFee() {
 // chain decides, every time: the hinted tx on every node in config.rpc, every node's mempool for a transaction from
 // this account (blocks Request whatever storage says), and the contract's own state() (a request that landed shows
 // up as a new pending nonce, update or result code). A hint can only make the page more careful.
+const MAX_LIFETIME = 5760;                // blocks: the network's MaxValidUntilBlockIncrement
 const NO_TXID_GRACE_MS = 5 * 60 * 1000;   // a lost answer without txid: time for the tx to reach a node
 const unknownKey = () => `n3-oracle-pricefeed:${S.cfg.network}:${S.cfg.contract}:unknown`;
 function storedUnknown() {
@@ -189,10 +190,11 @@ const snapOf = (st) => st && { pendingNonce: String(st.pendingNonce), updated: s
 const pendingText = (txs) => `A transaction from your account is still waiting for a block (${txs.map((t) => t.slice(0, 12) + "…").join(", ")}). Don't send again; wait for it.`;
 
 async function checkUnknown() {
-  S.pendingOwn = [];
+  S.pendingOwn = []; let poolsRead = false;
   if (S.account) {
-    try { S.pendingOwn = await pendingFrom(S.cfg.rpcs, await hashToAddress(S.account), rpcAt); } catch { /* no node: hints decide */ }
+    try { ({ txids: S.pendingOwn, complete: poolsRead } = await pendingFrom(S.cfg.rpcs, await hashToAddress(S.account), rpcAt)); } catch { /* no node: hints decide */ }
   }
+  S.poolsRead = poolsRead;
   const u = unknownTx();
   if (!u) { if (S.pendingOwn.length && !S.busy) status(pendingText(S.pendingOwn), "unknown"); return; }
   const done = (text, kind) => { setUnknown(null); if (!S.busy) status(text, kind); };
@@ -205,14 +207,16 @@ async function checkUnknown() {
       return done(`Tx ${u.txid} is on chain (HALT); the request state is shown above.`, "ok");
     }
     if (!u.vub && st.validuntilblock) { u.vub = st.validuntilblock; setUnknown(u); }
-    // getblockcount = index of the next block, so block u.vub is persisted when S.height > u.vub.
-    if (u.vub && S.height > u.vub && st.state !== "pending" && st.state !== "inblock")
-      return done(`Tx ${u.txid} was not included by its ValidUntilBlock (${u.vub}); it never will be. You can request again.`, "idle");
+    // Only nodes that already have block u.vub and don't know the tx prove it; a node behind or down doesn't (G216).
+    // No node ever showed its ValidUntilBlock: count the maximum, the wallet may have ignored the one asked for.
+    const last = u.vub ?? (Number.isInteger(u.height) ? u.height + MAX_LIFETIME : null);
+    if (st.state === "absent" && await goneForGood(S.cfg.rpcs, u.txid, last, rpcAt))
+      return done(`Tx ${u.txid} was not included by its last valid block (${last}); it never will be. You can request again.`, "idle");
   }
   const was = u.snap, now = snapOf(S.state);
   if (was && now && (was.pendingNonce !== now.pendingNonce || was.updated !== now.updated || was.lastCode !== now.lastCode))
     return done(`Your earlier request went through: the contract's state changed since it was sent (${S.state.pendingNonce > 0n ? `request #${S.state.pendingNonce} pending` : "answered"}; shown above).`, "ok");
-  if (!u.txid && !S.pendingOwn.length && Date.now() - Number(u.time ?? 0) > NO_TXID_GRACE_MS)
+  if (!u.txid && poolsRead && !S.pendingOwn.length && Date.now() - Number(u.time ?? 0) > NO_TXID_GRACE_MS)
     return done("No transaction from your account is waiting on any node, and the contract's state is shown above (its last request, answer and result). If it shows no new request, you can request again.", "idle");
   if (!S.busy) status(S.pendingOwn.length ? pendingText(S.pendingOwn) : unknownText(u), "unknown");
 }
@@ -226,6 +230,11 @@ async function request() {
     if (!f?.canRequest) return status(f?.text ?? "Can't request now.", "error");
     if (unknownTx()) return status(unknownText(unknownTx()), "unknown");
     if (S.pendingOwn?.length) return status(pendingText(S.pendingOwn), "unknown");
+    if (!S.poolsRead && !S.ackPools) {   // full blocks or a node down: an earlier request may be among the rest (G216)
+      S.ackPools = true;
+      return status("Couldn't look at every transaction that is waiting for a block. If you already sent a request and don't know how it ended, wait. Otherwise press Request again to go ahead.", "prior");
+    }
+    S.ackPools = false;
     let fee;
     try { fee = await feeFor([requestInvocation(S.cfg.contract)], requestSigners(S.account)); }
     catch (e) { return status(`Couldn't test-run the request (${errorText(e)}); not sending.`, "error"); }
@@ -234,7 +243,7 @@ async function request() {
     status(`Confirm in your wallet. ${fee.text}`, "pending");
     const sentAt = { height: S.height, time: Date.now(), snap: snapOf(S.state) };
     let txid;
-    try { txid = await S.provider.invoke([requestInvocation(S.cfg.contract)], requestSigners(S.account)); }
+    try { txid = await S.provider.invoke([requestInvocation(S.cfg.contract)], requestSigners(S.account), { validUntilBlock: S.height + Number(S.cfg.validBlocks ?? VALID_BLOCKS) }); }
     catch (e) {
       // Cancelled or refused after a failing test run: nothing was sent. Anything else (a timeout, no answer) may
       // have come after the wallet sent it.

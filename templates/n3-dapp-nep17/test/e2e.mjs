@@ -60,8 +60,12 @@ const handlers = {
     try { return await rawRpc("getapplicationlog", [txid]); }
     catch (e) { throw { code: 10003, message: "NOTFOUND" }; }
   },
-  async invoke(invocations, signers) {
-    walletState.sent.push({ invocations, signers });
+  // Like a wallet that ignores options.validUntilBlock: NeonInvoker sets its own (the page must not rely on it, G216).
+  async invoke(invocations, signers, options) {
+    walletState.sent.push({ invocations, signers, options, height: await rawRpc("getblockcount", []) });
+    // "stuck": a txid for a transaction that no block will ever have; "noanswer": nothing sent and no txid
+    if (walletState.mode === "stuck") return walletState.stuckTx;
+    if (walletState.mode === "noanswer") throw { code: 10000, message: "request timed out" };
     if (walletState.mode === "cancel") throw { code: 10006, message: "CANCELED" };
     if (signers?.some((s) => /Global/.test(s.scopes))) throw { code: 10002, message: "test wallet refuses Global" };
     try {
@@ -87,6 +91,7 @@ const GAS = "0xd2a4cff31913016155e38e474a2c06d08be276cf";
 let PAGE = "";   // set once the server listens
 const configs = () => ({
   "/config.json": config,
+  "/quick.json": { ...config, waitSeconds: 6 },
   "/gas.json": { ...config, contract: GAS },
   // An RPC that leaves out every transaction-level transfer, like COZ testnet1 on 2026-12-03 (G111).
   "/cozlike.json": { ...config, rpc: PAGE + "rpc-cozlike" },
@@ -463,6 +468,84 @@ try {
   await clickSend();
   s = await waitStatus(["ok", "error", "unknown"]);
   check(s.state === "ok" && /Done: sent 0\.7 DEMO/.test(s.text) && walletState.sent.length === n0 + 1, "second press after 'already sent' → sends (a deliberate repeat)", s.text);
+
+  // A send that never lands (G216): blocked until its own last valid block, which a node shows while it waits, has
+  // passed; then the page sends again. The node's answer for the waiting transaction is played by page.route.
+  const asked = walletState.sent.at(-1);
+  check(asked.options?.validUntilBlock > asked.height + 30 && asked.options.validUntilBlock <= asked.height + 41,
+    "NEP-21 wallet is asked for a lifetime of about 40 blocks", JSON.stringify({ options: asked.options, height: asked.height }));
+  const stuck = { inPool: true, vub: 0 };
+  walletState.stuckTx = "0x" + "5c".repeat(32);
+  await page.route(toRpc2, async (route) => {
+    const body = route.request().method() === "POST" ? JSON.parse(route.request().postData() || "null") : null;
+    if (!stuck.inPool || body?.method !== "getrawtransaction" || body.params[0] !== walletState.stuckTx) return route.fallback();
+    return route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: body.id, result: { hash: walletState.stuckTx, validuntilblock: stuck.vub, sender: "other" } }) });
+  });
+  const quickSend = async (amount, reload = true) => {
+    if (reload) { await page.goto(PAGE + "?config=quick.json"); await page.click("#connect"); await waitStatus(["ok"]); }
+    await page.fill("#to", RECIPIENT); await page.fill("#amount", amount); await clickSend();
+    return waitStatus(["unknown", "prior", "ok", "error"]);
+  };
+  const height = () => rawRpc("getblockcount", []);
+  walletState.mode = "stuck";
+  stuck.vub = await height() + 25;
+  s = await quickSend("0.31");
+  walletState.mode = "sign";
+  check(s.state === "unknown" && s.text.includes(`until block ${stuck.vub}.`), "a send that doesn't land: 'outcome unknown' with the transaction's own last valid block, not the one asked for", s.text);
+  const n1 = walletState.sent.length;
+  s = await quickSend("0.31", false);
+  check(s.state === "unknown" && /still in the mempool/.test(s.text) && s.text.includes(`until block ${stuck.vub} `) && walletState.sent.length === n1, "pressed again while it waits → no wallet request, says until when", s.text);
+  stuck.inPool = false;            // the node drops it: gone from every pool, but still valid
+  s = await quickSend("0.31");
+  check((await height()) <= stuck.vub, "(the check above ran before the last valid block)", `height ${await height()}, vub ${stuck.vub}`);
+  check(s.state === "unknown" && /not in a block yet/.test(s.text) && walletState.sent.length === n1, "no node has it any more, its last valid block isn't there yet, page reloaded → still no wallet request", s.text);
+  while ((await height()) <= stuck.vub) await new Promise((r) => setTimeout(r, 500));
+  s = await quickSend("0.31");
+  check(s.state === "ok" && /Done: sent 0\.31 DEMO/.test(s.text) && walletState.sent.length === n1 + 1, "its last valid block has passed without it → the page sends again", s.text);
+
+  // No node ever showed the transaction: the maximum counts, whatever lifetime the page asked for.
+  walletState.mode = "stuck"; walletState.stuckTx = "0x" + "6d".repeat(32);
+  const h1 = await height();
+  await quickSend("0.32");
+  walletState.mode = "sign";
+  s = await quickSend("0.32", false);
+  const until = Number(s.text.match(/until block (\d+)/)?.[1]);
+  check(s.state === "unknown" && until >= h1 + version.protocol.maxvaliduntilblockincrement && walletState.sent.length === n1 + 2, "no node ever showed it → blocked for the network's maximum", s.text);
+
+  // No txid and no trace: first "don't send again", after five minutes a warning, and only a second press goes ahead.
+  walletState.mode = "noanswer";
+  s = await quickSend("0.33");
+  walletState.mode = "sign";
+  check(s.state === "unknown" && /gave no transaction id/.test(s.text), "no txid → outcome unknown", s.text);
+  await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.includes(":unknown:")) localStorage.setItem(k, JSON.stringify(JSON.parse(localStorage.getItem(k)).map((h) => ({ ...h, time: h.time - 6 * 60000 })))); });
+  s = await quickSend("0.33");
+  check(s.state === "prior" && /no node shows a trace of it/.test(s.text) && /in your wallet first/.test(s.text) && walletState.sent.length === n1 + 3, "five minutes later: no trace, look in your wallet first; no wallet request", s.text);
+  await clickSend();
+  s = await waitStatus(["ok", "error", "unknown"]);
+  check(s.state === "ok" && walletState.sent.length === n1 + 4, "second press → sends", s.text);
+
+  // The same payment was made before (0.31 above) and a new one never lands: the old one must not hide it.
+  walletState.mode = "stuck"; walletState.stuckTx = "0x" + "7e".repeat(32);
+  for (let i = 0; i < 20 && s.state !== "prior"; i++) { await new Promise((r) => setTimeout(r, 1000)); s = await quickSend("0.31", false); }
+  check(s.state === "prior" && /^Already sent: 0\.31/.test(s.text), "same payment again: 'already sent' first", s.text);
+  await clickSend();
+  s = await waitStatus(["unknown", "ok", "error"]);
+  walletState.mode = "sign";
+  const n2 = walletState.sent.length;
+  s = await quickSend("0.31");
+  check(s.state === "unknown" && s.text.includes(walletState.stuckTx) && walletState.sent.length === n2, "the repeat never lands → blocked, although an identical older payment is on chain", s.text);
+
+  // Full blocks and no record: the page says that it couldn't look at every waiting transaction.
+  await page.route(toRpc2, async (route) => {
+    const body = route.request().method() === "POST" ? JSON.parse(route.request().postData() || "null") : null;
+    if (body?.method !== "getrawmempool") return route.fallback();
+    return route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: body.id, result: Array.from({ length: 60 }, (_, i) => "0x" + String(i).padStart(64, "0")) }) });
+  });
+  s = await quickSend("0.34");
+  check(s.state === "prior" && /Couldn't look at every transaction/.test(s.text) && walletState.sent.length === n2, "60 transactions waiting, no record → a warning, no wallet request on the first press", s.text);
+  await page.unroute(toRpc2);
 
   // RPC failover (G181): config.rpc lists two nodes; the first answers, then goes down mid-session.
   rpcDownNow = false;

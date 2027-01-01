@@ -53,8 +53,8 @@ if (CHAIN === "n3") {
       return { algorithm: "ECDSA-P256", network: MAGIC, pubkey: account.publicKey, address: account.address, nonce: String(c.nonce),
                timestamp: ts, signature: Buffer.from(sig, "hex").toString("base64") };
     },
-    invoke: async (invocations, signers) => {
-      seen.invokes.push({ invocations, signers, feeShown: lines.filter((l) => l.startsWith("[game]")).at(-1) ?? "" });
+    invoke: async (invocations, signers, options) => {
+      seen.invokes.push({ invocations, signers, options, feeShown: lines.filter((l) => l.startsWith("[game]")).at(-1) ?? "" });
       if (signers?.some((s) => /Global/.test(s.scopes))) throw { code: 10002, message: "test wallet refuses Global" };
       if (UNKNOWN) return { txid: fakeTx() };     // never sent: no node will ever have it
       return invoker.invokeFunction({
@@ -120,7 +120,8 @@ let fails = lines.filter((l) => l.startsWith("E2E FAIL")).length;
 const check = (ok, name, detail = "") => { console.log(`    ${ok ? "PASS" : "FAIL"} ${name}${detail ? " — " + detail : ""}`); if (!ok) fails++; };
 check(lines.includes("E2E DONE"), "web build ran every step");
 if (UNKNOWN) {
-  check(lines.filter((l) => l.startsWith("E2E PASS")).length === 3, "3 in-game checks passed");
+  check(lines.filter((l) => l.startsWith("E2E PASS")).length === (CHAIN === "n3" ? 6 : 4), "every in-game check passed");
+  if (CHAIN === "n3") check(seen.invokes[0]?.options?.validUntilBlock > 30, "payment asked for a short lifetime (G216)", JSON.stringify(seen.invokes[0]?.options));
   check(seen.invokes.length + seen.txs.length === 1, "the wallet was asked to pay once, not again after \"unknown\"", `${seen.invokes.length + seen.txs.length} payment request(s)`);
 } else {
 check(lines.filter((l) => l.startsWith("E2E PASS")).length === 5, "5 in-game checks passed");

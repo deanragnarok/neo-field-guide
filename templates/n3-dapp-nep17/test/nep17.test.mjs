@@ -321,7 +321,7 @@ test("feeSummary: total and text; a FAULTing test run is refused", () => {
 });
 
 // ---------- an earlier send whose outcome isn't known (G181, G177) ----------
-import { rpcAll, txStatus, pendingFrom, recentSends, hintLive, priorSendVerdict, NO_TXID_GRACE_MS } from "../web/nep17.js";
+import { rpcAll, txStatus, pendingFrom, recentSends, hintLive, hintLimit, goneForGood, priorSendVerdict, NO_TXID_GRACE_MS } from "../web/nep17.js";
 
 const TX_A = "0x" + "aa".repeat(32), TX_B = "0x" + "bb".repeat(32), TX_M = "0x" + "cc".repeat(32);
 const b64 = (hash) => Buffer.from(hash.slice(2), "hex").reverse().toString("base64");
@@ -349,7 +349,37 @@ test("txStatus: log on any node wins; mempool; every node unknown = absent; none
 test("pendingFrom: only this sender's transactions not yet in a block, from any node's mempool", async () => {
   const txs = { [TX_A]: { sender: V[0].addr }, [TX_B]: { sender: V[1].addr }, [TX_M]: { sender: V[0].addr, blockhash: "0x01" } };
   const rpc = fakeRpc({ a: { getrawmempool: () => [TX_A], getrawtransaction: (t) => txs[t] }, b: { getrawmempool: () => [TX_B, TX_M], getrawtransaction: (t) => txs[t] } });
-  assert.deepEqual(await pendingFrom(["a", "b"], V[0].addr, rpc), [TX_A]);
+  assert.deepEqual(await pendingFrom(["a", "b"], V[0].addr, rpc), { txids: [TX_A], complete: true });
+  assert.deepEqual(await pendingFrom(["b", "a"], V[0].addr, rpc, 2), { txids: [], complete: false }, "a full pool: says that it didn't look at everything");
+  assert.equal((await pendingFrom(["x"], V[0].addr, fakeRpc({ x: "down" }))).complete, false, "no pool read");
+});
+
+test("goneForGood: only nodes past the last valid block that don't know the transaction prove it", async () => {
+  const unknown = () => { throw Object.assign(new Error("Unknown transaction"), { rpc: true, code: -103 }); };
+  const node = (count, tx = unknown) => ({ getblockcount: () => count, getrawtransaction: tx });
+  const nodes = { past: node(101), past2: node(105), at: node(100), behind: node(90), mined: node(101, () => ({ blockhash: "0x01" })), pool: node(90, () => ({ validuntilblock: 100 })),
+    odd: node(101, () => { throw Object.assign(new Error("rate limited"), { rpc: true, code: -32000 }); }), down: "down" };
+  const gone = (urls, vub = 100) => goneForGood(urls, TX_A, vub, fakeRpc(nodes));
+  assert.equal(await gone(["past", "past2"]), true);
+  assert.equal(await gone(["past"]), true, "the page has only one node");
+  assert.equal(await gone(["at"]), false, "count 100: block 100 isn't there yet, the transaction can still be in it");
+  assert.equal(await gone(["past", "down"]), false, "one of two nodes isn't enough (G195)");
+  assert.equal(await gone(["past", "behind"]), false, "a node behind proves nothing");
+  assert.equal(await gone(["past", "odd"]), false, "another error isn't 'unknown transaction'");
+  assert.equal(await gone(["past", "past2", "behind", "down"]), true);
+  for (const u of ["mined", "pool"]) assert.equal(await gone(["past", "past2", u]), false, u);
+  assert.equal(await gone(["past", "past2"], null), false, "last valid block not known");
+  let count = 100;      // the block with the transaction arrives between the two calls: height must be read first
+  const race = async (u, m) => (m === "getblockcount" ? count++ : unknown());
+  assert.equal(await goneForGood(["r"], TX_A, 100, race), false);
+});
+
+test("hintLimit: the transaction's own last valid block, else the maximum, never the lifetime asked for", () => {
+  assert.equal(hintLimit({ height: 100, vub: 140 }, 120, 5760), 140);
+  assert.equal(hintLimit({ height: 100 }, 120, 5760), 5860);                       // wallet may have ignored the option
+  assert.equal(hintLimit({ height: 100, vub: 10 ** 9 }, 120, 5760), 5860);         // not possible on this network
+  assert.equal(hintLimit({ height: null }, 120, 5760), null);
+  assert.equal(hintLimit({ height: 100, vub: 140 }, null, null), null);
 });
 
 test("recentSends: merged over nodes (one leaves the transfer out, G111), token + recipient + amount + time must match", async () => {
@@ -372,6 +402,8 @@ test("hintLive: same recipient and amount, within one ValidUntilBlock window; a 
   assert.equal(hintLive(h, V[1].hash, 6n, 150, 5760), false);
   assert.equal(hintLive(h, V[0].hash, 5n, 150, 5760), false);
   assert.equal(hintLive(h, V[1].hash, 5n, 100 + 5761, 5760), false);
+  assert.equal(hintLive({ ...h, vub: 140 }, V[1].hash, 5n, 140, 5760), true);
+  assert.equal(hintLive({ ...h, vub: 140 }, V[1].hash, 5n, 141, 5760), false);
   assert.equal(hintLive({ ...h, height: 10 ** 9 }, V[1].hash, 5n, 200, 5760), true);          // clamped to now: one window
   assert.equal(hintLive({ ...h, height: null, time: 0 }, V[1].hash, 5n, null, null, 25 * 3600e3), false);   // no node: by time
   assert.equal(hintLive(null, V[1].hash, 5n, 1, 1), false);
@@ -390,17 +422,30 @@ test("priorSendVerdict: deleted or forged hints can't clear the way; the chain d
   // the hinted tx is on chain and matches → sent; FAULTed → not this send
   const ok = { txid: TX_A, st: { state: "halt", log: transferLog(V[0].hash, V[1].hash, 5) } };
   assert.equal(priorSendVerdict({ ...base, hints: [ok], answered: 1 }).kind, "sent");
-  assert.equal(priorSendVerdict({ ...base, hints: [{ txid: TX_A, st: { state: "fault", log: transferLog(V[0].hash, V[1].hash, 5, "FAULT") } }], answered: 1 }).kind, "clear");
+  assert.equal(priorSendVerdict({ ...base, hints: [{ txid: TX_A, st: { state: "fault", log: transferLog(V[0].hash, V[1].hash, 5, "FAULT") } }], answered: 1, poolsRead: true }).kind, "clear");
   // anything of the account's still in a mempool blocks, whatever the hints say
   assert.equal(priorSendVerdict({ ...base, pending: [TX_M], sends: sendOnChain, answered: 1 }).kind, "pending");
-  // no txid from the wallet: blocks for the grace period, then the chain's silence decides
+  // no txid from the wallet: blocks for the grace period, then "no trace, look in your wallet", never a plain "clear"
   const noTx = { txid: null, time: base.nowMs - 1000 };
   assert.equal(priorSendVerdict({ ...base, hints: [noTx], answered: 1 }).kind, "unknown");
-  assert.equal(priorSendVerdict({ ...base, hints: [{ ...noTx, time: base.nowMs - NO_TXID_GRACE_MS - 1 }], answered: 1 }).kind, "clear");
+  assert.equal(priorSendVerdict({ ...base, hints: [{ ...noTx, time: base.nowMs - NO_TXID_GRACE_MS - 1 }], answered: 1, poolsRead: true }).kind, "traceless");
+  // blocks are full and the page couldn't look at the whole pool: it may be in there
+  assert.equal(priorSendVerdict({ ...base, hints: [{ ...noTx, time: 0 }], answered: 1, poolsRead: false }).kind, "unknown");
   assert.equal(priorSendVerdict({ ...base, hints: [{ ...noTx, time: 0 }], answered: 0 }).kind, "unknown");
+  // an older identical payment doesn't settle a newer one whose outcome is open
+  const old = { sends: sendOnChain, answered: 1, poolsRead: true };
+  for (const state of ["absent", "pending", "inblock", "noanswer"])
+    assert.equal(priorSendVerdict({ ...base, ...old, hints: [{ txid: TX_B, known: [TX_A], st: { state } }] }).kind, "unknown", state);
+  assert.equal(priorSendVerdict({ ...base, ...old, hints: [{ ...noTx, known: [TX_A] }] }).kind, "unknown");
+  assert.equal(priorSendVerdict({ ...base, ...old, hints: [{ ...noTx, time: 0, known: [TX_A] }] }).kind, "traceless");
+  assert.equal(priorSendVerdict({ ...base, ...old, hints: [noTx] }).kind, "unknown", "no list kept: by time");
+  const both = [{ txid: TX_B, time: new Date(base.nowMs) }, ...sendOnChain];
+  assert.equal(priorSendVerdict({ ...base, ...old, sends: both, hints: [{ ...noTx, known: [TX_A] }] }).txid, TX_B);
+  // no record, and the waiting transactions weren't all looked at
+  assert.equal(priorSendVerdict({ ...base, answered: 1, poolsRead: false }).kind, "busy");
   // no node gave a history: can't tell
   assert.equal(priorSendVerdict({ ...base, answered: 0 }).kind, "unchecked");
-  assert.equal(priorSendVerdict({ ...base, answered: 2 }).kind, "clear");
+  assert.equal(priorSendVerdict({ ...base, answered: 2, poolsRead: true }).kind, "clear");
 });
 
 test("guardForks: a node not upgraded for a past hardfork counts as not answering", async () => {

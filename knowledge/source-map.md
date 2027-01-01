@@ -245,7 +245,7 @@ Session wallets, x402 payment gateways and ERC-8004 registration tools. Details:
 
 1. **Stale VS Code guidance everywhere.** Tutorials point to the Neo Blockchain Toolkit (frozen 2023). The current debugger and tracker live in the neo-express repo.
 2. **neo-modules is frozen at 3.7.5.** Node plugins are in `neo-node/plugins`.
-3. **The C# devpack needs .NET 10.** Older guides say .NET 6/7/8.
+3. **The C# devpack needs .NET 11** (3.11.6, checked 2026-12-29, G24). Older guides say .NET 6 to 10.
 4. **neow3j changed GitHub org** (AxLabs → neow3j).
 5. **docs.neo.org hasn't been updated since Nov 2024**, and `/v2/` is Neo Legacy. Agents must not learn from either without checking.
 6. **The Neo X docs contradict themselves on EVM version.** The node's genesis configs settle it: everything up to Osaka is active on MainNet and TestNet (checked 2026-11-18; `concepts/neox-core.md` §2, G6).

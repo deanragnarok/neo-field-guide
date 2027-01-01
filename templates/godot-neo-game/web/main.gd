@@ -19,6 +19,8 @@ var player_hash := ""     # N3: 0x… script hash for RPC Hash160 args
 var buttons := {}
 var rpcs: Array = []      # RPC nodes from the server's config ("rpc": one URL or a list), failed over on every read
 var rpc_index := 0        # the node that last answered
+const VALID_BLOCKS := 40     # N3: blocks a payment stays valid, about 2 min (G216)
+const MAX_LIFETIME := 5760   # N3: the network's MaxValidUntilBlockIncrement
 var pay_wait := 90        # seconds to wait for the payment's log/receipt before saying "outcome unknown"
 var pending := {}         # a payment whose outcome isn't known yet: {order, tx, stage}. Never pay again while it's set.
 
@@ -236,8 +238,28 @@ func fee_probe_tx(script: PackedByteArray) -> String:
 func varint(n: int) -> PackedByteArray:
 	return PackedByteArray([n]) if n < 0xfd else PackedByteArray([0xfd, n & 0xff, n >> 8])
 
+# What a wallet error means for the payment. Only a cancel (EIP-1193 4001, NEP-21 10006) or a failing test run says that
+# nothing was sent; any other error, or a lost answer, may come after the wallet sent it.
+func wallet_error(r: Dictionary) -> String:
+	var code := int(r.code) if r.get("code") is float else 0
+	if code in [4001, 10006] or str(r.err).contains("FAULT"): return "Payment cancelled or refused by the wallet: %s. Nothing was sent." % r.err
+	return "Outcome unknown: the wallet gave no transaction id (%s). It may have sent the payment anyway. Look at the recent transactions in your wallet before you press Buy again, or you may pay twice." % r.err
+
+# N3: can this transaction never be mined any more? Every node is asked for its height first, then for the transaction.
+# "Unknown transaction" (-103) counts only from a node that already has block `last`; two such nodes are needed (one if
+# there is only one), and none that knows it (G195, G216).
+func gone_for_good(tx: String, last: int) -> bool:
+	var past := 0
+	for url in rpcs:
+		var c := await http_json(url, {"jsonrpc": "2.0", "id": randi(), "method": "getblockcount", "params": []}, 15.0)
+		var t := await http_json(url, {"jsonrpc": "2.0", "id": randi(), "method": "getrawtransaction", "params": [tx, true]}, 15.0)
+		if t.get("result") != null: return false
+		if t.get("error") is Dictionary and int(t.error.get("code", 0)) == -103 and c.get("result") != null and int(c.result) > last: past += 1
+	return past >= mini(2, rpcs.size())
+
 # Waits for the payment's application log (N3) or receipt (Neo X). Returns "ok", "failed" (in a block and failed: the
-# fee was spent) or "unknown" (not seen yet, or no node answered: it may still land, so never pay again).
+# fee was spent), "expired" (N3: never mined and can't be any more) or "unknown" (not seen yet, or no node answered: it
+# may still land, so never pay again).
 func wait_payment(tx: String, seconds: int) -> String:
 	for i in seconds:
 		if chain == "n3":
@@ -259,7 +281,14 @@ func wait_payment(tx: String, seconds: int) -> String:
 	var vub := ""
 	if chain == "n3":
 		var raw = await chain_rpc("getrawtransaction", [tx, true])
-		if raw is Dictionary and raw.has("validuntilblock"): vub = " It stays valid until block %d; if it isn't in a block by then, it never will be." % int(raw.validuntilblock)
+		if raw is Dictionary and raw.has("validuntilblock"): pending["vub"] = int(raw.validuntilblock)
+		# No node ever showed its last valid block: count the maximum, the wallet may have ignored the one asked for.
+		var last: int = pending.get("vub", int(pending.get("height", 0)) + MAX_LIFETIME if int(pending.get("height", 0)) > 0 else 0)
+		if last > 0 and await gone_for_good(tx, last):
+			pending = {}
+			say("The payment %s wasn't included by block %d and can't be any more: nothing was paid. You can buy again." % [tx, last])
+			return "expired"
+		if last > 0: vub = " It can still be included until block %d; if it isn't in a block by then, it never will be." % last
 		say("Outcome unknown: don't pay again. Your transaction is %s; check it in an explorer (wait past its ValidUntilBlock).%s Press the button to check it again." % [tx, vub])
 	else:
 		say("Outcome unknown: don't pay again. Your transaction is %s; check it in an explorer. Press the button to check it again." % tx)
@@ -278,10 +307,13 @@ func buy() -> Dictionary:
 		var fee := await n3_fee(order, orderB64)
 		if not fee.ok: say(fee.text); return {}
 		say("Approve the payment of %s GAS in your wallet (order %s…). %s" % [gas(order.price), order.orderId.substr(0, 8), fee.text])
-		var r := await js("n3Pay", {"from": player_hash, "to": order.payTo, "amount": order.price, "orderId": orderB64})
-		if r.has("err"): say("Payment cancelled or refused by the wallet: " + r.err + ". Nothing was sent."); return {}
+		var height := int(await chain_rpc("getblockcount", []))
+		var pay_args := {"from": player_hash, "to": order.payTo, "amount": order.price, "orderId": orderB64}
+		if height > 0: pay_args["validUntilBlock"] = height + VALID_BLOCKS
+		var r := await js("n3Pay", pay_args)
+		if r.has("err"): say(wallet_error(r)); return {}
 		tx = r.ok.txid if r.ok is Dictionary else str(r.ok)
-		pending = {"order": order, "tx": tx, "stage": "pay"}
+		pending = {"order": order, "tx": tx, "stage": "pay", "height": height}
 		say("Payment sent (%s). Waiting for the next block (about 15 s on N3)…" % tx)
 	else:
 		var code = await chain_rpc("eth_getCode", [order.payTo, "latest"])
@@ -294,7 +326,7 @@ func buy() -> Dictionary:
 		var data: String = "0x8609cad1" + str(order.orderId).rpad(64, "0")         # pay(bytes32)
 		say("Approve the payment of %s GAS in your wallet (tip 20 gwei, max %d gwei)." % [gas(order.price, 18), cap / 1_000_000_000])
 		var r := await js("evmPay", {"from": player, "to": order.payTo, "value": order.price, "data": data, "tip": str(tip), "cap": str(cap)})
-		if r.has("err"): say("Payment cancelled or refused by the wallet: " + r.err + ". Nothing was sent."); return {}
+		if r.has("err"): say(wallet_error(r)); return {}
 		tx = r.ok
 		pending = {"order": order, "tx": tx, "stage": "pay"}
 		say("Payment sent (%s). Waiting for the block (a few seconds on Neo X)…" % tx)
@@ -345,4 +377,13 @@ func run_unknown() -> void:
 	var tx: String = pending.get("tx", "")
 	await buy()
 	check("second press re-checks the same transaction, no new payment", pending.get("tx", "") == tx and tx != "" and status_label.text.begins_with("Outcome unknown"), status_label.text)
+	check("a wallet error isn't 'nothing was sent', a cancel is", wallet_error({"err": "timeout", "code": 10000.0}).begins_with("Outcome unknown") and wallet_error({"err": "CANCELED", "code": 10006.0}).ends_with("Nothing was sent."))
+	if chain == "n3":
+		pending["vub"] = 1                     # as if a node had shown it with a last valid block that has passed
+		if rpcs.size() > 1:                    # the local test lists a dead node first
+			await buy()
+			check("last valid block passed, but one of two nodes doesn't answer: still not settled", pending.get("tx", "") == tx, status_label.text)
+			rpcs = [rpcs[rpc_index]]; rpc_index = 0
+		await buy()
+		check("last valid block passed without it: settled, can buy again", pending.is_empty() and status_label.text.contains("can't be any more"), status_label.text)
 	print("E2E DONE")

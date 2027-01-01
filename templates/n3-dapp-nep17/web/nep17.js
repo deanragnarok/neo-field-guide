@@ -254,21 +254,44 @@ export async function txStatus(urls, txid, rpcAt) {
   const log = logs.find((r) => r.result)?.result;
   if (log) return { state: execution(log).vmstate === "HALT" ? "halt" : "fault", log };
   const raws = await rpcAll(urls, "getrawtransaction", [txid, true], rpcAt);
-  const raw = raws.find((r) => r.result)?.result;
+  const raw = (raws.find((r) => r.result?.blockhash) ?? raws.find((r) => r.result))?.result;
   if (raw) return { state: raw.blockhash ? "inblock" : "pending", validuntilblock: raw.validuntilblock };
   return { state: [...logs, ...raws].some((r) => r.answered) ? "absent" : "noanswer" };
 }
 
-/** Transactions from this account still in a mempool of any node (at most `cap` looked at). */
+/** Blocks a transaction sent from the page stays valid: about 2 minutes at 3 s a block. Long enough to read the
+ *  wallet's window, short enough that a send that never lands is soon settled (G216). NEP-21 only: WalletConnect has no
+ *  such option, and a wallet may ignore it, so never unlock by this number, only by the transaction's own. */
+export const VALID_BLOCKS = 40;
+
+/** Can this transaction never be mined any more? Only when its last valid block `vub` exists and the transaction is in
+ *  none. Each node is asked for its height first and then for the transaction, and its "unknown transaction" (-103)
+ *  counts only if it already has block `vub`: a node that is behind, down or answers anything else proves nothing.
+ *  Takes two such nodes (one if the page has only one), and none that knows the transaction (G195, G216). */
+export async function goneForGood(urls, txid, vub, rpcAt) {
+  if (!txid || !Number.isInteger(vub)) return false;
+  const answers = await Promise.all(urls.map(async (url) => {
+    try {
+      const count = await rpcAt(url, "getblockcount", []);      // = index of the next block
+      try { await rpcAt(url, "getrawtransaction", [txid, true]); return "seen"; }
+      catch (e) { return e?.rpc && e.code === -103 && count > vub ? "past" : "can't tell"; }
+    } catch { return "can't tell"; }
+  }));
+  return !answers.includes("seen") && answers.filter((a) => a === "past").length >= Math.min(2, urls.length);
+}
+
+/** Transactions from this account still in a mempool of any node → { txids, complete }. At most `cap` are looked at;
+ *  complete = two nodes answered (one if there is only one) and nothing was left out. When blocks are full the pool is longer than that, and the
+ *  account's own transaction may be among the rest. */
 export async function pendingFrom(urls, address, rpcAt, cap = 50) {
-  const pools = await rpcAll(urls, "getrawmempool", [], rpcAt);
-  const hashes = [...new Set(pools.flatMap((p) => (Array.isArray(p.result) ? p.result : [])))].slice(0, cap);
-  const out = [];
-  for (const h of hashes) {
+  const pools = (await rpcAll(urls, "getrawmempool", [], rpcAt)).filter((p) => Array.isArray(p.result));
+  const hashes = [...new Set(pools.flatMap((p) => p.result))];
+  const txids = [];
+  for (const h of hashes.slice(0, cap)) {
     const t = (await rpcAll(urls, "getrawtransaction", [h, true], rpcAt)).find((r) => r.result)?.result;
-    if (t && !t.blockhash && t.sender === address) out.push(h);
+    if (t && !t.blockhash && t.sender === address) txids.push(h);
   }
-  return out;
+  return { txids, complete: pools.length >= Math.min(2, urls.length) && hashes.length <= cap };
 }
 
 /** Sent transfers of this token to this address for this amount since sinceMs, from getnep17transfers on every
@@ -289,38 +312,60 @@ export async function recentSends(urls, address, contract, toAddress, rawAmount,
   return { sends: [...seen.values()].sort((a, b) => b.time - a.time), answered };
 }
 
-/** Is a stored hint about this send, and still able to land? Hints are untrusted: a forged one can only make the
- *  page more careful (block for at most one ValidUntilBlock window), never clear the way. */
-export function hintLive(h, to, rawAmount, height, maxIncrement, nowMs = Date.now()) {
-  if (!h || normHash(h.to ?? "0x") !== normHash(to) || String(h.amount) !== String(rawAmount)) return false;
-  if (Number.isInteger(h.height) && Number.isInteger(height) && maxIncrement) return height <= Math.min(h.height, height) + maxIncrement;
-  return nowMs - Number(h.time ?? nowMs) < 24 * 3600 * 1000;
+/** Is a stored hint about this very send? */
+export const sameSend = (h, to, rawAmount) => !!h && normHash(h.to ?? "0x") === normHash(to) && String(h.amount) === String(rawAmount);
+
+/** The last block a hinted send can be in: the transaction's own validuntilblock if a node showed it (h.vub), else the
+ *  network's maximum counted from the send, because the wallet may have ignored the lifetime the page asked for.
+ *  null = can't be counted (no node). */
+export function hintLimit(h, height, maxIncrement) {
+  if (!Number.isInteger(height) || !maxIncrement) return null;
+  if (Number.isInteger(h.vub) && h.vub <= height + maxIncrement) return h.vub;
+  return Number.isInteger(h.height) ? Math.min(h.height, height) + maxIncrement : null;
 }
 
-/** Decide before a send. Inputs come from the functions above; `hints` are the live ones, each with its txStatus
- *  (`st`) when it has a txid. → { kind: "pending" | "sent" | "unknown" | "unchecked" | "clear", … }
- *  A hint with a txid stays open until its tx shows up or its ValidUntilBlock window passes (hintLive), one without a
- *  txid for NO_TXID_GRACE_MS. pending/unknown: don't send (no way round it but time); sent: it went through, show it and send again only on a
- *  second press; unchecked: no node gave a history, so the chain couldn't be asked: say so, second press goes ahead. */
+/** Could a hinted send still land, by height alone (by time, 24 h, without one)? `height` = getblockcount. Past it, a
+ *  hint with a txid is settled only by goneForGood: it may have been mined in its last valid block. Hints are
+ *  untrusted: a forged one does no more harm than a deleted one, and the chain is asked either way. */
+export function hintLive(h, to, rawAmount, height, maxIncrement, nowMs = Date.now()) {
+  if (!sameSend(h, to, rawAmount)) return false;
+  const limit = hintLimit(h, height, maxIncrement);
+  return limit !== null ? height <= limit : nowMs - Number(h.time ?? nowMs) < 24 * 3600 * 1000;
+}
+
+/** Decide before a send. Inputs come from the functions above; `hints` are those not settled yet, each with its
+ *  txStatus (`st`) when it has a txid, and `known` = the matching transfers already on chain before that send;
+ *  poolsRead = pendingFrom's `complete`.
+ *  → { kind: "pending" | "unknown" | "traceless" | "sent" | "unchecked" | "busy" | "clear", … }, in this order: an earlier
+ *  send that is still open wins over "sent", because the one found may be an older, identical payment.
+ *  pending/unknown: don't send (no way round it but time). The others need a second press, except clear. traceless: the
+ *  wallet gave no txid and after NO_TXID_GRACE_MS no node shows a trace of it, which isn't proof: the user looks in the
+ *  wallet's own list. sent: it went through: show it. unchecked: no node gave a history. busy: the waiting transactions
+ *  couldn't all be looked at (full blocks, nodes down), so an earlier send may be among them. */
 export const NO_TXID_GRACE_MS = 5 * 60 * 1000;
-export function priorSendVerdict({ hints = [], pending = [], sends = [], answered = 0, contract, from, to, rawAmount, nowMs = Date.now() }) {
+export function priorSendVerdict({ hints = [], pending = [], poolsRead = false, sends = [], answered = 0, contract, from, to, rawAmount, nowMs = Date.now() }) {
   if (pending.length) return { kind: "pending", txids: pending };
-  const confirmed = [...sends];
-  const open = [];
+  const settled = [], open = [], traceless = [];
   for (const h of hints) {
     const st = h.st?.state;
-    if (st === "halt" && checkTransfer(h.st.log, contract, from, to, rawAmount).ok) {
-      if (!confirmed.some((s) => s.txid === h.txid)) confirmed.push({ txid: h.txid, time: null });
-    } else if (st === "halt" || st === "fault") continue;          // another tx (forged hint) or failed: not this send
-    // The wallet gave no txid (an error after it may have sent): wait NO_TXID_GRACE_MS for it to reach a node; after
-    // that, with no pending tx and no matching send in any node's history, the chain says it wasn't sent.
-    else if (!h.txid && answered && nowMs - Number(h.time ?? 0) > NO_TXID_GRACE_MS) continue;
-    else open.push(h);                                              // pending, in a block without log, absent, or too new
+    if (h.txid) {
+      // Only its own transaction settles it, never another transfer that looks the same.
+      const inHistory = sends.find((s) => s.txid === h.txid);
+      if (inHistory || (st === "halt" && checkTransfer(h.st.log, contract, from, to, rawAmount).ok)) settled.push(inHistory ?? { txid: h.txid, time: null });
+      else if (st !== "halt" && st !== "fault") open.push(h);      // pending, in a block without log, absent
+      continue;                                                    // halt/fault: another tx (forged hint) or failed
+    }
+    const mine = sends.find((s) => (Array.isArray(h.known) ? !h.known.includes(s.txid) : Number(s.time) >= Number(h.time ?? 0) - 60000));
+    if (mine) settled.push(mine);
+    else if (answered && poolsRead && nowMs - Number(h.time ?? 0) > NO_TXID_GRACE_MS) traceless.push(h);
+    else open.push(h);
   }
-  if (confirmed.length) return { kind: "sent", txid: confirmed[0].txid, time: confirmed[0].time };
   if (open.length) return { kind: "unknown", hint: open[0] };
+  if (traceless.length) return { kind: "traceless", hint: traceless[0] };
+  const sent = settled[0] ?? sends[0];
+  if (sent) return { kind: "sent", txid: sent.txid, time: sent.time };
   if (!answered) return { kind: "unchecked" };
-  return { kind: "clear" };
+  return { kind: poolsRead ? "clear" : "busy" };
 }
 
 // ---------- transfer history (getnep17transfers, G111) ----------

@@ -5,7 +5,7 @@
 // unknown hash "absent", and pendingFrom runs on every node's mempool.
 // Usage: node test/outcome-live.mjs [txid]
 import fs from "node:fs/promises";
-import { txStatus, pendingFrom, recentSends, transferEvents, hashToAddress, GAS_HASH, rpcAll } from "../web/nep17.js";
+import { txStatus, goneForGood, pendingFrom, recentSends, transferEvents, hashToAddress, GAS_HASH, rpcAll } from "../web/nep17.js";
 
 const TX = process.argv[2] ?? "0xf793fcdb9a40eb4045a5eb875fbdd7ae7b9af349423d3631dcbd996bdd8de9a9";
 const cfg = JSON.parse(await fs.readFile(new URL("../web/config.testnet-demo.json", import.meta.url), "utf8"));
@@ -44,8 +44,12 @@ check(!other.sends.length, "a different amount doesn't match");
 
 const absent = await txStatus(urls, "0x" + "00".repeat(31) + "07", rpcAt);
 check(absent.state === "absent", "txStatus(unknown hash) = absent (every node answered 'unknown', G195)", absent.state);
-const pend = await pendingFrom(urls, sender, rpcAt);
+const GHOST = "0x" + "00".repeat(31) + "07", tip = Math.max(...(await rpcAll(urls, "getblockcount", [], rpcAt)).map((r) => r.result ?? 0));
+check(await goneForGood(urls, GHOST, tip - 100, rpcAt), "goneForGood: unknown tx, last valid block 100 blocks ago → yes (real -103 answers)");
+check(!await goneForGood(urls, GHOST, tip + 20, rpcAt), "goneForGood: last valid block not there yet → no");
+check(!await goneForGood(urls, TX, raw.validuntilblock, rpcAt), "goneForGood: a mined tx, long past its last valid block → no");
+const { txids: pend, complete } = await pendingFrom(urls, sender, rpcAt);
 const pools = await rpcAll(urls, "getrawmempool", [], rpcAt);
-check(pools.some((p) => Array.isArray(p.result)), `pendingFrom ran on the mempools (${pools.map((p) => `${new URL(p.url).host} ${Array.isArray(p.result) ? p.result.length : "-"}`).join(", ")}): ${pend.length} pending from the sender`);
+check(pools.some((p) => Array.isArray(p.result)), `pendingFrom ran on the mempools (${pools.map((p) => `${new URL(p.url).host} ${Array.isArray(p.result) ? p.result.length : "-"}`).join(", ")}): ${pend.length} pending from the sender, ${complete ? "all" : "not all"} looked at`);
 console.log(failed ? "OUTCOME-LIVE: FAILED" : "OUTCOME-LIVE: ALL PASSED");
 process.exit(failed);

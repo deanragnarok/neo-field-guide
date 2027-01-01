@@ -8,11 +8,11 @@ import { guardForks,
   GAS_HASH, historyEntries, dedupeTransfers, transferKind, feeTransaction, formatTime,
   nnsFor, nnsName, nnsResolveInvocation, nnsAddressFrom, nameSendCheck, reverseHash, recipientKind, contractEvents,
   walletScript, feeProbeTx, feeSummary,
-  txStatus, pendingFrom, recentSends, hintLive, priorSendVerdict,
+  txStatus, pendingFrom, recentSends, hintLive, hintLimit, sameSend, goneForGood, priorSendVerdict, VALID_BLOCKS,
 } from "./nep17.js";
 
 const $ = (id) => document.getElementById(id);
-// state.wallet: { kind: "nep21" | "walletconnect", name, call(inv), invoke(invocations, signers), appLog(txid) }
+// state.wallet: { kind: "nep21" | "walletconnect", name, call(inv), invoke(invocations, signers, options), appLog(txid) }
 const state = { pairing: 0, picked: false, cfg: null, wallet: null, wc: null, wcProjectId: null, account: null, decimals: null, symbol: null, events: [] };
 
 function setStatus(text, kind = "idle") {
@@ -94,7 +94,7 @@ function nep21Wallet(p) {
         : { ok: false, text: `Wallet is on ${NETWORKS[p.network] ?? "network " + p.network}; switch it to ${NETWORKS[magic] ?? "network " + magic}.` };
     },
     call: (inv) => p.call(inv),
-    invoke: (invocations, signers) => p.invoke(invocations, signers),
+    invoke: (invocations, signers, options) => (options ? p.invoke(invocations, signers, options) : p.invoke(invocations, signers)),
     appLog: (txid) => p.getApplicationLog(txid),
   };
 }
@@ -107,7 +107,7 @@ function wcWallet(wc) {
     account: () => wc.account(),
     checkNetwork: (magic) => wc.checkNetwork(magic),
     call: (inv) => rpcCall("invokefunction", [inv.hash, inv.operation, inv.args ?? []]),
-    invoke: (invocations, signers) => wc.invoke(invocations, signers),
+    invoke: (invocations, signers) => wc.invoke(invocations, signers),   // no lifetime option: the wallet picks it (G216)
     appLog: (txid) => rpcCall("getapplicationlog", [txid]),
   };
 }
@@ -334,12 +334,15 @@ async function send(ev) {
     const prior = await priorCheck(to, raw);
     const ackKey = `${to}|${raw}|${prior.kind}|${prior.txid ?? ""}`;
     if (prior.kind === "pending" || prior.kind === "unknown") { state.ack = null; return setStatus(prior.text, "unknown"); }
-    if (prior.kind === "sent" || prior.kind === "unchecked") {
+    if (["sent", "unchecked", "traceless", "busy"].includes(prior.kind)) {
       if (state.ack !== ackKey) { state.ack = ackKey; return setStatus(prior.text, "prior"); }
     }
     state.ack = null;
     sentAt = await chainHeight();
-    setStatus(rcpt.name ? `Waiting for the wallet… (to ${rcpt.name} = ${rcpt.address}; check the wallet shows this address)` : "Waiting for the wallet…", "pending");
+    const validBlocks = Number(state.cfg.validBlocks ?? VALID_BLOCKS);   // config.validBlocks: more for slow signers
+    const limit = state.wallet.kind === "nep21" && sentAt !== null ? ` Approve within about ${Math.max(1, Math.floor(validBlocks * 3 / 60))} min, or it is refused.` : "";
+    const gone = prior.gone ? `Your earlier send (tx ${prior.gone}) ran out of time and can't go through any more. ` : "";
+    setStatus(gone + (rcpt.name ? `Waiting for the wallet… (to ${rcpt.name} = ${rcpt.address}; check the wallet shows this address)` : "Waiting for the wallet…") + limit, "pending");
     // NEP-21 call() takes no signers, so a witness-checking transfer can't be test-invoked here;
     // abortOnFail makes the tx FAULT instead of HALTing with `false` (G30). Same arguments for both wallet
     // kinds; walletconnect.js maps them (scriptHash, signer account as a hash, "Rules", G40).
@@ -347,18 +350,22 @@ async function send(ev) {
       txid = await state.wallet.invoke(
         [transferInvocation(state.cfg.contract, state.account, to, raw)],
         transferSigners(state.account),
+        sentAt === null ? undefined : { validUntilBlock: sentAt + validBlocks },   // a short lifetime (G216)
       );
     } catch (e) {
       // Cancelled, or refused after a failing test run: nothing was sent. Anything else (a timeout, a dropped
       // WalletConnect session, no code at all) may have come after the wallet sent it: outcome unknown.
       if (isCancel(e) || /FAULT/i.test(`${e?.message} ${e?.data?.exception ?? ""}`)) throw e;
-      addHint({ txid: null, to, amount: String(raw), height: sentAt, time: Date.now() });
+      addHint({ txid: null, to, amount: String(raw), height: sentAt, time: Date.now(), known: prior.known });
       return setStatus(`Outcome unknown: the wallet gave no transaction id (${errorText(e)}). It may have sent the transfer anyway. Don't send again: press Send to check the chain for it first.`, "unknown");
     }
-    addHint({ txid, to, amount: String(raw), height: sentAt, time: Date.now() });
+    addHint({ txid, to, amount: String(raw), height: sentAt, time: Date.now(), known: prior.known });
     setStatus(`Sent ${txid}. Waiting for a block…`, "pending");
     const appLog = await waitForAppLog(txid);
-    if (!appLog) return setStatus(`Outcome unknown: no node has the application log for ${txid} after ${waitSeconds()} s. Don't send again: it may still be included. Press Send to check the chain again; only once its ValidUntilBlock has passed without it is it safe to send again (G181).`, "unknown");
+    if (!appLog) {
+      const vub = allHints().find((h) => h.txid === txid)?.vub;
+      return setStatus(`Outcome unknown: no node has the application log for ${txid} after ${waitSeconds()} s. Don't send again: it may still be included${vub ? `, until block ${vub}` : ""}. Press Send later to check the chain again; the page lets you send again once that can't happen any more.`, "unknown");
+    }
     dropHint(txid);
     const res = checkTransfer(appLog, state.cfg.contract, state.account, to, raw);
     if (!res.ok) return setStatus(`Transfer failed: ${res.reason}`, "error");
@@ -391,6 +398,7 @@ async function waitForAppLog(txid) {
     if (state.cfg.rpcs.length) {
       const st = await txStatus(state.cfg.rpcs, txid, rpcAt);
       if (st.log) return st.log;
+      if (st.validuntilblock) noteLifetime(txid, st.validuntilblock);
     }
   }
   return null;
@@ -420,6 +428,11 @@ function dropHint(match) {   // a txid, or a hint object
   const keep = (h) => (typeof match === "string" ? h.txid !== match : !sameHint(h, match));
   state.hints = (state.hints ?? []).filter(keep); saveHints(storedHints().filter(keep));
 }
+/** Keep the transaction's real last valid block, read from a node, with its hint. */
+function noteLifetime(txid, vub) {
+  const set = (h) => (h.txid === txid ? { ...h, vub } : h);
+  state.hints = (state.hints ?? []).map(set); saveHints(storedHints().map(set));
+}
 async function chainHeight() {
   if (!state.cfg.rpcs.length) return null;
   try { return await rpcCall("getblockcount", []); } catch { return null; }
@@ -428,29 +441,47 @@ async function chainHeight() {
 async function priorCheck(to, raw) {
   const cfg = state.cfg, address = await hashToAddress(state.account), toAddress = await hashToAddress(to);
   const amount = `${formatAmount(raw, state.decimals)} ${state.symbol}`;
-  let height = null, maxIncrement = null, window = 24 * 3600 * 1000;
+  let height = null, maxIncrement = null, msPerBlock = 3000, window = 24 * 3600 * 1000;
   if (cfg.rpcs.length) {
     try {
       const v = await rpcCall("getversion", []);
       height = await rpcCall("getblockcount", []);
       maxIncrement = v.protocol.maxvaliduntilblockincrement;
-      window = Math.max(window, maxIncrement * v.protocol.msperblock);
+      msPerBlock = v.protocol.msperblock;
+      window = Math.max(window, maxIncrement * msPerBlock);
     } catch { /* no node: handled below */ }
   }
-  const hints = allHints().filter((h) => hintLive(h, to, raw, height, maxIncrement));
+  let hints = allHints().filter((h) => sameSend(h, to, raw));
   if (!cfg.rpcs.length) {   // no node to ask: only the hints (set config.rpc for the chain check)
-    return hints.length ? { kind: "unknown", text: `Outcome unknown: an earlier send of ${amount} to ${toAddress} gave no answer. Don't send again; check your account in an explorer.` } : { kind: "clear" };
+    return hints.some((h) => hintLive(h, to, raw, null, null)) ? { kind: "unknown", text: `Outcome unknown: an earlier send of ${amount} to ${toAddress} gave no answer. Don't send again; check your account in an explorer.` } : { kind: "clear" };
   }
-  for (const h of hints) if (h.txid) h.st = await txStatus(cfg.rpcs, h.txid, rpcAt);
-  for (const h of hints) if (h.st?.state === "fault" || (h.st?.state === "halt" && !checkTransfer(h.st.log, cfg.contract, state.account, to, raw).ok)) dropHint(h);
-  const pending = await pendingFrom(cfg.rpcs, address, rpcAt);
+  let gone = null;
+  const open = [];
+  for (const h of hints) {
+    if (h.txid) {
+      h.st = await txStatus(cfg.rpcs, h.txid, rpcAt);
+      if (h.st.validuntilblock) { h.vub = h.st.validuntilblock; noteLifetime(h.txid, h.vub); }
+      if (h.st.state === "fault" || (h.st.state === "halt" && !checkTransfer(h.st.log, cfg.contract, state.account, to, raw).ok)) { dropHint(h); continue; }
+      if (h.st.state === "absent" && height !== null && !hintLive(h, to, raw, height, maxIncrement)
+        && await goneForGood(cfg.rpcs, h.txid, hintLimit(h, height, maxIncrement) ?? height - 1, rpcAt)) { gone = h.txid; dropHint(h); continue; }
+    } else if (!hintLive(h, to, raw, height, maxIncrement)) { dropHint(h); continue; }
+    open.push(h);
+  }
+  hints = open;
+  const { txids: pending, complete: poolsRead } = await pendingFrom(cfg.rpcs, address, rpcAt);
   const { sends, answered } = await recentSends(cfg.rpcs, address, cfg.contract, toAddress, raw, Date.now() - window, rpcAt);
-  const v = priorSendVerdict({ hints, pending, sends, answered, contract: cfg.contract, from: state.account, to, rawAmount: raw });
+  const v = { ...priorSendVerdict({ hints, pending, poolsRead, sends, answered, contract: cfg.contract, from: state.account, to, rawAmount: raw }), gone, known: answered ? sends.map((s) => s.txid) : undefined };
+  const untilText = (h) => {
+    const limit = hintLimit(h, height, maxIncrement);
+    return limit === null ? "" : ` It can still land until block ${limit} (now ${height}${limit >= height ? `, about ${Math.ceil((limit - height + 1) * msPerBlock / 60000)} min` : ""}).`;
+  };
   if (v.kind === "pending") v.text = `A transaction from your account is still waiting for a block (${v.txids.map(short).join(", ")}). Outcome unknown: don't send again. Wait a few seconds, then press Send to check again.`;
   if (v.kind === "unknown") {
-    const h = v.hint, until = Number.isInteger(h.height) && maxIncrement ? ` It can still land until about block ${Math.min(h.height, height) + maxIncrement} (now ${height}).` : "";
-    v.text = `Outcome unknown: an earlier send of ${amount} to ${toAddress} (${h.txid ? `tx ${h.txid}, ${h.st?.state === "pending" ? "still in the mempool" : "not in a block yet"}` : "the wallet gave no transaction id"}) may still land.${until} Don't send again; press Send later to check again.`;
+    const h = v.hint;
+    v.text = `Outcome unknown: an earlier send of ${amount} to ${toAddress} (${h.txid ? `tx ${h.txid}, ${h.st?.state === "pending" ? "still in the mempool" : "not in a block yet"}` : "the wallet gave no transaction id"}) may still land.${untilText(h)} Don't send again; press Send later to check again.`;
   }
+  if (v.kind === "busy") v.text = `Couldn't look at every transaction that is waiting for a block (blocks are full, or a node didn't answer). If you already sent ${amount} to ${toAddress} and don't know how it ended, wait. Otherwise press Send again to go ahead.`;
+  if (v.kind === "traceless") v.text = `The wallet gave no transaction id for an earlier send of ${amount} to ${toAddress}, and no node shows a trace of it. That isn't proof: if the wallet did send it, sending again pays twice.${untilText(v.hint)} Look at the recent transactions in your wallet first. If it isn't there, press Send again to go ahead.`;
   if (v.kind === "sent") {
     for (const h of hints) if (!h.txid || h.txid === v.txid) dropHint(h);   // that was it
     v.text = `Already sent: ${amount} to ${toAddress} went through in tx ${v.txid}${v.time ? ` (${formatTime(v.time)})` : ""}. To send the same again, press Send again.`;
