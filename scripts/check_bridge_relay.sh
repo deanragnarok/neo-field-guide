@@ -20,13 +20,15 @@
 # (its key may only pause), or it would lift a pause set before a fork while nothing is being sent. A person unpauses.
 # Usage: bash scripts/check_bridge_relay.sh [testnet|mainnet]     (default testnet = Neo X T4 + N3 TestNet)
 #        WAIT=300 bash scripts/check_bridge_relay.sh               allow 300 s for what is waiting now to arrive (POLL=15 s)
+# N3 nodes: each round uses the first node of the list that answers for the right network (NSPCC, then COZ).
+# N3_RPC=<url>[,<url>...] replaces the list.
 # Exit: 0 nothing waiting (or it arrived within WAIT), 2 still waiting, 1 RPC error. Needs cast (Foundry) and python3.
 set -uo pipefail
 NET=${1:-testnet}
 case "$NET" in
-  testnet) X=${NEOX_RPC:-https://testnet.rpc.banelabs.org}; N3=${N3_RPC:-https://rpc.t5.n3.nspcc.ru:20331}
+  testnet) X=${NEOX_RPC:-https://testnet.rpc.banelabs.org}; N3LIST=${N3_RPC:-https://rpc.t5.n3.nspcc.ru:20331,https://testnet1.neo.coz.io:443}; MAGIC=894710606
            N3BRIDGE=0x2ba94444d43c9a084a5660982a9f95f43f07422e ;;
-  mainnet) X=${NEOX_RPC:-https://mainnet-1.rpc.banelabs.org}; N3=${N3_RPC:-https://rpc10.n3.nspcc.ru:10331}
+  mainnet) X=${NEOX_RPC:-https://mainnet-1.rpc.banelabs.org}; N3LIST=${N3_RPC:-https://rpc10.n3.nspcc.ru:10331,https://mainnet1.neo.coz.io:443}; MAGIC=860833102
            N3BRIDGE=0xbb19cfc864b73159277e1fd39694b3fd5fc613d2 ;;
   *) echo "usage: $0 [testnet|mainnet]"; exit 1 ;;
 esac
@@ -34,25 +36,43 @@ XBRIDGE=0x1212000000000000000000000000000000000004
 XMSG=0x1212000000000000000000000000000000000009
 N3MSG=0xde9cc59df7484ae2f2d2c1ce7a66dccbd5c8bd11   # same hash on both networks (G45)
 
-n3() {  # n3 <contract> <method> [hash160 arg] -> first stack item (integer, or JSON list of stored-order hex)
+# n3call <method> <params JSON> -> the result as JSON. Sends a User-Agent: COZ nodes answer 403 to Python's default one (G15).
+n3call() {
   python3 - "$N3" "$@" <<'PY'
-import json, sys, urllib.request, base64
-rpc, h, m = sys.argv[1:4]
-args = [{"type": "Hash160", "value": sys.argv[4]}] if len(sys.argv) > 4 else []
-req = urllib.request.Request(rpc, json.dumps({"jsonrpc": "2.0", "id": 1, "method": "invokefunction",
-      "params": [h, m, args]}).encode(), {"Content-Type": "application/json"})
-r = json.load(urllib.request.urlopen(req, timeout=20))["result"]
-if r["state"] != "HALT": sys.exit(f"{m}: {r['state']} {r.get('exception')}")
-s = r["stack"][0]
-if s["type"] == "Integer": print(s["value"])
-elif s["type"] == "Array": print(" ".join(base64.b64decode(i["value"]).hex() for i in s["value"]))
-else: print(s.get("value"))
+import json, sys, urllib.request
+rpc, m, params = sys.argv[1:4]
+req = urllib.request.Request(rpc, json.dumps({"jsonrpc": "2.0", "id": 1, "method": m, "params": json.loads(params)}).encode(),
+      {"Content-Type": "application/json", "User-Agent": "neo-bridge-check/1.0"})
+try: d = json.load(urllib.request.urlopen(req, timeout=20))
+except Exception as e: sys.exit(f"  {rpc}: {e}")
+if "result" not in d: sys.exit(f"  {rpc}: {d.get('error')}")
+r = d["result"]
+if m == "invokefunction" and r["state"] != "HALT": sys.exit(f"  {rpc}: {json.loads(params)[1]}: {r['state']} {r.get('exception')}")
+print(json.dumps(r))
 PY
+}
+n3() {  # n3 <contract> <method> -> first stack item (integer, or a list of stored-order hex)
+  local r; r=$(n3call invokefunction "[\"$1\",\"$2\",[]]") || return 1
+  python3 -c '
+import base64, json, sys
+s = json.loads(sys.argv[1])["stack"][0]
+print(" ".join(base64.b64decode(i["value"]).hex() for i in s["value"]) if s["type"] == "Array" else s.get("value"))' "$r"
+}
+pick_n3() {  # sets N3 to the first node of the list that answers with this network's magic
+  local u r m
+  for u in ${N3LIST//,/ }; do
+    N3=$u; r=$(n3call getversion '[]') || continue
+    m=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["protocol"]["network"])' "$r")
+    [ "$m" = "$MAGIC" ] && { echo "  N3 node: $N3"; return 0; }
+    echo "  $u is on network $m, not N3 $NET ($MAGIC)"
+  done
+  return 1
 }
 xnonce() { cast call "$@" -r "$X" 2>/dev/null | head -1 | awk '{print $1}'; }   # first field of the first line
 
 check() {
   GAP=0
+  pick_n3 || return 1
   local nb wx dx; nb=$(cast call $XBRIDGE "nativeBridge()(bool,(uint256,bytes32),(uint256,bytes32),(uint256,uint256,uint256,uint256,uint256))" -r "$X") || return 1
   dx=$(echo "$nb" | sed -n 2p | tr -d '(' | cut -d, -f1); wx=$(echo "$nb" | sed -n 3p | tr -d '(' | cut -d, -f1)
   row "native  Neo X -> N3" "$wx" "$(n3 $N3BRIDGE nativeWithdrawalNonce)" || return 1
@@ -64,16 +84,12 @@ check() {
   toks=$(n3 $N3BRIDGE getRegisteredTokens) || { echo "  token list: RPC error"; return 1; }
   for tok in $toks; do
     disp=0x$(python3 -c "print(bytes.fromhex('$tok')[::-1].hex())")           # stored order -> display order
-    tb=$(python3 - "$N3" "$N3BRIDGE" "$disp" <<'PY'
-import json, sys, urllib.request, base64
-rpc, h, t = sys.argv[1:4]
-req = urllib.request.Request(rpc, json.dumps({"jsonrpc": "2.0", "id": 1, "method": "invokefunction",
-      "params": [h, "getTokenBridge", [{"type": "Hash160", "value": t}]]}).encode(), {"Content-Type": "application/json"})
-v = json.load(urllib.request.urlopen(req, timeout=20))["result"]["stack"][0]["value"]
+    tb=$(n3call invokefunction "[\"$N3BRIDGE\",\"getTokenBridge\",[{\"type\":\"Hash160\",\"value\":\"$disp\"}]]") || return 1
+    tb=$(python3 -c '
+import base64, json, sys
+v = json.loads(sys.argv[1])["stack"][0]["value"]
 neox = base64.b64decode(v[3]["value"][0]["value"])[::-1].hex()        # Neo X token, stored order on N3 (§5)
-print(v[1]["value"][0]["value"], v[2]["value"][0]["value"], "0x" + neox)
-PY
-) || return 1
+print(v[1]["value"][0]["value"], v[2]["value"][0]["value"], "0x" + neox)' "$tb") || return 1
     set -- $tb; td=$1; tw=$2; xt=$3
     local sym; sym=$(cast call "$xt" "symbol()(string)" -r "$X" 2>/dev/null | tr -d '"'); sym=${sym:-$xt}
     local xs; xs=$(cast call $XBRIDGE "tokenBridges(address)(bool,(uint256,bytes32),(uint256,bytes32),(address,uint256,uint256,uint256,uint256,uint256))" "$xt" -r "$X") || return 1
@@ -97,7 +113,7 @@ row() {  # row <label> <origin nonce> <destination nonce>
 "; fi
 }
 
-echo "bridge relay, $NET, $(date -u +%FT%TZ)   Neo X $X | N3 $N3"
+echo "bridge relay, $NET, $(date -u +%FT%TZ)   Neo X $X"
 ROUND=1; T0=$SECONDS; WAIT=${WAIT:-0}
 while :; do
   NEWSEEN=""

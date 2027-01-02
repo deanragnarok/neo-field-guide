@@ -441,6 +441,11 @@ test("priorSendVerdict: deleted or forged hints can't clear the way; the chain d
   assert.equal(priorSendVerdict({ ...base, ...old, hints: [noTx] }).kind, "unknown", "no list kept: by time");
   const both = [{ txid: TX_B, time: new Date(base.nowMs) }, ...sendOnChain];
   assert.equal(priorSendVerdict({ ...base, ...old, sends: both, hints: [{ ...noTx, known: [TX_A] }] }).txid, TX_B);
+  // the list of known transfers came from a node with gaps: an old transfer missing from it is still not the new send
+  assert.equal(priorSendVerdict({ ...base, ...old, hints: [{ ...noTx, known: [] }] }).kind, "unknown");
+  assert.equal(priorSendVerdict({ ...base, ...old, hints: [{ ...noTx, time: base.nowMs - NO_TXID_GRACE_MS - 1, known: [] }] }).kind, "traceless");
+  // sent before, but a newer one may be waiting: the page is told
+  assert.equal(priorSendVerdict({ ...base, sends: sendOnChain, answered: 1, poolsRead: false }).poolsRead, false);
   // no record, and the waiting transactions weren't all looked at
   assert.equal(priorSendVerdict({ ...base, answered: 1, poolsRead: false }).kind, "busy");
   // no node gave a history: can't tell

@@ -1,0 +1,11 @@
+{
+  "network": 894710606,
+  "rpc": ["https://rpc.t5.n3.nspcc.ru:20331", "https://n3seed1.ngd.network:20332", "https://n3seed2.ngd.network:20332"],
+  "from": "Nhfg3TbpwogLvDGVvAvqyThbsHgoSUKwtn",
+  "walletConfig": "~/my-payer/wallet-config.yml",
+  "maxFee": "0.05",
+  "payments": [
+    { "id": "hosting", "to": "NfgHwwTi3wHAS8aFAN243C5vGbkYDpqLHP", "token": "0xd2a4cff31913016155e38e474a2c06d08be276cf",
+      "amount": "2.5", "every": "month", "start": "2027-01-15" }
+  ]
+}

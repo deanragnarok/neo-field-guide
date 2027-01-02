@@ -27,7 +27,7 @@ def call(rpc, method, *args):
     params = [{"type": "Integer", "value": str(a)} if isinstance(a, int) else
               {"type": "ByteArray", "value": base64.b64encode(a).decode()} for a in args]
     req = urllib.request.Request(rpc, json.dumps({"jsonrpc": "2.0", "id": 1, "method": "invokefunction",
-                                                  "params": [CRYPTOLIB, method, params]}).encode(), {"Content-Type": "application/json"})
+                                                  "params": [CRYPTOLIB, method, params]}).encode(), {"Content-Type": "application/json", "User-Agent": "neo-kb-probe/1.0"})
     r = json.load(urllib.request.urlopen(req, timeout=20))["result"]
     if r["state"] != "HALT":
         return "FAULT"

@@ -340,7 +340,7 @@ export function hintLive(h, to, rawAmount, height, maxIncrement, nowMs = Date.no
  *  send that is still open wins over "sent", because the one found may be an older, identical payment.
  *  pending/unknown: don't send (no way round it but time). The others need a second press, except clear. traceless: the
  *  wallet gave no txid and after NO_TXID_GRACE_MS no node shows a trace of it, which isn't proof: the user looks in the
- *  wallet's own list. sent: it went through: show it. unchecked: no node gave a history. busy: the waiting transactions
+ *  wallet's own list. sent: it went through: show it (poolsRead false: a newer one may still be waiting, say so). unchecked: no node gave a history. busy: the waiting transactions
  *  couldn't all be looked at (full blocks, nodes down), so an earlier send may be among them. */
 export const NO_TXID_GRACE_MS = 5 * 60 * 1000;
 export function priorSendVerdict({ hints = [], pending = [], poolsRead = false, sends = [], answered = 0, contract, from, to, rawAmount, nowMs = Date.now() }) {
@@ -355,7 +355,8 @@ export function priorSendVerdict({ hints = [], pending = [], poolsRead = false, 
       else if (st !== "halt" && st !== "fault") open.push(h);      // pending, in a block without log, absent
       continue;                                                    // halt/fault: another tx (forged hint) or failed
     }
-    const mine = sends.find((s) => (Array.isArray(h.known) ? !h.known.includes(s.txid) : Number(s.time) >= Number(h.time ?? 0) - 60000));
+    // Not there before, and not older than the send: `known` can lack an old transfer when a node with the full history was down.
+    const mine = sends.find((s) => !(Array.isArray(h.known) && h.known.includes(s.txid)) && Number(s.time) >= Number(h.time ?? 0) - 60000);
     if (mine) settled.push(mine);
     else if (answered && poolsRead && nowMs - Number(h.time ?? 0) > NO_TXID_GRACE_MS) traceless.push(h);
     else open.push(h);
@@ -363,7 +364,7 @@ export function priorSendVerdict({ hints = [], pending = [], poolsRead = false, 
   if (open.length) return { kind: "unknown", hint: open[0] };
   if (traceless.length) return { kind: "traceless", hint: traceless[0] };
   const sent = settled[0] ?? sends[0];
-  if (sent) return { kind: "sent", txid: sent.txid, time: sent.time };
+  if (sent) return { kind: "sent", txid: sent.txid, time: sent.time, poolsRead };
   if (!answered) return { kind: "unchecked" };
   return { kind: poolsRead ? "clear" : "busy" };
 }

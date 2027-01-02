@@ -484,7 +484,7 @@ async function priorCheck(to, raw) {
   if (v.kind === "traceless") v.text = `The wallet gave no transaction id for an earlier send of ${amount} to ${toAddress}, and no node shows a trace of it. That isn't proof: if the wallet did send it, sending again pays twice.${untilText(v.hint)} Look at the recent transactions in your wallet first. If it isn't there, press Send again to go ahead.`;
   if (v.kind === "sent") {
     for (const h of hints) if (!h.txid || h.txid === v.txid) dropHint(h);   // that was it
-    v.text = `Already sent: ${amount} to ${toAddress} went through in tx ${v.txid}${v.time ? ` (${formatTime(v.time)})` : ""}. To send the same again, press Send again.`;
+    v.text = `Already sent: ${amount} to ${toAddress} went through in tx ${v.txid}${v.time ? ` (${formatTime(v.time)})` : ""}. ${v.poolsRead ? "" : "Not every waiting transaction could be looked at: if you sent it once more since then and don't know how that ended, wait. "}To send the same again, press Send again.`;
   }
   if (v.kind === "unchecked") v.text = `Couldn't check your recent transfers on chain (no node answered getnep17transfers). If an earlier send of ${amount} to ${toAddress} gave no answer, don't send again: check your account in an explorer. Press Send again to go ahead.`;
   return v;

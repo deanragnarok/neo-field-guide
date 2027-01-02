@@ -6,7 +6,7 @@ url, addr = sys.argv[1], sys.argv[2]
 
 def rpc(method, params):
     req = urllib.request.Request(url, json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode(),
-                                 {"content-type": "application/json"})
+                                 {"content-type": "application/json", "User-Agent": "neo-kb-probe/1.0"})
     return json.load(urllib.request.urlopen(req, timeout=10))["result"]
 
 

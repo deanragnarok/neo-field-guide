@@ -139,11 +139,11 @@ Reported upstream with G58: [neo-project/neo-express#1029](https://github.com/ne
 
 <a id="g152"></a>
 ### G152 · NeoGo privnet
-**Gotcha:** **NeoGo's 4-node docker privnet configs (`config/protocol.privnet.docker.one…four.yml`) set `MaxTimePerBlock: 20s`**, a NeoGo extension for dynamic block time: with transactions blocks come every `TimePerBlock` (1 s), with an empty mempool only every 20 s. Scripts that wait for "N more blocks" (committee refresh, finality, voter rewards) take 20× longer or time out, and a "chain stalled?" check can't tell a stall from an empty block. The single-node config doesn't set it.
+**Gotcha:** **NeoGo's docker privnet configs set `MaxTimePerBlock`** (20 s in the 4-node ones, `config/protocol.privnet.docker.one…four.yml`; 5 s in the single-node one, `…docker.single.yml`), a NeoGo extension for dynamic block time: with transactions blocks come every `TimePerBlock` (1 s), with an empty mempool only every 20 s or 5 s. Scripts that wait for "N more blocks" (committee refresh, finality, voter rewards) take 5 to 20 times longer or time out, and a "chain stalled?" check can't tell a stall from an empty block.
 
 **Fix:** For tests, delete the line (`sed '/MaxTimePerBlock:/d'`) when you copy the configs, or send a transaction to get a block; for a stall check wait longer than `MaxTimePerBlock`.
 
-**Confirmed:** NeoGo v0.124.0 configs and `docs/node-configuration.md` (`MaxTimePerBlock`: "Maximum … time interval between blocks for cases when there's no transactions"); `scripts/verify_consensus4.sh` deletes it and gets 1 s blocks (2026-12-07).
+**Confirmed:** NeoGo v0.124.0 configs and `docs/node-configuration.md` (`MaxTimePerBlock`: "Maximum … time interval between blocks for cases when there's no transactions"); `scripts/verify_consensus4.sh` deletes it and gets 1 s blocks (2026-12-07). Single-node config: the value is in the v0.123.0, v0.124.0 and v0.125.0 files; a wait for 20 empty blocks ran past 90 s with it, and passed without it (v0.125.0, 2027-01-02).
 
 
 <a id="g160"></a>

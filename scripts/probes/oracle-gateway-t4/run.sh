@@ -40,7 +40,7 @@ p = [{"type": "Hash160", "value": "0x5a0a0f188f2582ad60c1970267df30ec5428100d"},
      {"type": "Integer", "value": "15"}, {"type": "Array", "value": [{"type": "String", "value": url},
      {"type": "String", "value": flt}, {"type": "String", "value": "onOracleResponse"}]}]
 req = urllib.request.Request(rpc, json.dumps({"jsonrpc": "2.0", "id": 1, "method": "invokefunction",
-      "params": ["0x1c8a07253c148555bb22cfd514ef7f8777b0dfea", "serializeCall", p]}).encode(), {"Content-Type": "application/json"})
+      "params": ["0x1c8a07253c148555bb22cfd514ef7f8777b0dfea", "serializeCall", p]}).encode(), {"Content-Type": "application/json", "User-Agent": "neo-kb-probe/1.0"})
 print("0x" + base64.b64decode(json.load(urllib.request.urlopen(req, timeout=20))["result"]["stack"][0]["value"]).hex())
 PY
 }

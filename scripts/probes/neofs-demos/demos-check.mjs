@@ -6,10 +6,10 @@
 //   landing page: banner, marker, links to every demo
 //   nep17:  a stand-in NEP-21 wallet (shaped like NeoLine) for NeoGo's PUBLIC test account, reads forwarded to N3
 //           TestNet; checks token info, balance, history from rpc.t5.n3.nspcc.ru, WalletConnect offered, a cancelled send
-//   onesig: a stand-in EIP-1193 wallet with a throwaway key made for this run (never funded); checks the session
+//   onesig: a stand-in EIP-1193 wallet with Anvil's public dev account (signs only, sends nothing); checks the session
 //           wallet is derived (two signatures, determinism check), its T4 balance is read, and funding is cancelled
 import { chromium } from "playwright";
-import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
+import { mnemonicToAccount } from "viem/accounts";
 
 const BASE = process.argv[2] ?? "https://rest.t5.fs.neo.org/v1/objects/CJTQd2hrudXaFvjMny4Hjqyxs4ZtZfoMRT8euHh3E23s/by_attribute/FilePath/";
 const N3_RPC = "https://rpc.t5.n3.nspcc.ru:20331";
@@ -77,7 +77,7 @@ async function banner(page, name) {
       return String(r.stack[0].value);
     },
     async getApplicationLog(txid) { return rawRpc("getapplicationlog", [txid]); },
-    async invoke(invocations, signers) { W.sent.push({ invocations, signers }); throw { code: 10006, message: "CANCELED" }; },
+    async invoke(invocations, signers, options) { W.sent.push({ invocations, signers, options, height: await rawRpc("getblockcount", []) }); throw { code: 10006, message: "CANCELED" }; },
   };
   await page.exposeFunction("__mockWallet", async (method, args) => {
     try { return { ok: await handlers[method](...args) }; } catch (e) { return { err: { code: e.code, message: e.message } }; }
@@ -112,6 +112,8 @@ async function banner(page, name) {
   await page.click("#send");
   await page.waitForFunction(() => document.getElementById("status").dataset.state === "idle", null, { timeout: 30000 }).catch(() => {});
   check(await page.textContent("#status") === "Cancelled in the wallet." && W.sent.length === 1, `send reached the wallet and was cancelled (abortOnFail ${W.sent[0]?.invocations?.[0]?.abortOnFail})`, await page.textContent("#status"));
+  const life = (W.sent[0]?.options?.validUntilBlock ?? NaN) - (W.sent[0]?.height ?? NaN);
+  check(life > 0 && life <= 41, `the deployed page asks for a short lifetime (validUntilBlock ${life} blocks ahead, G216)`, JSON.stringify(W.sent[0]?.options));
   check(errors.length === 0, "nep17: no console errors", errors.join(" | "));
   check(notFound.every((n) => /walletconnect\.local\.json/.test(n)), "nep17: no missing files", notFound.join(", "));
   await page.close();
@@ -149,7 +151,7 @@ async function banner(page, name) {
 {
   console.log(`== onesig ${BASE}onesig/index.html`);
   const { page, errors, notFound } = await newPage();
-  const owner = privateKeyToAccount(generatePrivateKey());   // throwaway, never funded
+  const owner = mnemonicToAccount("test test test test test test test test test test test junk", { addressIndex: 0 });   // Anvil's public dev phrase
   const W = { signs: 0, sends: 0 };
   await page.exposeFunction("__eth", async (method, params) => {
     try {
@@ -178,7 +180,7 @@ async function banner(page, name) {
   const session = await page.textContent("#session");
   check(await st() === "Session wallet ready." && /^0x[0-9a-fA-F]{40}$/.test(session) && W.signs === 2, `session wallet derived (${W.signs} signatures, determinism check): ${session}`, await st());
   await page.waitForFunction(() => /GAS/.test(document.getElementById("balance").textContent), null, { timeout: 20000 }).catch(() => {});
-  check(/\(0 GAS\)/.test(await page.textContent("#balance")), `session balance read from T4: ${await page.textContent("#balance")}`);
+  check(/\([\d.]+ GAS\)/.test(await page.textContent("#balance")), `session balance read from T4: ${await page.textContent("#balance")}`);
   const cached = await page.evaluate(() => Object.entries(localStorage));
   check(cached.length === 1 && /^0x[0-9a-fA-F]{40}$/.test(cached[0][1]), "only the session address is cached in localStorage, not the key (G175)", JSON.stringify(cached));
   await page.click("#fund");
